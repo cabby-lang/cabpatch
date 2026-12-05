@@ -1,0 +1,33 @@
+// libraries.hby -- the C libraries Cabpatch uses besides wlroots (whose
+// own line is in bindings/wlroots.hby), and the few of C's own functions it
+// needs: time, and a socket for its commands.
+
+use addresses
+
+extern library "wayland-server"
+extern library "xkbcommon"
+
+const int CLOCK_MONOTONIC = 1
+
+extern int clock_gettime int Clock, address timespec Now
+
+// a socket of the computer's own (AF_UNIX), for cabpatch msg
+const int AF_UNIX = 1
+const int SOCK_STREAM = 1
+const int SOCK_CLOEXEC = 524288
+const int SOCK_NONBLOCK = 2048
+
+struct sockaddr_un {
+	unsigned short Family
+	char Path[108]
+}
+
+extern int socket int Domain, int Type, int Protocol
+extern int bind int Fd, address sockaddr_un Address, unsigned int Length
+extern int listen int Fd, int Backlog
+extern int accept4 int Fd, address Address, address Length, int Flags
+extern int connect int Fd, address sockaddr_un Address, unsigned int Length
+extern long read int Fd, address char Buffer, unsigned long Count
+extern long write int Fd, address char Buffer, unsigned long Count
+extern int close int Fd
+extern int unlink str Path

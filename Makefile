@@ -42,7 +42,7 @@ bindings: bindings/wlroots.hby
 
 bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h Makefile
 	mkdir -p bindings
-	$(CABBY) bind $(HEADERS) --pkg $(WLROOTS) --from wlr/ --from wayland-server --from xkbcommon/xkbcommon.h \
+	$(CABBY) bind $(HEADERS) --pkg $(WLROOTS) --from wlr/ --from wayland-server --from wayland-util --from xkbcommon/xkbcommon.h \
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
 	clang -c $(BUILD)/check.c -o $(BUILD)/check.o $(CFLAGS_C)
 

@@ -1,4 +1,4 @@
-# Cabpatch's bindings made, checked, and its tests run, on Arch (as at
+# Cabpatch's bindings made and checked, Cabpatch built, and its tests run, on Arch (as at
 # home): wlroots 0.20 and Cabby built from its main branch.
 name: test
 
@@ -20,7 +20,8 @@ jobs:
       - name: Install what Cabpatch builds with
         run: |
           pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf \
-            wlroots0.20 wayland wayland-protocols libxkbcommon valgrind
+            wlroots0.20 wayland wayland-protocols libxkbcommon valgrind \
+            foot ttf-dejavu
       - name: Build Cabby
         run: |
           git clone --depth 1 --branch "$CABBY_REF" https://github.com/cabby-lang/cabby /opt/cabby
@@ -29,6 +30,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Bindings
         run: make bindings
+      - name: Check
+        run: make check
+      - name: Build
+        run: make cabpatch
+      - name: Tiling
+        run: cabby tests/tiling.cby | diff -u tests/tiling.expected -
+      - name: Run it, with no screen
+        run: make test
       - name: Show the bindings
         if: always()
         run: cat bindings/wlroots.hby 2>/dev/null || true

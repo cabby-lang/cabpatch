@@ -1,0 +1,27 @@
+// wayland.cby -- Wayland's signals and lists, as C has them in macros and
+// inline functions (wl_signal_add, wl_list_for_each), in Cabby.
+//
+// A wlroots object tells what happens to it through a signal (its
+// Events.Map, Events.Frame); a listener, kept inside one of ours, is
+// added to it, with the function to call. That function is given the
+// listener's address: wayland.owner finds the struct it's inside again.
+
+use addresses
+
+// listen: Notify called whenever Signal is sent (C's wl_signal_add)
+void wayland.listen address wl_signal Signal, address wl_listener Listener, wl_notify_func_t Notify {
+	Listener[0].Notify = Notify
+	wl_list_insert Signal[0].ListenerList.Prev, addresses.of(Listener[0].Link)
+}
+
+// and not any more (C's wl_list_remove(&listener->link))
+void wayland.unlisten address wl_listener Listener {
+	wl_list_remove addresses.of(Listener[0].Link)
+}
+
+// where the struct a listener (or a list's link) is inside begins: its
+// address less the field's offset (C's wl_container_of). Cast it:
+//     address window W = (address window)wayland.owner(Listener, offsetof(window, Map))
+address wayland.owner address Inside, unsigned long Offset {
+	return (address)((address char)Inside - Offset)
+}
