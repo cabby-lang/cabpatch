@@ -1,0 +1,36 @@
+# Cabpatch's bindings made, checked, and its tests run, on Arch (as at
+# home): wlroots 0.19 and Cabby built from its main branch.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  arch:
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 40
+    steps:
+      - name: Install what Cabpatch builds with
+        run: |
+          pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf \
+            wlroots0.19 wayland wayland-protocols libxkbcommon valgrind
+      - name: Build Cabby
+        run: |
+          git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
+          make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a
+          echo /opt/cabby >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+      - name: Bindings
+        run: make bindings
+      - name: Keep the bindings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bindings
+          path: |
+            bindings/
+            build/check.c
+          if-no-files-found: ignore

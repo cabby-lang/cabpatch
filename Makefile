@@ -1,0 +1,60 @@
+# Cabpatch: a tiling window manager for Wayland, in Cabby.
+#
+#   make            cabpatch, compiled (the bindings first)
+#   make bindings   wlroots, Wayland and xkbcommon as Cabby declarations,
+#                   from the headers installed here (cabby bind), each
+#                   place and size checked by clang
+#   make check      type- and ownership-check Cabpatch
+#   make test       start it with no screen (wlroots' headless backend),
+#                   and check what it does
+#
+# Needs Cabby 1.81.0 or newer (cabby bind), clang, pkg-config, and
+# wlroots 0.19 with its headers (wlroots0.19 on Arch), Wayland,
+# wayland-protocols and xkbcommon.
+
+CABBY   ?= cabby
+WLROOTS ?= wlroots-0.19
+BUILD   := build
+INCLUDE := $(BUILD)/include
+PROTOCOLS := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
+SCANNER   := $(shell pkg-config --variable=wayland_scanner wayland-scanner)
+CFLAGS_C  := -I$(INCLUDE) -DWLR_USE_UNSTABLE $(shell pkg-config --cflags $(WLROOTS) wayland-server xkbcommon)
+
+# what Cabpatch uses of wlroots (and what they need comes too)
+HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
+	wlr/backend.h wlr/render/allocator.h wlr/render/wlr_renderer.h wlr/util/log.h wlr/util/box.h \
+	wlr/types/wlr_compositor.h wlr/types/wlr_subcompositor.h wlr/types/wlr_data_device.h \
+	wlr/types/wlr_output.h wlr/types/wlr_output_layout.h wlr/types/wlr_scene.h \
+	wlr/types/wlr_input_device.h wlr/types/wlr_keyboard.h wlr/types/wlr_pointer.h \
+	wlr/types/wlr_cursor.h wlr/types/wlr_xcursor_manager.h wlr/types/wlr_seat.h \
+	wlr/types/wlr_xdg_shell.h
+
+SOURCES := $(wildcard src/*.cby src/*.hby)
+
+all: cabpatch
+
+$(INCLUDE)/xdg-shell-protocol.h:
+	mkdir -p $(INCLUDE)
+	$(SCANNER) server-header $(PROTOCOLS)/stable/xdg-shell/xdg-shell.xml $@
+
+bindings: bindings/wlroots.hby
+
+bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h Makefile
+	mkdir -p bindings
+	$(CABBY) bind $(HEADERS) --pkg $(WLROOTS) --from wlr/ --from wayland-server --from xkbcommon/xkbcommon.h \
+		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
+	clang -c $(BUILD)/check.c -o $(BUILD)/check.o $(CFLAGS_C)
+
+check: bindings/wlroots.hby
+	$(CABBY) --check src/cabpatch.cby
+
+cabpatch: bindings/wlroots.hby $(SOURCES)
+	$(CABBY) -c src/cabpatch.cby -o $@
+
+test: cabpatch
+	tests/run.sh ./cabpatch
+
+clean:
+	rm -rf $(BUILD) bindings cabpatch
+
+.PHONY: all bindings check test clean
