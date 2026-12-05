@@ -880,6 +880,18 @@ int main int Argc, str Argv[] {
 
 	ipc.stop
 	wl_display_destroy_clients S[0].Display
+	// wlroots checks that nothing still listens to what it destroys
+	wayland.unlisten addresses.of(S[0].NewToplevel)
+	wayland.unlisten addresses.of(S[0].NewPopup)
+	wayland.unlisten addresses.of(S[0].CursorMotion)
+	wayland.unlisten addresses.of(S[0].CursorMotionAbsolute)
+	wayland.unlisten addresses.of(S[0].CursorButton)
+	wayland.unlisten addresses.of(S[0].CursorAxis)
+	wayland.unlisten addresses.of(S[0].CursorFrame)
+	wayland.unlisten addresses.of(S[0].NewInput)
+	wayland.unlisten addresses.of(S[0].RequestCursor)
+	wayland.unlisten addresses.of(S[0].RequestSetSelection)
+	wayland.unlisten addresses.of(S[0].NewOutput)
 	wlr_scene_node_destroy addresses.of(S[0].Scene[0].Tree.Node)
 	wlr_xcursor_manager_destroy S[0].CursorManager
 	wlr_cursor_destroy S[0].Cursor
