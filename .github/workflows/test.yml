@@ -8,7 +8,8 @@ on:
   pull_request:
 
 env:
-  # Cabby's branch to build Cabpatch with (main, but for a fix not yet in it)
+  # Cabby's branch to build Cabpatch with, while a fix waits in it (main
+  # once the branch is merged and gone)
   CABBY_REF: bind-fixes
 
 jobs:
@@ -24,7 +25,8 @@ jobs:
             foot ttf-dejavu
       - name: Build Cabby
         run: |
-          git clone --depth 1 --branch "$CABBY_REF" https://github.com/cabby-lang/cabby /opt/cabby
+          git clone --depth 1 --branch "$CABBY_REF" https://github.com/cabby-lang/cabby /opt/cabby ||
+            git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
           make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a \
             lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link
           echo /opt/cabby >> "$GITHUB_PATH"
