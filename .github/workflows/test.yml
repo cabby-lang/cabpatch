@@ -1,5 +1,5 @@
 # Cabpatch's bindings made, checked, and its tests run, on Arch (as at
-# home): wlroots 0.19 and Cabby built from its main branch.
+# home): wlroots 0.20 and Cabby built from its main branch.
 name: test
 
 on:
@@ -16,7 +16,7 @@ jobs:
       - name: Install what Cabpatch builds with
         run: |
           pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf \
-            wlroots0.19 wayland wayland-protocols libxkbcommon valgrind
+            wlroots0.20 wayland wayland-protocols libxkbcommon valgrind
       - name: Build Cabby
         run: |
           git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby

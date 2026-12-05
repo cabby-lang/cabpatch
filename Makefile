@@ -9,11 +9,12 @@
 #                   and check what it does
 #
 # Needs Cabby 1.81.0 or newer (cabby bind), clang, pkg-config, and
-# wlroots 0.19 with its headers (wlroots0.19 on Arch), Wayland,
+# wlroots 0.20 (or 0.19) with its headers (wlroots0.20 on Arch), Wayland,
 # wayland-protocols and xkbcommon.
 
 CABBY   ?= cabby
-WLROOTS ?= wlroots-0.19
+# the newest wlroots installed (0.20, or 0.19)
+WLROOTS ?= $(firstword $(foreach v,0.20 0.19,$(shell pkg-config --exists wlroots-$(v) && echo wlroots-$(v))))
 BUILD   := build
 INCLUDE := $(BUILD)/include
 PROTOCOLS := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
