@@ -50,14 +50,34 @@ and xkbcommon that Cabpatch uses, as Cabby declarations, made by
 `cabby bind` from the headers on your computer and each place and size
 checked by clang. Then it compiles `cabpatch`.
 
-## Running
+## Installing everything
 
-From a text console (not inside another desktop), logged in as yourself:
+Cabpatch, cabbar and CabRider find each other by their names, on the
+PATH, and Cabpatch runs your config.cby with `cabby`, so install all four,
+Cabby first (the others are built with it):
 
 ```
-./cabpatch
-./cabpatch -s "waybar"      # with a command to run once it has started
-./cabpatch -c test.cby      # with other settings than ~/.config/cabpatch/config.cby
+cd cabby && make && sudo make install && cd ..
+cd cabpatch && make && sudo make install && cd ..
+cd cabbar && make && sudo make install && cd ..
+cd cabrider && make && sudo make install && cd ..
+```
+
+They go in `/usr/local/bin` (`make install PREFIX=/usr` for `/usr/bin`),
+and Cabpatch's session in `/usr/share/wayland-sessions`, so a login screen
+(GDM, SDDM, tuigreet) offers Cabpatch beside Sway. `sudo make uninstall`
+in each takes it out again. After a `git pull`, the same lines again bring
+them up to date.
+
+## Running
+
+From a text console (not inside another desktop), logged in as yourself,
+or chosen at a login screen once it's installed:
+
+```
+cabpatch                    # (./cabpatch, before it's installed)
+cabpatch -s "waybar"        # with a command to run once it has started
+cabpatch -c test.cby        # with other settings than ~/.config/cabpatch/config.cby
 ```
 
 Or inside Sway or another Wayland desktop, where it opens as a window, which

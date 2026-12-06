@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Cabpatch
+Comment=A tiling Wayland window manager, written in Cabby
+Exec=cabpatch
+Type=Application
+DesktopNames=cabpatch
