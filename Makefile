@@ -30,7 +30,8 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/types/wlr_input_device.h wlr/types/wlr_keyboard.h wlr/types/wlr_pointer.h \
 	wlr/types/wlr_cursor.h wlr/types/wlr_xcursor_manager.h wlr/types/wlr_seat.h \
 	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h wlr/types/wlr_xdg_output_v1.h \
-	wlr/interfaces/wlr_buffer.h wlr/types/wlr_xdg_decoration_v1.h wlr/types/wlr_screencopy_v1.h
+	wlr/interfaces/wlr_buffer.h wlr/types/wlr_xdg_decoration_v1.h wlr/types/wlr_screencopy_v1.h \
+	wlr/types/wlr_session_lock_v1.h wlr/types/wlr_idle_notifier_v1.h wlr/types/wlr_idle_inhibit_v1.h
 
 SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby
 
@@ -39,6 +40,19 @@ all: cabpatch
 $(INCLUDE)/xdg-shell-protocol.h:
 	mkdir -p $(INCLUDE)
 	$(SCANNER) server-header $(PROTOCOLS)/stable/xdg-shell/xdg-shell.xml $@
+
+# (the lock, idle and idle-inhibit protocols' headers, for wlroots' own to include)
+$(INCLUDE)/ext-session-lock-v1-protocol.h:
+	mkdir -p $(INCLUDE)
+	$(SCANNER) server-header $(PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml $@
+
+$(INCLUDE)/ext-idle-notify-v1-protocol.h:
+	mkdir -p $(INCLUDE)
+	$(SCANNER) server-header $(PROTOCOLS)/staging/ext-idle-notify/ext-idle-notify-v1.xml $@
+
+$(INCLUDE)/idle-inhibit-unstable-v1-protocol.h:
+	mkdir -p $(INCLUDE)
+	$(SCANNER) server-header $(PROTOCOLS)/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml $@
 
 $(INCLUDE)/xdg-decoration-unstable-v1-protocol.h:
 	mkdir -p $(INCLUDE)
@@ -66,7 +80,8 @@ $(BUILD)/embedded.cby: config/cabpatch.cby config/minimal.cby config/cabby.cby M
 bindings: bindings/wlroots.hby
 
 bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h \
-		$(INCLUDE)/xdg-decoration-unstable-v1-protocol.h Makefile
+		$(INCLUDE)/xdg-decoration-unstable-v1-protocol.h $(INCLUDE)/ext-session-lock-v1-protocol.h \
+		$(INCLUDE)/ext-idle-notify-v1-protocol.h $(INCLUDE)/idle-inhibit-unstable-v1-protocol.h Makefile
 	mkdir -p bindings
 	$(CABBY) bind $(HEADERS) --pkg $(WLROOTS) --from wlr/ --from wayland-server --from wayland-util --from xkbcommon/xkbcommon.h \
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
@@ -85,6 +100,7 @@ test: cabpatch
 	tests/run.sh ./cabpatch
 	tests/screens.sh ./cabpatch
 	tests/styles.sh ./cabpatch
+	tests/lock.sh ./cabpatch
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch
