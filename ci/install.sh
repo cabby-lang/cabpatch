@@ -1,13 +1,14 @@
 #!/bin/sh
 # What Cabpatch builds and tests with, on Arch or Debian: the newest
 # wlroots the distribution has, Wayland, xkbcommon, clang, and foot (with a
-# font) to open windows in the tests.
+# font) to open windows in the tests, with Waybar and fuzzel for layer-shell.
 set -eu
 . /etc/os-release
 case $ID in
 arch)
 	pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf \
-		wlroots0.20 wayland wayland-protocols libxkbcommon valgrind foot ttf-dejavu
+		wlroots0.20 wayland wayland-protocols libxkbcommon valgrind foot ttf-dejavu \
+		fuzzel waybar procps-ng
 	;;
 debian | ubuntu)
 	export DEBIAN_FRONTEND=noninteractive
@@ -16,7 +17,7 @@ debian | ubuntu)
 	echo "wlroots: $WLROOTS"
 	apt-get install -y build-essential clang llvm pkg-config libffi-dev git procps valgrind \
 		"$WLROOTS" libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
-		foot fuzzel fonts-dejavu-core
+		foot fuzzel fonts-dejavu-core waybar
 	;;
 *)
 	echo "install.sh: no list for $ID"

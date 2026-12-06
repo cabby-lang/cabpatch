@@ -170,6 +170,67 @@ grep -q "the config ran, on workspace 1" "$LOG" || sleep 1
 grep -q "the config ran, on workspace 1" "$LOG" || fail "the config talks to Cabpatch"
 echo "ok   reload runs config.cby (keys, gap, colors)"
 
+# layer-shell: a bar takes room at the top, and the windows tile below it
+if command -v waybar >/dev/null; then
+	mkdir -p "$XDG_RUNTIME_DIR/waybar"
+	cat >"$XDG_RUNTIME_DIR/waybar/config" <<'BAR'
+{ "layer": "top", "position": "top", "height": 30, "modules-left": ["clock"], "modules-center": [], "modules-right": [] }
+BAR
+	: >"$XDG_RUNTIME_DIR/waybar/style.css"
+	NO_AT_BRIDGE=1 GTK_A11Y=none waybar -c "$XDG_RUNTIME_DIR/waybar/config" -s "$XDG_RUNTIME_DIR/waybar/style.css" >"$XDG_RUNTIME_DIR/waybar.log" 2>&1 &
+	BAR=$!
+	n=0
+	until msg layers | grep -q '^waybar top 0 0 [0-9]* 30$'; do
+		[ "$n" -lt 100 ] || { cat "$XDG_RUNTIME_DIR/waybar.log"; fail "Waybar on top: $(msg layers)"; }
+		sleep 0.1
+		n=$((n + 1))
+	done
+	n=0
+	until msg windows | grep -q '^two 1 0 30 '; do
+		[ "$n" -lt 50 ] || fail "the window below the bar: $(msg windows)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	echo "ok   Waybar: a bar at the top, windows below it"
+	msg fullscreen >/dev/null
+	msg windows | grep -q '^two 1 0 0 .*fullscreen' || fail "fullscreen covers the bar: $(msg windows)"
+	msg fullscreen >/dev/null
+	echo "ok   fullscreen over the bar"
+	kill "$BAR"
+	n=0
+	until msg windows | grep -q '^two 1 0 0 '; do
+		[ "$n" -lt 50 ] || fail "the bar's room back: $(msg windows)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	echo "ok   the bar gone, its room back"
+else
+	echo "skip Waybar (not installed)"
+fi
+
+# a launcher has the keyboard while it's open
+if command -v fuzzel >/dev/null; then
+	msg spawn fuzzel >/dev/null
+	n=0
+	until msg layers | grep -q '^launcher .* keyboard$'; do
+		[ "$n" -lt 100 ] || fail "fuzzel with the keyboard: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	echo "ok   fuzzel: a launcher, with the keyboard"
+	pkill -x fuzzel
+	n=0
+	while msg layers | grep -q '^launcher'; do
+		[ "$n" -lt 50 ] || fail "fuzzel gone: $(msg layers)"
+		sleep 0.1
+		n=$((n + 1))
+	done
+	msg windows | grep -q '^two 1 .* focused' || fail "the window has the focus back: $(msg windows)"
+	echo "ok   fuzzel gone, the window focused"
+else
+	echo "skip fuzzel (not installed)"
+fi
+
 msg exit >/dev/null || true
 n=0
 while kill -0 "$PID" 2>/dev/null; do

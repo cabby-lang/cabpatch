@@ -36,19 +36,28 @@ struct server {
 	address wlr_allocator Allocator
 	address wlr_scene Scene
 	address SceneLayout
-	address wlr_scene_tree Background   // under the windows: each screen's colour
+	// the scene, bottom to top: each screen's color, layer-shell's background
+	// and bottom layers, windows, its top and overlay layers, and popups
+	address wlr_scene_tree Background
+	address wlr_scene_tree LayerBackground
+	address wlr_scene_tree LayerBottom
 	address wlr_scene_tree Tiled
 	address wlr_scene_tree Floating
+	address wlr_scene_tree LayerTop
+	address wlr_scene_tree LayerOverlay
 	address wlr_scene_tree Popups
 	address wlr_output_layout OutputLayout
 	address wlr_xdg_shell XdgShell
+	address wlr_layer_shell_v1 LayerShell
 	address wlr_cursor Cursor
 	address wlr_xcursor_manager CursorManager
 	address wlr_seat Seat
 	wl_list Outputs
 	wl_list Windows                     // in tiling order: the master first
 	wl_list Keyboards
+	wl_list Layers                      // bars, launchers, backgrounds
 	address window Focused
+	address layer KeyboardLayer         // a layer surface with the keyboard (a launcher)
 	int Workspace                       // the one shown, 1 to 9
 	double Ratio                        // the master's share of the width
 	int Gap
@@ -57,6 +66,7 @@ struct server {
 	wl_listener NewInput
 	wl_listener NewToplevel
 	wl_listener NewPopup
+	wl_listener NewLayer
 	wl_listener CursorMotion
 	wl_listener CursorMotionAbsolute
 	wl_listener CursorButton
@@ -76,6 +86,7 @@ struct output {
 	wl_list Link
 	address wlr_output Wlr
 	address wlr_scene_rect Background
+	wlr_box Usable                      // the screen less the bars' room: where windows tile
 	wl_listener Frame
 	wl_listener RequestState
 	wl_listener Destroy
@@ -111,6 +122,20 @@ struct keyboard {
 	wl_listener Modifiers
 	wl_listener Key
 	wl_listener Destroy
+}
+
+// a layer-shell surface: a bar (Waybar), a launcher (fuzzel), a background
+struct layer {
+	wl_list Link
+	address wlr_layer_surface_v1 Wlr
+	address wlr_scene_layer_surface_v1 Scene
+	int Layer
+	bool Mapped
+	wl_listener Map
+	wl_listener Unmap
+	wl_listener Commit
+	wl_listener Destroy
+	wl_listener NewPopup
 }
 
 struct popup {
@@ -162,6 +187,21 @@ list address output outputs {
 	return All
 }
 
+address layer layer_of address Listener, unsigned long Offset {
+	return (address layer)wayland.owner(Listener, Offset)
+}
+
+list address layer layers {
+	list address layer All
+	address wl_list Head = addresses.of S[0].Layers
+	address wl_list At = Head[0].Next
+	while (address char)At != (address char)Head {
+		All.add layer_of((address)At, offsetof(layer, Link))
+		At = At[0].Next
+	}
+	return All
+}
+
 str app_id address window W {
 	address char Id = W[0].Toplevel[0].AppId
 	if Id.is_none {
@@ -189,12 +229,18 @@ void on_output_request_state address Listener, address Data {
 
 void on_output_destroy address Listener, address Data {
 	address output O = output_of Listener, offsetof(output, Destroy)
+	// layer surfaces on it are closed (their clients may open new ones)
+	for L in layers {
+		if (address char)L[0].Wlr[0].Output == (address char)O[0].Wlr {
+			wlr_layer_surface_v1_destroy L[0].Wlr
+		}
+	}
 	wayland.unlisten addresses.of(O[0].Frame)
 	wayland.unlisten addresses.of(O[0].RequestState)
 	wayland.unlisten addresses.of(O[0].Destroy)
 	wl_list_remove addresses.of(O[0].Link)
 	addresses.free O
-	arrange
+	arrange_layers
 }
 
 void on_new_output address Listener, address Data {
@@ -224,7 +270,7 @@ void on_new_output address Listener, address Data {
 	address wlr_scene_output Scene = wlr_scene_output_create S[0].Scene, Wlr
 	wlr_scene_output_layout_add_output S[0].SceneLayout, Placed, Scene
 	println "cabpatch: a screen,", addresses.text(Wlr[0].Name)
-	arrange
+	arrange_layers
 }
 
 // ---- tiling: where each window on the workspace shown goes
@@ -253,11 +299,26 @@ void arrange {
 		wlr_scene_rect_set_size O[0].Background, S[0].Box.Width, S[0].Box.Height
 	}
 	wlr_output_layout_get_box S[0].OutputLayout, Screens[0][0].Wlr, addresses.of(S[0].Box)
+	// a fullscreen window covers the whole screen; the rest tile where the bars leave room
+	tile Whole
+	Whole.X = S[0].Box.X
+	Whole.Y = S[0].Box.Y
+	Whole.Width = S[0].Box.Width
+	Whole.Height = S[0].Box.Height
 	tile Area
-	Area.X = S[0].Box.X
-	Area.Y = S[0].Box.Y
-	Area.Width = S[0].Box.Width
-	Area.Height = S[0].Box.Height
+	wlr_box U = Screens[0][0].Usable
+	if U.Width > 0 && U.Height > 0 {
+		Area.X = U.X
+		Area.Y = U.Y
+		Area.Width = U.Width
+		Area.Height = U.Height
+	} else {
+		Area.X = Whole.X
+		Area.Y = Whole.Y
+		Area.Width = Whole.Width
+		Area.Height = Whole.Height
+	}
+	bool AnyFullscreen = false
 
 	list address window Tiled
 	for W in windows {
@@ -267,12 +328,15 @@ void arrange {
 			continue
 		}
 		if W[0].Fullscreen {
-			place W, Area.X, Area.Y, Area.Width, Area.Height
+			AnyFullscreen = true
+			place W, Whole.X, Whole.Y, Whole.Width, Whole.Height
 			wlr_scene_node_raise_to_top addresses.of(W[0].Tree[0].Node)
 		} else if !W[0].Floating {
 			Tiled.add W
 		}
 	}
+	// (above a fullscreen window: overlays, as a launcher; not bars)
+	wlr_scene_node_set_enabled addresses.of(S[0].LayerTop[0].Node), !AnyFullscreen
 	int Count = (int)Tiled.length
 	list tile Tiles = tiling.master_stack Count, Area, S[0].Ratio, S[0].Gap
 	for i in Tiled.length {
@@ -290,12 +354,170 @@ void show_focus {
 	}
 }
 
+// ---- layer-shell: bars, launchers, backgrounds
+
+const int KEYBOARD_NONE = 0
+const int KEYBOARD_EXCLUSIVE = 1
+
+// layer-shell's layers, by number, as `cabpatch msg layers` shows them
+str layer_name int Layer {
+	if Layer == 0 {
+		return "background"
+	} else if Layer == 1 {
+		return "bottom"
+	} else if Layer == 2 {
+		return "top"
+	}
+	return "overlay"
+}
+
+address wlr_scene_tree layer_tree int Layer {
+	if Layer == 0 {
+		return S[0].LayerBackground
+	} else if Layer == 1 {
+		return S[0].LayerBottom
+	} else if Layer == 2 {
+		return S[0].LayerTop
+	}
+	return S[0].LayerOverlay
+}
+
+// each screen's layer surfaces placed (those with room of their own, as a
+// bar, first), the room they leave kept as the screen's Usable, and the
+// windows tiled in it
+void arrange_layers {
+	for O in outputs {
+		wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
+		wlr_box Full = S[0].Box
+		O[0].Usable = S[0].Box
+		for Pass in 2 {
+			for L in layers {
+				bool Room = L[0].Wlr[0].Current.ExclusiveZone > 0
+				bool Mine = (address char)L[0].Wlr[0].Output == (address char)O[0].Wlr
+				if Mine && L[0].Wlr[0].Initialized && Room == (Pass == 0) {
+					wlr_scene_layer_surface_v1_configure L[0].Scene, addresses.of(Full), addresses.of(O[0].Usable)
+				}
+			}
+		}
+	}
+	arrange
+}
+
+// the keyboard to a layer surface (a launcher), or back to the window
+void layer_keyboard address layer L {
+	S[0].KeyboardLayer = L
+	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
+	if L.is_none {
+		focus S[0].Focused
+		return
+	}
+	if !Keyboard.is_none {
+		address unsigned int Held = addresses.of Keyboard[0].Keycodes[0]
+		address wlr_keyboard_modifiers Mods = addresses.of Keyboard[0].Modifiers
+		wlr_seat_keyboard_notify_enter S[0].Seat, L[0].Wlr[0].Surface, Held, Keyboard[0].NumKeycodes, Mods
+	}
+}
+
+// the top layer surface on show that wants the keyboard all to itself
+void layer_keyboard_check {
+	address layer Wants = addresses.none
+	for L in layers {
+		bool Above = L[0].Layer >= 2
+		if L[0].Mapped && Above && L[0].Wlr[0].Current.KeyboardInteractive == KEYBOARD_EXCLUSIVE {
+			Wants = L
+		}
+	}
+	if !Wants.is_none {
+		layer_keyboard Wants
+	} else if !S[0].KeyboardLayer.is_none && !S[0].KeyboardLayer[0].Mapped {
+		layer_keyboard addresses.none
+	}
+}
+
+void on_layer_map address Listener, address Data {
+	address layer L = layer_of Listener, offsetof(layer, Map)
+	L[0].Mapped = true
+	println "cabpatch: a layer surface,", addresses.text(L[0].Wlr[0].Namespace)
+	arrange_layers
+	layer_keyboard_check
+}
+
+void on_layer_unmap address Listener, address Data {
+	address layer L = layer_of Listener, offsetof(layer, Unmap)
+	L[0].Mapped = false
+	arrange_layers
+	layer_keyboard_check
+}
+
+void on_layer_commit address Listener, address Data {
+	address layer L = layer_of Listener, offsetof(layer, Commit)
+	address wlr_layer_surface_v1 Wlr = L[0].Wlr
+	if Wlr[0].Current.Layer != L[0].Layer {
+		L[0].Layer = Wlr[0].Current.Layer
+		wlr_scene_node_reparent addresses.of(L[0].Scene[0].Tree[0].Node), layer_tree(L[0].Layer)
+	}
+	// its first commit is answered with a size; later ones that change
+	// where it goes or its room place them all again
+	if Wlr[0].InitialCommit || Wlr[0].Current.Committed != 0 {
+		arrange_layers
+		layer_keyboard_check
+	}
+}
+
+void on_layer_destroy address Listener, address Data {
+	address layer L = layer_of Listener, offsetof(layer, Destroy)
+	wayland.unlisten addresses.of(L[0].Map)
+	wayland.unlisten addresses.of(L[0].Unmap)
+	wayland.unlisten addresses.of(L[0].Commit)
+	wayland.unlisten addresses.of(L[0].Destroy)
+	wayland.unlisten addresses.of(L[0].NewPopup)
+	wl_list_remove addresses.of(L[0].Link)
+	bool Had = (address char)L == (address char)S[0].KeyboardLayer
+	addresses.free L
+	if Had {
+		layer_keyboard addresses.none
+	}
+	arrange_layers
+}
+
+void on_layer_popup address Listener, address Data {
+	address layer L = layer_of Listener, offsetof(layer, NewPopup)
+	add_popup (address wlr_xdg_popup)Data, L[0].Scene[0].Tree
+}
+
+void on_new_layer address Listener, address Data {
+	address wlr_layer_surface_v1 Wlr = (address wlr_layer_surface_v1)Data
+	// one with no screen chosen goes on the first
+	if Wlr[0].Output.is_none {
+		list address output Screens = outputs
+		if Screens.length == 0 {
+			wlr_layer_surface_v1_destroy Wlr
+			return
+		}
+		Wlr[0].Output = Screens[0][0].Wlr
+	}
+	address layer L = addresses.allocate 1
+	L[0].Wlr = Wlr
+	L[0].Layer = Wlr[0].Pending.Layer
+	L[0].Scene = wlr_scene_layer_surface_v1_create layer_tree(L[0].Layer), Wlr
+	Wlr[0].Data = (address)L
+	address wlr_surface Surface = Wlr[0].Surface
+	wayland.listen addresses.of(Surface[0].Events.Map), addresses.of(L[0].Map), on_layer_map
+	wayland.listen addresses.of(Surface[0].Events.Unmap), addresses.of(L[0].Unmap), on_layer_unmap
+	wayland.listen addresses.of(Surface[0].Events.Commit), addresses.of(L[0].Commit), on_layer_commit
+	wayland.listen addresses.of(Wlr[0].Events.Destroy), addresses.of(L[0].Destroy), on_layer_destroy
+	wayland.listen addresses.of(Wlr[0].Events.NewPopup), addresses.of(L[0].NewPopup), on_layer_popup
+	wl_list_insert S[0].Layers.Prev, addresses.of(L[0].Link)
+}
+
 // ---- focus
 
 void focus address window W {
 	if W.is_none {
 		S[0].Focused = addresses.none
-		wlr_seat_keyboard_clear_focus S[0].Seat
+		if S[0].KeyboardLayer.is_none {
+			wlr_seat_keyboard_clear_focus S[0].Seat
+		}
 		show_focus
 		return
 	}
@@ -313,7 +535,8 @@ void focus address window W {
 	}
 	wlr_xdg_toplevel_set_activated W[0].Toplevel, true
 	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
-	if !Keyboard.is_none {
+	// (while a launcher has the keyboard, the window gets it when it's gone)
+	if !Keyboard.is_none && S[0].KeyboardLayer.is_none {
 		address unsigned int Held = addresses.of Keyboard[0].Keycodes[0]
 		address wlr_keyboard_modifiers Mods = addresses.of Keyboard[0].Modifiers
 		wlr_seat_keyboard_notify_enter S[0].Seat, Surface, Held, Keyboard[0].NumKeycodes, Mods
@@ -462,18 +685,23 @@ void on_popup_destroy address Listener, address Data {
 	addresses.free P
 }
 
-void on_new_popup address Listener, address Data {
-	address wlr_xdg_popup Popup = (address wlr_xdg_popup)Data
-	address wlr_xdg_surface Parent = wlr_xdg_surface_try_from_wlr_surface Popup[0].Parent
-	if Parent.is_none {
-		return
-	}
-	address wlr_scene_tree ParentTree = (address wlr_scene_tree)Parent[0].Data
-	Popup[0].Base[0].Data = (address)wlr_scene_xdg_surface_create(ParentTree, Popup[0].Base)
+// a popup (a menu) of a window's or a layer surface's, drawn in Tree
+void add_popup address wlr_xdg_popup Popup, address wlr_scene_tree Tree {
+	Popup[0].Base[0].Data = (address)wlr_scene_xdg_surface_create(Tree, Popup[0].Base)
 	address popup P = addresses.allocate 1
 	P[0].Popup = Popup
 	wayland.listen addresses.of(Popup[0].Base[0].Surface[0].Events.Commit), addresses.of(P[0].Commit), on_popup_commit
 	wayland.listen addresses.of(Popup[0].Events.Destroy), addresses.of(P[0].Destroy), on_popup_destroy
+}
+
+void on_new_popup address Listener, address Data {
+	address wlr_xdg_popup Popup = (address wlr_xdg_popup)Data
+	// (a layer surface's popups have no parent yet: they come by on_layer_popup)
+	address wlr_xdg_surface Parent = wlr_xdg_surface_try_from_wlr_surface Popup[0].Parent
+	if Parent.is_none {
+		return
+	}
+	add_popup Popup, (address wlr_scene_tree)Parent[0].Data
 }
 
 // ---- keyboards
@@ -607,7 +835,15 @@ void on_cursor_button address Listener, address Data {
 		address wlr_surface Surface
 		address window W = under Surface
 		if !W.is_none {
+			if !S[0].KeyboardLayer.is_none && S[0].KeyboardLayer[0].Wlr[0].Current.KeyboardInteractive != KEYBOARD_EXCLUSIVE {
+				S[0].KeyboardLayer = addresses.none
+			}
 			focus W   // (a click focuses)
+		} else if !Surface.is_none {
+			address wlr_layer_surface_v1 Wlr = wlr_layer_surface_v1_try_from_wlr_surface Surface
+			if !Wlr.is_none && Wlr[0].Current.KeyboardInteractive != KEYBOARD_NONE {
+				layer_keyboard (address layer)Wlr[0].Data
+			}
 		}
 	}
 }
@@ -843,6 +1079,17 @@ str run_command str Line {
 			}
 		}
 		return Out
+	} else if Verb == "layers" {
+		str Out = ""
+		for L in layers {
+			if L[0].Mapped {
+				address wlr_scene_node N = addresses.of L[0].Scene[0].Tree[0].Node
+				str Where = N[0].X.text + " " + N[0].Y.text + " " + L[0].Wlr[0].Current.ActualWidth.text + " " + L[0].Wlr[0].Current.ActualHeight.text
+				bool Has = (address char)L == (address char)S[0].KeyboardLayer
+				Out = Out + addresses.text(L[0].Wlr[0].Namespace) + " " + layer_name(L[0].Layer) + " " + Where + (Has ? " keyboard" : "") + "\n"
+			}
+		}
+		return Out
 	} else if Verb == "workspaces" {
 		return S[0].Workspace.text + "\n"
 	} else if Verb == "version" {
@@ -926,6 +1173,7 @@ int main int Argc, str Argv[] {
 	wl_list_init addresses.of(S[0].Outputs)
 	wl_list_init addresses.of(S[0].Windows)
 	wl_list_init addresses.of(S[0].Keyboards)
+	wl_list_init addresses.of(S[0].Layers)
 
 	S[0].Display = wl_display_create
 	S[0].Loop = wl_display_get_event_loop S[0].Display
@@ -952,13 +1200,19 @@ int main int Argc, str Argv[] {
 	S[0].SceneLayout = wlr_scene_attach_output_layout S[0].Scene, S[0].OutputLayout
 	address wlr_scene_tree Root = addresses.of S[0].Scene[0].Tree
 	S[0].Background = wlr_scene_tree_create Root
+	S[0].LayerBackground = wlr_scene_tree_create Root
+	S[0].LayerBottom = wlr_scene_tree_create Root
 	S[0].Tiled = wlr_scene_tree_create Root
 	S[0].Floating = wlr_scene_tree_create Root
+	S[0].LayerTop = wlr_scene_tree_create Root
+	S[0].LayerOverlay = wlr_scene_tree_create Root
 	S[0].Popups = wlr_scene_tree_create Root
 
 	S[0].XdgShell = wlr_xdg_shell_create S[0].Display, 3
 	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewToplevel), addresses.of(S[0].NewToplevel), on_new_toplevel
 	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewPopup), addresses.of(S[0].NewPopup), on_new_popup
+	S[0].LayerShell = wlr_layer_shell_v1_create S[0].Display, 4
+	wayland.listen addresses.of(S[0].LayerShell[0].Events.NewSurface), addresses.of(S[0].NewLayer), on_new_layer
 
 	S[0].Cursor = wlr_cursor_create
 	wlr_cursor_attach_output_layout S[0].Cursor, S[0].OutputLayout
@@ -1006,6 +1260,7 @@ int main int Argc, str Argv[] {
 	// wlroots checks that nothing still listens to what it destroys
 	wayland.unlisten addresses.of(S[0].NewToplevel)
 	wayland.unlisten addresses.of(S[0].NewPopup)
+	wayland.unlisten addresses.of(S[0].NewLayer)
 	wayland.unlisten addresses.of(S[0].CursorMotion)
 	wayland.unlisten addresses.of(S[0].CursorMotionAbsolute)
 	wayland.unlisten addresses.of(S[0].CursorButton)
