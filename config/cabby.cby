@@ -32,6 +32,7 @@ int main {
 	// (Alt, as in your Sway config; "Super" if you'd rather)
 	str Mod = "Alt"
 	cabpatch.unbind_all
+	cabpatch.drag Mod             // held, the mouse moves (left) or resizes (right) a window
 	cabpatch.bind Mod + "+Return", "spawn ${TERMINAL:-alacritty}"
 	cabpatch.bind Mod + "+Shift+q", "close"
 	cabpatch.bind Mod + "+Shift+e", SESSION
@@ -76,9 +77,13 @@ int main {
 	cabpatch.rule "cabrider", "borderless"
 	cabpatch.rule "floating_terminal", "float"
 
-	// ---- programs started with it: the bar (notifications too), and the
+	// ---- the screen locked after five minutes left, and before sleeping
+	// (swayidle and swaylock, as in your Sway config)
+	cabpatch.spawn_once "swayidle -w timeout 300 'swaylock -f -c 11111b' before-sleep 'swaylock -f -c 11111b'"
+
+	// ---- programs started with it (once: not again when it reloads): the bar (notifications too), and the
 	// wallpaper (a picture that isn't there: the background's color)
-	cabpatch.spawn "cabbar"
-	cabpatch.spawn "cabbar wallpaper " + WALLPAPER
+	cabpatch.spawn_once "cabbar"
+	cabpatch.spawn_once "cabbar wallpaper " + WALLPAPER
 	return 0
 }

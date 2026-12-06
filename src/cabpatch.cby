@@ -72,6 +72,36 @@ struct server {
 	address wlr_xdg_decoration_manager_v1 Decorations
 	wl_listener NewDecoration
 	bool OnHeader                       // what the pointer's over is a header (under says)
+	// the screen locked (ext-session-lock: swaylock): nothing but the lock
+	// shown, nothing but it given the keys, until it unlocks
+	address wlr_session_lock_manager_v1 LockManager
+	wl_listener NewLock
+	address wlr_session_lock_v1 Lock    // the lock program's (none: it's gone, or never was)
+	bool Locked                         // (stays so if the lock program dies: a new one can unlock)
+	address wlr_scene_tree LockTree
+	address wlr_scene_rect LockCover
+	wl_listener LockNewSurface
+	wl_listener LockUnlock
+	wl_listener LockDestroy
+	// idle: told of everything done, so swayidle knows; held off while a
+	// program asks (a film playing)
+	address wlr_idle_notifier_v1 IdleNotifier
+	address wlr_idle_inhibit_manager_v1 IdleInhibit
+	wl_listener NewInhibitor
+	int Inhibitors
+	// a window dragged with the mouse: moved or resized (floating), or
+	// swapped with the one it's dropped on (tiled)
+	int Grab                            // NO_GRAB, MOVING, RESIZING, SWAPPING
+	address window Grabbed
+	double GrabX                        // where the pointer was when it began
+	double GrabY
+	int GrabBoxX                        // and the window
+	int GrabBoxY
+	int GrabBoxW
+	int GrabBoxH
+	unsigned int GrabEdges              // a resize's: which edges move (WLR_EDGE_...)
+	unsigned int DragMods               // the modifier that drags a window from anywhere in it
+	bool Dragging                       // (no sliding while it follows the pointer)
 	wl_listener NewOutput
 	wl_listener NewInput
 	wl_listener NewToplevel
@@ -181,10 +211,27 @@ struct popup {
 	wl_listener Destroy
 }
 
+// a lock program's surface on a screen
+struct lock_surface {
+	address wlr_session_lock_surface_v1 Wlr
+	wl_listener Destroy
+}
+
+// a program holding off idle (a film playing)
+struct inhibitor {
+	wl_listener Destroy
+}
+
 address server S
 const int WORKSPACES = 10
 const int MINIMAL = 0
 const int CABBY = 1
+const int NO_GRAB = 0
+const int MOVING = 1
+const int RESIZING = 2
+const int SWAPPING = 3
+const unsigned int LEFT_BUTTON = 272     // (Linux's BTN_LEFT and BTN_RIGHT)
+const unsigned int RIGHT_BUTTON = 273
 const unsigned int ARGB8888 = 0x34325241   // (DRM's ARGB8888, in its own letters)
 
 int Output = 2       // where started programs' output goes (see spawn)
@@ -447,7 +494,7 @@ void place address window W, int X, int Y, int Width, int Height {
 	// (a window on show slides from where it is; one just opened, or out of
 	// sight, is put there at once)
 	bool Moved = X != W[0].X || Y != W[0].Y
-	bool Slide = Moved && W[0].Placed && S[0].AnimationMs > 0 && shown(W)
+	bool Slide = Moved && W[0].Placed && S[0].AnimationMs > 0 && shown(W) && !S[0].Dragging
 	W[0].X = X
 	W[0].Y = Y
 	W[0].Width = Width
@@ -478,6 +525,9 @@ void arrange {
 	}
 	for O in Screens {
 		arrange_screen O
+	}
+	if S[0].Locked {
+		cover_screens
 	}
 	show_focus
 	ipc.notify "workspaces"
@@ -569,6 +619,213 @@ void show_border address window W {
 	if top_of(W, B) != B && W[0].Width > 0 {
 		draw_header W, W[0].Width, B
 	}
+}
+
+// ---- the screen locked (swaylock), and idle (swayidle)
+
+void idle_activity {
+	if !S[0].IdleNotifier.is_none {
+		wlr_idle_notifier_v1_notify_activity S[0].IdleNotifier, S[0].Seat
+	}
+}
+
+void on_inhibitor_destroy address Listener, address Data {
+	address inhibitor I = (address inhibitor)wayland.owner(Listener, offsetof(inhibitor, Destroy))
+	wayland.unlisten addresses.of(I[0].Destroy)
+	addresses.free I
+	S[0].Inhibitors--
+	wlr_idle_notifier_v1_set_inhibited S[0].IdleNotifier, S[0].Inhibitors > 0
+}
+
+void on_new_inhibitor address Listener, address Data {
+	address wlr_idle_inhibitor_v1 Wlr = (address wlr_idle_inhibitor_v1)Data
+	address inhibitor I = addresses.allocate 1
+	wayland.listen addresses.of(Wlr[0].Events.Destroy), addresses.of(I[0].Destroy), on_inhibitor_destroy
+	S[0].Inhibitors++
+	wlr_idle_notifier_v1_set_inhibited S[0].IdleNotifier, true
+}
+
+// the cover over every screen while locked: black, under the lock's own
+void cover_screens {
+	wlr_output_layout_get_box S[0].OutputLayout, addresses.none, addresses.of(S[0].Box)
+	wlr_scene_node_set_position addresses.of(S[0].LockCover[0].Node), S[0].Box.X, S[0].Box.Y
+	wlr_scene_rect_set_size S[0].LockCover, S[0].Box.Width, S[0].Box.Height
+}
+
+// a lock surface given the keys (and the pointer's out of everything else)
+void lock_keyboard address wlr_surface Surface {
+	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
+	wlr_seat_pointer_clear_focus S[0].Seat
+	if Keyboard.is_none {
+		return
+	}
+	address unsigned int Held = addresses.of Keyboard[0].Keycodes[0]
+	address wlr_keyboard_modifiers Mods = addresses.of Keyboard[0].Modifiers
+	wlr_seat_keyboard_notify_enter S[0].Seat, Surface, Held, Keyboard[0].NumKeycodes, Mods
+}
+
+void on_lock_surface_destroy address Listener, address Data {
+	address lock_surface L = (address lock_surface)wayland.owner(Listener, offsetof(lock_surface, Destroy))
+	wayland.unlisten addresses.of(L[0].Destroy)
+	addresses.free L
+}
+
+// the lock program's surface for a screen: put on it, the screen's size
+void on_lock_new_surface address Listener, address Data {
+	address wlr_session_lock_surface_v1 Wlr = (address wlr_session_lock_surface_v1)Data
+	address lock_surface L = addresses.allocate 1
+	L[0].Wlr = Wlr
+	wayland.listen addresses.of(Wlr[0].Events.Destroy), addresses.of(L[0].Destroy), on_lock_surface_destroy
+	address wlr_scene_tree Tree = wlr_scene_subsurface_tree_create S[0].LockTree, Wlr[0].Surface
+	wlr_output_layout_get_box S[0].OutputLayout, Wlr[0].Output, addresses.of(S[0].Box)
+	wlr_scene_node_set_position addresses.of(Tree[0].Node), S[0].Box.X, S[0].Box.Y
+	wlr_session_lock_surface_v1_configure Wlr, (unsigned int)S[0].Box.Width, (unsigned int)S[0].Box.Height
+	// the screen worked on's has the keys (where the password's typed)
+	if S[0].Active.is_none || (address char)S[0].Active[0].Wlr == (address char)Wlr[0].Output {
+		lock_keyboard Wlr[0].Surface
+	}
+}
+
+// the lock program's gone: unlocked (it said so), or not (it died: still
+// locked, and a new lock program can take over)
+void end_lock bool Unlocked {
+	wayland.unlisten addresses.of(S[0].LockNewSurface)
+	wayland.unlisten addresses.of(S[0].LockUnlock)
+	wayland.unlisten addresses.of(S[0].LockDestroy)
+	S[0].Lock = addresses.none
+	if !Unlocked {
+		println "cabpatch: the lock program went without unlocking: still locked"
+		return
+	}
+	S[0].Locked = false
+	wlr_scene_node_set_enabled addresses.of(S[0].LockTree[0].Node), false
+	// (its surfaces' trees go with their surfaces; the cover stays, hidden)
+	wlr_seat_keyboard_clear_focus S[0].Seat
+	address window Was = S[0].Focused
+	if Was.is_none {
+		focus_shown
+	} else {
+		focus Was
+	}
+	ipc.notify "locked"
+}
+
+void on_lock_unlock address Listener, address Data {
+	end_lock true
+}
+
+void on_lock_destroy address Listener, address Data {
+	end_lock false
+}
+
+void on_new_lock address Listener, address Data {
+	address wlr_session_lock_v1 Lock = (address wlr_session_lock_v1)Data
+	if !S[0].Lock.is_none {
+		// (one lock program at a time)
+		wlr_session_lock_v1_destroy Lock
+		return
+	}
+	S[0].Lock = Lock
+	S[0].Locked = true
+	S[0].Grab = NO_GRAB
+	S[0].Dragging = false
+	cover_screens
+	wlr_scene_node_raise_to_top addresses.of(S[0].LockTree[0].Node)
+	wlr_scene_node_set_enabled addresses.of(S[0].LockTree[0].Node), true
+	wlr_seat_keyboard_clear_focus S[0].Seat
+	wayland.listen addresses.of(Lock[0].Events.NewSurface), addresses.of(S[0].LockNewSurface), on_lock_new_surface
+	wayland.listen addresses.of(Lock[0].Events.Unlock), addresses.of(S[0].LockUnlock), on_lock_unlock
+	wayland.listen addresses.of(Lock[0].Events.Destroy), addresses.of(S[0].LockDestroy), on_lock_destroy
+	wlr_session_lock_v1_send_locked Lock
+	ipc.notify "locked"
+}
+
+// ---- dragging a window with the mouse
+
+// a drag begun on W: what it does, from where the pointer is
+void begin_grab address window W, int Mode, unsigned int Edges {
+	if W.is_none || W[0].Fullscreen || S[0].Locked {
+		return
+	}
+	if !W[0].Floating && Mode != SWAPPING {
+		// (a tiled window dragged is swapped where it's dropped; it isn't resized)
+		if Mode == RESIZING {
+			return
+		}
+		Mode = SWAPPING
+	}
+	S[0].Grab = Mode
+	S[0].Grabbed = W
+	S[0].GrabX = S[0].Cursor[0].X
+	S[0].GrabY = S[0].Cursor[0].Y
+	S[0].GrabBoxX = W[0].X
+	S[0].GrabBoxY = W[0].Y
+	S[0].GrabBoxW = W[0].Width
+	S[0].GrabBoxH = W[0].Height
+	S[0].GrabEdges = Edges == 0 ? (unsigned int)(WLR_EDGE_BOTTOM | WLR_EDGE_RIGHT) : Edges
+	wlr_seat_pointer_clear_focus S[0].Seat
+	str Shape = Mode == RESIZING ? "se-resize" : "grabbing"
+	wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, Shape
+	focus W
+}
+
+// the pointer moved, a window grabbed: it follows
+void grab_moved {
+	address window W = S[0].Grabbed
+	int Dx = (int)(S[0].Cursor[0].X - S[0].GrabX)
+	int Dy = (int)(S[0].Cursor[0].Y - S[0].GrabY)
+	S[0].Dragging = true
+	if S[0].Grab == MOVING {
+		place W, S[0].GrabBoxX + Dx, S[0].GrabBoxY + Dy, W[0].Width, W[0].Height
+	} else if S[0].Grab == RESIZING {
+		int X = S[0].GrabBoxX
+		int Y = S[0].GrabBoxY
+		int Width = S[0].GrabBoxW
+		int Height = S[0].GrabBoxH
+		unsigned int E = S[0].GrabEdges
+		if (E & (unsigned int)WLR_EDGE_RIGHT) != 0 {
+			Width += Dx
+		} else if (E & (unsigned int)WLR_EDGE_LEFT) != 0 {
+			X += Dx
+			Width -= Dx
+		}
+		if (E & (unsigned int)WLR_EDGE_BOTTOM) != 0 {
+			Height += Dy
+		} else if (E & (unsigned int)WLR_EDGE_TOP) != 0 {
+			Y += Dy
+			Height -= Dy
+		}
+		if Width >= 120 && Height >= 80 {
+			place W, X, Y, Width, Height
+		}
+	}
+	S[0].Dragging = false
+}
+
+// let go: a tiled window swaps with the one it's dropped on
+void end_grab {
+	address window W = S[0].Grabbed
+	if S[0].Grab == SWAPPING && !W.is_none {
+		address wlr_surface Surface
+		address window On = under Surface
+		if !On.is_none && (address char)On != (address char)W && !On[0].Floating && On[0].Workspace == W[0].Workspace {
+			wl_list_swap W, On
+			arrange
+		}
+	}
+	S[0].Grab = NO_GRAB
+	S[0].Grabbed = addresses.none
+	wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, "default"
+}
+
+// whether the drag modifier's held (Alt, in a first config: Sway's floating_modifier)
+bool drag_held {
+	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
+	if Keyboard.is_none || S[0].DragMods == 0 {
+		return false
+	}
+	unsigned int Mods = wlr_keyboard_get_modifiers Keyboard
+	return (Mods & S[0].DragMods) == S[0].DragMods
 }
 
 // ---- titles drawn by Cabpatch (Cabby style): asked for by the program,
@@ -994,6 +1251,9 @@ void arrange_layers {
 
 // the keyboard to a layer surface (a launcher), or back to the window
 void layer_keyboard address layer L {
+	if S[0].Locked {
+		return
+	}
 	S[0].KeyboardLayer = L
 	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
 	if L.is_none {
@@ -1102,6 +1362,11 @@ void on_new_layer address Listener, address Data {
 // ---- focus
 
 void focus address window W {
+	if S[0].Locked {
+		// (locked: the window's remembered, for when it's unlocked; the keys stay the lock's)
+		S[0].Focused = W
+		return
+	}
 	if W.is_none {
 		S[0].Focused = addresses.none
 		if S[0].KeyboardLayer.is_none {
@@ -1232,6 +1497,10 @@ void on_window_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(W[0].RequestFullscreen)
 	wayland.unlisten addresses.of(W[0].SetTitle)
 	forget_decoration W
+	if (address char)S[0].Grabbed == (address char)W {
+		S[0].Grab = NO_GRAB
+		S[0].Grabbed = addresses.none
+	}
 	wl_list_remove addresses.of(W[0].Link)
 	if (address char)S[0].Focused == (address char)W {
 		S[0].Focused = addresses.none
@@ -1241,10 +1510,16 @@ void on_window_destroy address Listener, address Data {
 }
 
 // (moving and resizing by dragging a window's own title: tiled, it stays)
+// a program's own title dragged (or its edge): moved, or resized
 void on_request_move address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, RequestMove)
+	begin_grab W, MOVING, 0
 }
 
 void on_request_resize address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, RequestResize)
+	address wlr_xdg_toplevel_resize_event Event = (address wlr_xdg_toplevel_resize_event)Data
+	begin_grab W, RESIZING, Event[0].Edges
 }
 
 void on_request_maximize address Listener, address Data {
@@ -1346,7 +1621,8 @@ void on_key address Listener, address Data {
 	unsigned int Code = Event[0].Keycode + 8   // (libinput's to xkbcommon's)
 	unsigned int Mods = wlr_keyboard_get_modifiers K[0].Wlr
 	bool Handled = false
-	if Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED {
+	idle_activity
+	if Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED && !S[0].Locked {
 		// its key as unshifted (Super+Shift+1 is 1, not !), matched to a binding
 		int N = xkb_keymap_key_get_syms_by_level K[0].Wlr[0].Keymap, Code, 0, 0, addresses.of(S[0].Syms)
 		address unsigned int Syms = (address unsigned int)S[0].Syms
@@ -1448,6 +1724,11 @@ address window under address wlr_surface &Surface {
 }
 
 void pointer_moved unsigned int Time {
+	idle_activity
+	if S[0].Grab != NO_GRAB {
+		grab_moved
+		return
+	}
 	address wlr_surface Surface
 	under Surface
 	if Surface.is_none {
@@ -1473,8 +1754,28 @@ void on_cursor_motion_absolute address Listener, address Data {
 
 void on_cursor_button address Listener, address Data {
 	address wlr_pointer_button_event Event = (address wlr_pointer_button_event)Data
+	idle_activity
+	bool Pressed = Event[0].State == WL_POINTER_BUTTON_STATE_PRESSED
+	// a drag let go of (the program never saw it begin)
+	if !Pressed && S[0].Grab != NO_GRAB {
+		end_grab
+		return
+	}
+	// the drag modifier held (Alt): the window under the pointer moved
+	// (the left button) or resized (the right), not clicked
+	if Pressed && !S[0].Locked && drag_held && (Event[0].Button == LEFT_BUTTON || Event[0].Button == RIGHT_BUTTON) {
+		address wlr_surface Surface
+		address window W = under Surface
+		if !W.is_none {
+			begin_grab W, Event[0].Button == LEFT_BUTTON ? MOVING : RESIZING, 0
+			return
+		}
+	}
 	wlr_seat_pointer_notify_button S[0].Seat, Event[0].TimeMsec, Event[0].Button, Event[0].State
-	if Event[0].State == WL_POINTER_BUTTON_STATE_PRESSED {
+	if S[0].Locked {
+		return
+	}
+	if Pressed {
 		address wlr_surface Surface
 		address window W = under Surface
 		if !W.is_none && S[0].OnHeader && Surface.is_none {
@@ -1484,6 +1785,9 @@ void on_cursor_button address Listener, address Data {
 			focus W
 			if Close {
 				wlr_xdg_toplevel_send_close W[0].Toplevel
+			} else if Event[0].Button == LEFT_BUTTON {
+				// (a header held: the window dragged by it)
+				begin_grab W, MOVING, 0
 			}
 		} else if !W.is_none {
 			if !S[0].KeyboardLayer.is_none && S[0].KeyboardLayer[0].Wlr[0].Current.KeyboardInteractive != KEYBOARD_EXCLUSIVE {
@@ -1671,6 +1975,18 @@ str run_command str Line {
 	str Rest = Words.length > 1 ? Words[1 to].join(" ") : ""
 	address window F = S[0].Focused
 	if Verb == "spawn" {
+		spawn Rest
+	} else if Verb == "once" {
+		// once COMMAND: spawned the first time it's asked, not on reloads
+		// (as Sway's exec, where spawn is its exec_always); the ones spawned
+		// are kept in the environment, as text can't be a global
+		str Done = shell.has("CABPATCH_ONCE") ? shell.get("CABPATCH_ONCE") : ""
+		for Line in Done.split "\n" {
+			if Line == Rest {
+				return ""
+			}
+		}
+		shell.set "CABPATCH_ONCE", Done + Rest + "\n"
 		spawn Rest
 	} else if Verb == "close" {
 		if !F.is_none {
@@ -1870,6 +2186,21 @@ str run_command str Line {
 		}
 		S[0].Radius = Rest.to_int
 		redraw_frames
+	} else if Verb == "drag" {
+		// drag MODIFIERS: held, the mouse moves a window (left) or resizes it
+		// (right) from anywhere in it: "drag Alt", "drag Super", "drag none"
+		if Rest == "none" {
+			S[0].DragMods = 0
+		} else {
+			unsigned int Mods
+			unsigned int Sym
+			if !keys.parse(Rest + "+a", Mods, Sym) || Mods == 0 {
+				return "drag Alt|Super|Ctrl|Shift (or none)\n"
+			}
+			S[0].DragMods = Mods
+		}
+	} else if Verb == "locked?" {
+		return S[0].Locked ? "locked\n" : "unlocked\n"
 	} else if Verb == "style?" {
 		return (S[0].Style == CABBY ? "cabby" : "minimal") + " " + S[0].Radius.text + " " + S[0].HeaderHigh.text + "\n"
 	} else if Verb == "unbind" && Rest == "all" {
@@ -2078,12 +2409,24 @@ int main int Argc, str Argv[] {
 	S[0].LayerTop = wlr_scene_tree_create Root
 	S[0].LayerOverlay = wlr_scene_tree_create Root
 	S[0].Popups = wlr_scene_tree_create Root
+	// (over everything: the lock, and a black cover under it)
+	S[0].LockTree = wlr_scene_tree_create Root
+	float Black[4] = { 0.0, 0.0, 0.0, 1.0 }
+	S[0].LockCover = wlr_scene_rect_create S[0].LockTree, 0, 0, addresses.of(Black[0])
+	wlr_scene_node_set_enabled addresses.of(S[0].LockTree[0].Node), false
 
 	S[0].XdgShell = wlr_xdg_shell_create S[0].Display, 3
 	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewToplevel), addresses.of(S[0].NewToplevel), on_new_toplevel
 	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewPopup), addresses.of(S[0].NewPopup), on_new_popup
 	// (screens' names and places, in the layout: Waybar needs it)
 	wlr_xdg_output_manager_v1_create S[0].Display, S[0].OutputLayout
+	// (the screen locked, by swaylock; idle told of, for swayidle; held off by films)
+	S[0].LockManager = wlr_session_lock_manager_v1_create S[0].Display
+	wayland.listen addresses.of(S[0].LockManager[0].Events.NewLock), addresses.of(S[0].NewLock), on_new_lock
+	S[0].IdleNotifier = wlr_idle_notifier_v1_create S[0].Display
+	S[0].IdleInhibit = wlr_idle_inhibit_v1_create S[0].Display
+	wayland.listen addresses.of(S[0].IdleInhibit[0].Events.NewInhibitor), addresses.of(S[0].NewInhibitor), on_new_inhibitor
+	S[0].DragMods = (unsigned int)WLR_MODIFIER_LOGO
 	// (a picture of the screens, for grim)
 	wlr_screencopy_manager_v1_create S[0].Display
 	// (programs ask who draws their titles: Cabpatch, in Cabby style)
@@ -2139,6 +2482,13 @@ int main int Argc, str Argv[] {
 	wayland.unlisten addresses.of(S[0].NewPopup)
 	wayland.unlisten addresses.of(S[0].NewLayer)
 	wayland.unlisten addresses.of(S[0].NewDecoration)
+	wayland.unlisten addresses.of(S[0].NewLock)
+	wayland.unlisten addresses.of(S[0].NewInhibitor)
+	if !S[0].Lock.is_none {
+		wayland.unlisten addresses.of(S[0].LockNewSurface)
+		wayland.unlisten addresses.of(S[0].LockUnlock)
+		wayland.unlisten addresses.of(S[0].LockDestroy)
+	}
 	wayland.unlisten addresses.of(S[0].CursorMotion)
 	wayland.unlisten addresses.of(S[0].CursorMotionAbsolute)
 	wayland.unlisten addresses.of(S[0].CursorButton)

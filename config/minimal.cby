@@ -29,6 +29,7 @@ int main {
 	// (Alt, as in your Sway config; "Super" if you'd rather)
 	str Mod = "Alt"
 	cabpatch.unbind_all
+	cabpatch.drag Mod             // held, the mouse moves (left) or resizes (right) a window
 	cabpatch.bind Mod + "+Return", "spawn ${TERMINAL:-alacritty}"
 	cabpatch.bind Mod + "+Shift+q", "close"
 	cabpatch.bind Mod + "+Shift+e", SESSION
@@ -73,7 +74,11 @@ int main {
 	cabpatch.rule "cabrider", "borderless"
 	cabpatch.rule "floating_terminal", "float"
 
-	// ---- programs started with it
-	cabpatch.spawn "cabbar minimal"
+	// ---- the screen locked after five minutes left, and before sleeping
+	// (swayidle and swaylock, as in your Sway config)
+	cabpatch.spawn_once "swayidle -w timeout 300 'swaylock -f -c 000000' before-sleep 'swaylock -f -c 000000'"
+
+	// ---- programs started with it (once: not again when it reloads)
+	cabpatch.spawn_once "cabbar minimal"
 	return 0
 }

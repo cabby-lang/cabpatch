@@ -116,6 +116,13 @@ void cabpatch.style const str &Which {
 	set "style " + Which
 }
 
+// the modifier held to drag a window with the mouse from anywhere in it:
+// the left button moves it, the right resizes it ("Alt", as Sway's
+// floating_modifier; "none": only by its title)
+void cabpatch.drag const str &Modifier {
+	set "drag " + Modifier
+}
+
 // how round windows' corners are, in pixels (0: square)
 void cabpatch.corners int Pixels {
 	set "corners " + Pixels.text
@@ -134,6 +141,12 @@ void cabpatch.keyboard const str &Layout, const str &Variant, const str &Options
 // "HDMI-A-1", 1920, 0 (cabpatch msg screens says their names)
 void cabpatch.output const str &Name, int X, int Y {
 	set "output " + Name + " " + X.text + " " + Y.text
+}
+
+// a program started the first time the config runs, not each time it's
+// run again (a bar, swayidle: as Sway's exec, where spawn is exec_always)
+void cabpatch.spawn_once const str &Command {
+	set "once " + Command
 }
 
 // a program started ("waybar", "foot -e htop"), through the shell

@@ -112,6 +112,12 @@ config.cby for the Super key instead):
 | Alt+Shift+period, Alt+Shift+comma | move the window to the next screen, the one before |
 | Alt+Shift+r | run the settings again |
 | the sound keys | louder, quieter, muted; the microphone muted (`pactl`) |
+| Alt with the mouse | move a floating window (left button) or resize it (right); a tiled one dragged swaps with the one it's dropped on |
+
+A window can be dragged by its title, too: Cabpatch's (Cabby style) or the
+program's own. The screen locks after five minutes left alone, and before
+the computer sleeps (`swayidle` and `swaylock`, started by a first config,
+as in your Sway config); a program playing a film holds that off.
 
 Sway's splits, stacking and tabs (Alt+h, v, s, w, e, a) have no Cabpatch
 match: it tiles as a master and a stack. With no config at all, Cabpatch's
@@ -154,6 +160,8 @@ int main {
 	cabpatch.corners 10              // how round (0: square)
 	cabpatch.keyboard "us,gr", ",polytonic", "grp:ctrl_space_toggle"
 	cabpatch.output "HDMI-A-1", 1920, 0
+	cabpatch.drag "Alt"              // Alt with the mouse moves and resizes windows
+	cabpatch.spawn_once "swayidle -w timeout 300 'swaylock -f'"
 	cabpatch.bind "Super+b", "spawn firefox"
 	cabpatch.unbind "Super+space"
 	cabpatch.spawn "waybar"
@@ -200,6 +208,9 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
 `animations MS`, `rule APP borderless|border|float|tile` (how a program's
 windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
+`once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
+is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
+window with the mouse), `locked?`,
 `windows`, `layers` (the bars and launchers on show), `workspaces`,
 `screens`, `subscribe`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
@@ -213,11 +224,11 @@ then again with two pretend screens, for each screen's workspace, moving
 between them, and `subscribe`; and a third time in Cabby style (its first
 config, Cabpatch's own titles and corners, the keys by direction, the
 keyboard and screens' places, and `--new-config`), taking pictures of
-both styles with grim.
+both styles with grim; and the screen locked by swaylock (and held locked
+when swaylock's killed), idle told to swayidle, and `once`.
 GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-Screens' sizes and turning from the settings; moving and resizing windows
-with the mouse; Sway's splits and tabs, or something better; smarter
-tiling; and locking the screen when it's left (idle).
+Screens' sizes and turning from the settings; Sway's splits and tabs, or
+something better; smarter tiling; XWayland, for programs that are only X11.
