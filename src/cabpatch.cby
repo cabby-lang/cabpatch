@@ -1703,12 +1703,32 @@ str run_command str Line {
 	} else if Verb == "keyboard" {
 		// keyboard LAYOUT [VARIANT [OPTIONS]]: "us,gr", ",polytonic", "grp:ctrl_space_toggle"
 		list str Names = {"XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT", "XKB_DEFAULT_OPTIONS"}
+		list str Was
 		for i in 3 {
+			Was.add shell.has(Names[i]) ? shell.get(Names[i]) : ""
 			if (long)i + 1 < Words.length && Words[i + 1] != "-" {
 				shell.set Names[i], Words[i + 1]
 			} else {
 				shell.unset Names[i]
 			}
+		}
+		// (one that isn't there: said, and the one before kept)
+		address Context = xkb_context_new XKB_CONTEXT_NO_FLAGS
+		address Keymap = xkb_keymap_new_from_names Context, addresses.none, XKB_KEYMAP_COMPILE_NO_FLAGS
+		bool There = !Keymap.is_none
+		if There {
+			xkb_keymap_unref Keymap
+		}
+		xkb_context_unref Context
+		if !There {
+			for i in 3 {
+				if Was[i].length > 0 {
+					shell.set Names[i], Was[i]
+				} else {
+					shell.unset Names[i]
+				}
+			}
+			return "no such keyboard layout: " + Rest + "\n"
 		}
 		for K in keyboards {
 			set_keymap K[0].Wlr

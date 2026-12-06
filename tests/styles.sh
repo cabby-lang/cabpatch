@@ -62,8 +62,7 @@ msg workspace 1 >/dev/null
 echo "ok   workspace 10"
 
 [ -z "$(msg keyboard us - -)" ] || fail "keyboard us is taken"
-[ -z "$(msg keyboard nosuchlayout - -)" ] || true
-grep -q "no such keyboard layout" "$LOG" || fail "a layout that isn't there is said, and not taken"
+case $(msg keyboard nosuchlayout - -) in "no such keyboard layout"*) ;; *) fail "a layout that isn't there is said, and not taken" ;; esac
 msg keyboard us >/dev/null
 echo "ok   keyboard: a layout, and one that isn't there"
 
