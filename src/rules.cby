@@ -1,0 +1,112 @@
+// rules.cby -- how a program's windows are treated, by its app id:
+// `rule cabrider borderless` (CabRider draws its own cards, so Cabpatch
+// draws no border round it), `rule pavucontrol float`. A rule given again
+// for the same program takes its place. Kept as plain data (a fixed table),
+// as every global is.
+
+const int MOST_RULES = 64
+const int APP_ROOM = 64
+
+const int AS_IT_ASKS = 0   // (where a window goes: tiled, or floating if it's a dialog)
+const int FLOATS = 1
+const int TILES = 2
+
+struct rule {
+	char App[64]
+	bool Borderless
+	int Placement
+}
+
+rule Rules[64]
+int Ruled
+
+static str app_of int I {
+	str App = ""
+	for c in APP_ROOM {
+		if Rules[I].App[c] == '\0' {
+			break
+		}
+		App = App + Rules[I].App[c]
+	}
+	return App
+}
+
+// the rule for a program (-1: it has none)
+int rules.find const str &App {
+	for i in Ruled {
+		if app_of(i) == App {
+			return i
+		}
+	}
+	return -1
+}
+
+// a rule for App: its words "borderless", "border", "float", "tile"
+// (false: a word that isn't one, or no room)
+bool rules.set const str &App, const str &Options {
+	if App.length == 0 || App.length >= APP_ROOM {
+		return false
+	}
+	bool Borderless = false
+	int Placement = AS_IT_ASKS
+	for Word in Options.split " " {
+		if Word == "borderless" {
+			Borderless = true
+		} else if Word == "border" {
+			Borderless = false
+		} else if Word == "float" {
+			Placement = FLOATS
+		} else if Word == "tile" {
+			Placement = TILES
+		} else if Word.length > 0 {
+			return false
+		}
+	}
+	int At = rules.find App
+	if At < 0 {
+		if Ruled == MOST_RULES {
+			return false
+		}
+		At = Ruled
+		Ruled++
+	}
+	for c in APP_ROOM {
+		Rules[At].App[c] = c < App.length ? App[c] : '\0'
+	}
+	Rules[At].Borderless = Borderless
+	Rules[At].Placement = Placement
+	return true
+}
+
+// no rules (before the settings run again)
+void rules.clear {
+	Ruled = 0
+}
+
+bool rules.borderless const str &App {
+	int I = rules.find App
+	return I >= 0 && Rules[I].Borderless
+}
+
+int rules.placement const str &App {
+	int I = rules.find App
+	return I >= 0 ? Rules[I].Placement : AS_IT_ASKS
+}
+
+// the rules, a line each: "cabrider borderless tile"
+str rules.describe {
+	str Out = ""
+	for i in Ruled {
+		str Line = app_of i
+		if Rules[i].Borderless {
+			Line = Line + " borderless"
+		}
+		if Rules[i].Placement == FLOATS {
+			Line = Line + " float"
+		} else if Rules[i].Placement == TILES {
+			Line = Line + " tile"
+		}
+		Out = Out + Line + "\n"
+	}
+	return Out
+}

@@ -154,7 +154,8 @@ The commands are `spawn`, `close`, `focus next|prev`, `swap next|prev`,
 `master`, `workspace N`, `move N`, `screen next|prev|NAME`,
 `move screen next|prev|NAME`, `fullscreen`, `float`, `ratio N` or
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused #rrggbb`,
-`animations MS`, `bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`,
+`animations MS`, `rule APP borderless|border|float|tile` (how a program's
+windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`,
 `windows`, `layers` (the bars and launchers on show), `workspaces`,
 `screens`, `subscribe`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
