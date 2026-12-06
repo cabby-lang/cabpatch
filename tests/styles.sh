@@ -31,8 +31,8 @@ shot() {
 	echo "     (a picture: $1.png)"
 }
 
-msg spawn foot --app-id one --title "One: a terminal" >/dev/null
-msg spawn foot --app-id two --title "Two: another" >/dev/null
+msg spawn "foot --app-id one --title 'One: a terminal'" >/dev/null
+msg spawn "foot --app-id two --title 'Two: another'" >/dev/null
 wait_for 2
 shot cabby-style
 
