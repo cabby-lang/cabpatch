@@ -40,6 +40,10 @@ jobs:
         run: |
           mkdir -p shots
           SHOTS=$PWD/shots make test
+      - name: The pictures, as text (to see them where artifacts can't be fetched)
+        if: always() && matrix.system == 'archlinux:latest'
+        run: |
+          for f in shots/*.png; do [ -f "$f" ] || continue; echo "=== $f"; base64 -w0 "$f"; echo; done
       - name: Keep the pictures of the styles
         if: always() && matrix.system == 'archlinux:latest'
         uses: actions/upload-artifact@v4
