@@ -73,6 +73,8 @@ case $(msg nonsense) in "no such command"*) ;; *) fail "an unknown command is an
 case $(msg gap wide) in pixels*) ;; *) fail "gap wide is answered" ;; esac
 case $(msg color focused red) in "color background"*) ;; *) fail "color focused red is answered" ;; esac
 case $(msg ratio lots) in "a share"*) ;; *) fail "ratio lots is answered" ;; esac
+case $(msg animations soon) in milliseconds*) ;; *) fail "animations soon is answered" ;; esac
+[ -z "$(msg animations 200)" ] || fail "animations 200 is taken"
 echo "ok   unknown commands, and wrong settings"
 
 [ -f "$CONFIG/config.cby" ] || fail "a first start writes config.cby"

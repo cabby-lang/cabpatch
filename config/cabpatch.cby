@@ -112,6 +112,12 @@ void cabpatch.border int Pixels {
 	set "border " + Pixels.text
 }
 
+// how long a window takes to slide to its place, and fade in when it
+// opens, in milliseconds (0: no animations)
+void cabpatch.animations int Milliseconds {
+	set "animations " + Milliseconds.text
+}
+
 // the master's share of the screen's width (0.1 to 0.9)
 void cabpatch.ratio double Share {
 	set "ratio " + Share.text

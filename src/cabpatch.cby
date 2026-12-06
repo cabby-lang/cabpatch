@@ -62,6 +62,7 @@ struct server {
 	double Ratio                        // the master's share of the width
 	int Gap
 	int Border
+	int AnimationMs                     // how long windows take to slide and fade in (0: they don't)
 	wl_listener NewOutput
 	wl_listener NewInput
 	wl_listener NewToplevel
@@ -76,6 +77,8 @@ struct server {
 	wl_listener RequestSetSelection
 	// (for C to write into)
 	timespec Now
+	float Fade
+	float Paint[4]
 	wlr_box Box
 	address Syms
 	double Sx
@@ -107,6 +110,13 @@ struct window {
 	int Y
 	int Width
 	int Height
+	// (animations: where it's sliding from and since when, its fade since when; 0: not)
+	bool Placed
+	int FromX
+	int FromY
+	long MoveStart
+	long FadeStart
+	float Opacity
 	wl_listener Map
 	wl_listener Unmap
 	wl_listener Commit
@@ -300,6 +310,9 @@ str app_id address window W {
 void on_output_frame address Listener, address Data {
 	address output O = output_of Listener, offsetof(output, Frame)
 	address wlr_scene_output Scene = wlr_scene_get_scene_output S[0].Scene, O[0].Wlr
+	if animate {
+		more_frames
+	}
 	wlr_scene_output_commit Scene, addresses.none
 	clock_gettime CLOCK_MONOTONIC, addresses.of(S[0].Now)
 	wlr_scene_output_send_frame_done Scene, addresses.of(S[0].Now)
@@ -374,11 +387,24 @@ void on_new_output address Listener, address Data {
 
 void place address window W, int X, int Y, int Width, int Height {
 	int B = W[0].Fullscreen ? 0 : S[0].Border
+	// (a window on show slides from where it is; one just opened, or out of
+	// sight, is put there at once)
+	bool Moved = X != W[0].X || Y != W[0].Y
+	bool Slide = Moved && W[0].Placed && S[0].AnimationMs > 0 && shown(W)
 	W[0].X = X
 	W[0].Y = Y
 	W[0].Width = Width
 	W[0].Height = Height
-	wlr_scene_node_set_position addresses.of(W[0].Tree[0].Node), X, Y
+	if Slide {
+		W[0].FromX = W[0].Tree[0].Node.X
+		W[0].FromY = W[0].Tree[0].Node.Y
+		W[0].MoveStart = now_ms
+		more_frames
+	} else if Moved || W[0].MoveStart == 0 {
+		W[0].MoveStart = 0
+		wlr_scene_node_set_position addresses.of(W[0].Tree[0].Node), X, Y
+	}
+	W[0].Placed = W[0].Mapped
 	wlr_scene_rect_set_size W[0].Border, Width, Height
 	wlr_scene_node_set_position addresses.of(W[0].Surface[0].Node), B, B
 	wlr_xdg_toplevel_set_size W[0].Toplevel, Width - 2 * B, Height - 2 * B
@@ -454,9 +480,89 @@ void arrange_screen address output O {
 // the focused window's border is coloured
 void show_focus {
 	for W in windows {
-		bool Is = (address char)W == (address char)S[0].Focused
-		wlr_scene_rect_set_color W[0].Border, addresses.of(Colors[Is ? 8 : 4])
+		show_border W
 	}
+}
+
+// its border's color: the focused one's, or the rest's, as faded in as the window is
+void show_border address window W {
+	int At = (address char)W == (address char)S[0].Focused ? 8 : 4
+	for i in 4 {
+		S[0].Paint[i] = Colors[At + i] * W[0].Opacity   // (wlroots' colors are premultiplied)
+	}
+	wlr_scene_rect_set_color W[0].Border, addresses.of(S[0].Paint[0])
+}
+
+// ---- animations: a window slides to its new place, and fades in when it opens
+
+// now, in milliseconds
+long now_ms {
+	clock_gettime CLOCK_MONOTONIC, addresses.of(S[0].Now)
+	return S[0].Now.TvSec * 1000 + S[0].Now.TvNsec / 1000000
+}
+
+// how far along an animation is: 0 to 1, quick at first, then settling
+double eased long Start, long Now {
+	if S[0].AnimationMs <= 0 {
+		return 1.0
+	}
+	double T = (double)(Now - Start) / (double)S[0].AnimationMs
+	if T >= 1.0 {
+		return 1.0
+	}
+	if T < 0.0 {
+		T = 0.0
+	}
+	double U = 1.0 - T
+	return 1.0 - U * U * U
+}
+
+// every screen draws again soon (and so takes another step)
+void more_frames {
+	for O in outputs {
+		wlr_output_schedule_frame O[0].Wlr
+	}
+}
+
+void fade_buffer address Buffer, int Sx, int Sy, address Data {
+	wlr_scene_buffer_set_opacity (address wlr_scene_buffer)Buffer, S[0].Fade
+}
+
+void set_opacity address window W, float Opacity {
+	W[0].Opacity = Opacity
+	S[0].Fade = Opacity
+	wlr_scene_node_for_each_buffer addresses.of(W[0].Surface[0].Node), fade_buffer, addresses.none
+	show_border W
+}
+
+// each window a step nearer where it's going, and as faded in as it should
+// be by now (false: they're all there)
+bool animate {
+	long Now = now_ms
+	bool More = false
+	for W in windows {
+		if W[0].MoveStart != 0 {
+			double E = eased W[0].MoveStart, Now
+			int X = W[0].FromX + (int)((double)(W[0].X - W[0].FromX) * E)
+			int Y = W[0].FromY + (int)((double)(W[0].Y - W[0].FromY) * E)
+			wlr_scene_node_set_position addresses.of(W[0].Tree[0].Node), X, Y
+			if E >= 1.0 {
+				W[0].MoveStart = 0
+			} else {
+				More = true
+			}
+		}
+		if W[0].FadeStart != 0 {
+			double E = eased W[0].FadeStart, Now
+			set_opacity W, (float)E
+			if E >= 1.0 {
+				W[0].FadeStart = 0
+			} else {
+				More = true
+			}
+		}
+	}
+	return More
 }
 
 // ---- layer-shell: bars, launchers, backgrounds
@@ -669,6 +775,12 @@ void focus_shown {
 void on_map address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, Map)
 	W[0].Mapped = true
+	W[0].Placed = false
+	if S[0].AnimationMs > 0 {
+		W[0].FadeStart = now_ms
+		set_opacity W, 0.0
+		more_frames
+	}
 	println "cabpatch: a window,", app_id(W)
 	// a window with a parent (a dialog) floats, in the middle, at its own size
 	if !W[0].Toplevel[0].Parent.is_none && !W[0].Floating {
@@ -697,6 +809,9 @@ void on_map address Listener, address Data {
 void on_unmap address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, Unmap)
 	W[0].Mapped = false
+	W[0].Placed = false
+	W[0].MoveStart = 0
+	W[0].FadeStart = 0
 	if (address char)S[0].Focused == (address char)W {
 		S[0].Focused = addresses.none
 	}
@@ -759,6 +874,7 @@ void on_new_toplevel address Listener, address Data {
 	address window W = addresses.allocate 1
 	W[0].Toplevel = Toplevel
 	W[0].Workspace = current
+	W[0].Opacity = 1.0
 	W[0].Tree = wlr_scene_tree_create S[0].Tiled
 	W[0].Border = wlr_scene_rect_create W[0].Tree, 0, 0, addresses.of(Colors[4])
 	W[0].Surface = wlr_scene_xdg_surface_create W[0].Tree, Toplevel[0].Base
@@ -1171,6 +1287,12 @@ str run_command str Line {
 			S[0].Ratio = R
 			arrange
 		}
+	} else if Verb == "animations" {
+		// animations 160: how long a window takes to slide and fade in, in milliseconds (0: none)
+		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 2000 {
+			return "milliseconds, 0 (none) to 2000\n"
+		}
+		S[0].AnimationMs = Rest.to_int
 	} else if Verb == "gap" || Verb == "border" {
 		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 200 {
 			return "pixels, 0 to 200\n"
@@ -1337,6 +1459,7 @@ int main int Argc, str Argv[] {
 	S[0].Ratio = 0.55
 	S[0].Gap = 8
 	S[0].Border = 2
+	S[0].AnimationMs = 160
 	wl_list_init addresses.of(S[0].Outputs)
 	wl_list_init addresses.of(S[0].Windows)
 	wl_list_init addresses.of(S[0].Keyboards)

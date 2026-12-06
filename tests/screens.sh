@@ -10,9 +10,12 @@ SCREENS=2
 . "$(dirname "$0")/lib.sh"
 
 [ "$(msg screens | grep -c .)" = 2 ] || fail "two screens: $(msg screens)"
-msg screens | grep -q '^HEADLESS-1 0 0 [0-9]* [0-9]* 1 focused$' || fail "the first shows workspace 1: $(msg screens)"
-msg screens | grep -q '^HEADLESS-2 [0-9]* 0 [0-9]* [0-9]* 2$' || fail "the second, beside it, shows 2: $(msg screens)"
-WIDE=$(msg screens | sed -n 's/^HEADLESS-2 \([0-9]*\) .*/\1/p')
+# (named as wlroots announced them: the left one, at 0 0, is FIRST)
+FIRST=$(msg screens | awk '$2 == 0 { print $1 }')
+SECOND=$(msg screens | awk '$2 != 0 { print $1 }')
+msg screens | grep -q "^$FIRST 0 0 [0-9]* [0-9]* 1 focused\$" || fail "the first shows workspace 1: $(msg screens)"
+msg screens | grep -q "^$SECOND [0-9]* 0 [0-9]* [0-9]* 2\$" || fail "the second, beside it, shows 2: $(msg screens)"
+WIDE=$(msg screens | awk '$2 != 0 { print $2 }')
 echo "ok   two screens side by side, workspaces 1 and 2 ($WIDE pixels apart)"
 
 # told of changes, as a bar would be
@@ -32,7 +35,7 @@ set -- $(msg windows)
 echo "ok   a window on the first screen"
 
 msg screen next >/dev/null
-msg screens | grep -q '^HEADLESS-2 .* focused$' || fail "screen next: $(msg screens)"
+msg screens | grep -q "^$SECOND .* focused\$" || fail "screen next: $(msg screens)"
 msg spawn foot --app-id two >/dev/null
 wait_for 2
 set -- $(msg windows | grep '^two ')
@@ -40,17 +43,17 @@ set -- $(msg windows | grep '^two ')
 msg windows | grep -q '^two .* focused' || fail "two has the focus: $(msg windows)"
 echo "ok   screen next, and a window there"
 
-msg workspaces | grep -q '^1 HEADLESS-1 shown 1$' || fail "workspaces: $(msg workspaces)"
-msg workspaces | grep -q '^2 HEADLESS-2 focused 1$' || fail "workspaces: $(msg workspaces)"
+msg workspaces | grep -q "^1 $FIRST shown 1\$" || fail "workspaces: $(msg workspaces)"
+msg workspaces | grep -q "^2 $SECOND focused 1\$" || fail "workspaces: $(msg workspaces)"
 echo "ok   workspaces: each screen's, and which is worked on"
 
 msg workspace 1 >/dev/null
-msg screens | grep -q '^HEADLESS-1 .* 1 focused$' || fail "workspace 1, shown on the first screen, goes there: $(msg screens)"
+msg screens | grep -q "^$FIRST .* 1 focused\$" || fail "workspace 1, shown on the first screen, goes there: $(msg screens)"
 msg windows | grep -q '^one .* focused' || fail "and focuses its window: $(msg windows)"
 echo "ok   workspace 1 (shown on the other screen) goes to that screen"
 
 msg workspace 3 >/dev/null
-msg screens | grep -q '^HEADLESS-1 .* 3 focused$' || fail "workspace 3 on the first screen: $(msg screens)"
+msg screens | grep -q "^$FIRST .* 3 focused\$" || fail "workspace 3 on the first screen: $(msg screens)"
 msg workspaces | grep -q '^1 - hidden 1$' || fail "workspace 1 is hidden, its window kept: $(msg workspaces)"
 msg workspace 1 >/dev/null
 echo "ok   workspace 3 in its place, and back"
@@ -59,7 +62,7 @@ msg screen next >/dev/null
 msg move screen prev >/dev/null
 set -- $(msg windows | grep '^two ')
 [ "$2" = 1 ] && [ "$3" -lt "$WIDE" ] || fail "move screen prev: two to the first screen's workspace: $*"
-msg workspaces | grep -q '^1 HEADLESS-1 shown 2$' || fail "both on workspace 1: $(msg workspaces)"
+msg workspaces | grep -q "^1 $FIRST shown 2\$" || fail "both on workspace 1: $(msg workspaces)"
 echo "ok   move screen prev"
 
 case $(msg screen nowhere) in "no such screen"*) ;; *) fail "an unknown screen is answered" ;; esac
