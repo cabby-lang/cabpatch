@@ -1,0 +1,25 @@
+#!/bin/sh
+# What Cabpatch builds and tests with, on Arch or Debian: the newest
+# wlroots the distribution has, Wayland, xkbcommon, clang, and foot (with a
+# font) to open windows in the tests.
+set -eu
+. /etc/os-release
+case $ID in
+arch)
+	pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf \
+		wlroots0.20 wayland wayland-protocols libxkbcommon valgrind foot ttf-dejavu
+	;;
+debian | ubuntu)
+	export DEBIAN_FRONTEND=noninteractive
+	apt-get update
+	WLROOTS=$(apt-cache search --names-only '^libwlroots-0\.[0-9]+-dev$' | cut -d' ' -f1 | sort -V | tail -1)
+	echo "wlroots: $WLROOTS"
+	apt-get install -y build-essential clang llvm pkg-config libffi-dev git procps valgrind \
+		"$WLROOTS" libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
+		foot fonts-dejavu-core
+	;;
+*)
+	echo "install.sh: no list for $ID"
+	exit 1
+	;;
+esac
