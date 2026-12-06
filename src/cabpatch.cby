@@ -643,7 +643,7 @@ void on_request_set_selection address Listener, address Data {
 void spawn str Command {
 	process P
 	P.detach
-	P.start "{ " + Command + "\n} >&" + Output.text + " 2>&1"
+	P.start "{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1"
 }
 
 // the window after (or before) W, on the workspace shown, round to the start

@@ -68,6 +68,6 @@ str config.run int Output {
 	str Cabby = shell.has("CABBY") ? shell.get("CABBY") : "cabby"
 	process P
 	P.detach
-	P.start Cabby + " '" + Path + "' >&" + Output.text + " 2>&1"
+	P.start Cabby + " '" + Path + "' >>/dev/fd/" + Output.text + " 2>&1"
 	return ""
 }
