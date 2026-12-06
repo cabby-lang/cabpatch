@@ -19,12 +19,31 @@ sudo pacman -S wlroots0.20 wayland wayland-protocols libxkbcommon clang
 make
 ```
 
-On Debian 13 (wlroots 0.18; Debian's next has 0.20):
+On Debian 13 (trixie: wlroots 0.18; Debian's next has 0.20), from the
+start, with Cabby built too if you haven't got it:
 
 ```
-sudo apt install libwlroots-0.18-dev libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev clang
+# what Cabby and Cabpatch build with, and a terminal and launcher for the keys
+sudo apt install build-essential clang llvm pkg-config libffi-dev git \
+    libwlroots-0.18-dev libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
+    foot fuzzel
+
+# Cabby (the parts Cabpatch needs), on the PATH
+git clone https://github.com/cabby-lang/cabby ~/cabby
+make -C ~/cabby cabby lib/libcabbyrt.a lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link
+echo 'export PATH="$HOME/cabby:$PATH"' >> ~/.bashrc
+export PATH="$HOME/cabby:$PATH"
+
+# Cabpatch
+git clone https://github.com/cabby-lang/cabpatch ~/cabpatch
+cd ~/cabpatch
 make
+make test        # optional: starts it with no screen and checks it
 ```
+
+`cabby` stays on the PATH because Cabpatch runs your settings with it.
+On Debian's next (sid), the same with `libwlroots-0.20-dev`; `make` uses
+the newest wlroots it finds.
 
 `make` first writes `bindings/wlroots.hby`: the parts of wlroots, Wayland
 and xkbcommon that Cabpatch uses, as Cabby declarations, made by
@@ -33,7 +52,7 @@ checked by clang. Then it compiles `cabpatch`.
 
 ## Running
 
-From a text console (not inside another desktop):
+From a text console (not inside another desktop), logged in as yourself:
 
 ```
 ./cabpatch

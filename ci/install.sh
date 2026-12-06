@@ -16,7 +16,7 @@ debian | ubuntu)
 	echo "wlroots: $WLROOTS"
 	apt-get install -y build-essential clang llvm pkg-config libffi-dev git procps valgrind \
 		"$WLROOTS" libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
-		foot fonts-dejavu-core
+		foot fuzzel fonts-dejavu-core
 	;;
 *)
 	echo "install.sh: no list for $ID"
