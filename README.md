@@ -84,6 +84,12 @@ is handy for trying it out.
 New windows open as the master, on the left; the rest stack on the right.
 Windows that ask to float (dialogs) float.
 
+Bars, launchers and backgrounds work as in Sway (layer-shell): Waybar keeps
+its room at the edge and windows tile in the rest, a fullscreen window
+covers the bar, and a launcher (fuzzel, wofi) has the keyboard while it's
+open. Waybar's `sway/…` modules ask Sway itself, so they show nothing here;
+the rest (clock, battery, network, sound, tray) work.
+
 ## Settings
 
 Cabpatch's settings are a Cabby program, `~/.config/cabpatch/config.cby`,
@@ -133,17 +139,17 @@ cabpatch msg windows        # one line a window: app, workspace, x y width heigh
 The commands are `spawn`, `close`, `focus next|prev`, `swap next|prev`,
 `master`, `workspace N`, `move N`, `fullscreen`, `float`, `ratio N` or
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused #rrggbb`,
-`bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`, `windows`,
-`workspaces`, `version` and `exit`.
+`bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`, `windows`, `layers`
+(the bars and launchers on show), `workspaces`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
 
 ## Tests
 
 `make test` starts Cabpatch with no screen (wlroots' headless backend),
 opens two foot terminals in it, and checks the tiling, focus, workspaces,
-fullscreen and the settings script through `cabpatch msg`. GitHub runs it
-on Arch, Debian 13 and Debian's next for every change.
+fullscreen, the settings script, Waybar and fuzzel through `cabpatch msg`.
+GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-Bars (layer-shell, for Waybar), several screens, and animations.
+Several screens, and animations.
