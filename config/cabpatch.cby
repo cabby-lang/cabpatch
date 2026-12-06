@@ -92,6 +92,13 @@ void cabpatch.bind const str &Keys, const str &Command {
 	set "bind " + Keys + " " + Command
 }
 
+// how a program's windows are treated, by its app id: "borderless" (it
+// draws its own edges: CabRider), "float", "tile", as many as it needs:
+// cabpatch.rule "cabrider", "borderless"
+void cabpatch.rule const str &App, const str &Options {
+	set "rule " + App + " " + Options
+}
+
 // a key that does nothing of Cabpatch's (so the program in front has it)
 void cabpatch.unbind const str &Keys {
 	set "unbind " + Keys

@@ -69,6 +69,16 @@ msg close >/dev/null
 wait_for 1
 echo "ok   close"
 
+msg rule three borderless float >/dev/null
+msg rules | grep -q '^three borderless float$' || fail "rules: $(msg rules)"
+msg spawn foot --app-id three >/dev/null
+wait_for 2
+msg windows | grep -q '^three .* floating borderless' || fail "a rule's window: $(msg windows)"
+case $(msg rule three sideways) in "rule APP"*) ;; *) fail "rule three sideways is answered" ;; esac
+msg close >/dev/null
+wait_for 1
+echo "ok   rules: three opens floating, with no border"
+
 case $(msg nonsense) in "no such command"*) ;; *) fail "an unknown command is answered" ;; esac
 case $(msg gap wide) in pixels*) ;; *) fail "gap wide is answered" ;; esac
 case $(msg color focused red) in "color background"*) ;; *) fail "color focused red is answered" ;; esac

@@ -23,6 +23,7 @@ use local tiling
 use local ipc
 use local keys
 use local config
+use local rules
 
 const str VERSION = "0.1.0"
 
@@ -106,6 +107,7 @@ struct window {
 	bool Mapped
 	bool Floating
 	bool Fullscreen
+	bool Borderless                      // (a rule's: it draws its own edges)
 	int X                                // where it is now, and how big
 	int Y
 	int Width
@@ -386,7 +388,7 @@ void on_new_output address Listener, address Data {
 // ---- tiling: where each window on the workspace shown goes
 
 void place address window W, int X, int Y, int Width, int Height {
-	int B = W[0].Fullscreen ? 0 : S[0].Border
+	int B = W[0].Fullscreen || W[0].Borderless ? 0 : S[0].Border
 	// (a window on show slides from where it is; one just opened, or out of
 	// sight, is put there at once)
 	bool Moved = X != W[0].X || Y != W[0].Y
@@ -772,6 +774,27 @@ void focus_shown {
 
 // ---- windows (xdg-shell toplevels)
 
+// a window floating in the middle of the screen, at its own size
+void float_in_middle address window W {
+	W[0].Floating = true
+	wlr_node_reparent W
+	wlr_output_layout_get_box S[0].OutputLayout, addresses.none, addresses.of(S[0].Box)
+	int B = W[0].Borderless ? 0 : S[0].Border
+	// (the size it gave, or its surface's: wlroots 0.18 to 0.20 all have these)
+	address wlr_xdg_surface Base = W[0].Toplevel[0].Base
+	int Width = Base[0].Current.Geometry.Width
+	int Height = Base[0].Current.Geometry.Height
+	if Width <= 0 || Height <= 0 {
+		Width = Base[0].Surface[0].Current.Width
+		Height = Base[0].Surface[0].Current.Height
+	}
+	Width = Width + 2 * B
+	Height = Height + 2 * B
+	int X = S[0].Box.X + (S[0].Box.Width - Width) / 2
+	int Y = S[0].Box.Y + (S[0].Box.Height - Height) / 2
+	place W, X, Y, Width, Height
+}
+
 void on_map address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, Map)
 	W[0].Mapped = true
@@ -782,25 +805,15 @@ void on_map address Listener, address Data {
 		more_frames
 	}
 	println "cabpatch: a window,", app_id(W)
-	// a window with a parent (a dialog) floats, in the middle, at its own size
-	if !W[0].Toplevel[0].Parent.is_none && !W[0].Floating {
-		W[0].Floating = true
-		wlr_node_reparent W
-		wlr_output_layout_get_box S[0].OutputLayout, addresses.none, addresses.of(S[0].Box)
-		int B = S[0].Border
-		// (the size it gave, or its surface's: wlroots 0.18 to 0.20 all have these)
-		address wlr_xdg_surface Base = W[0].Toplevel[0].Base
-		int Width = Base[0].Current.Geometry.Width
-		int Height = Base[0].Current.Geometry.Height
-		if Width <= 0 || Height <= 0 {
-			Width = Base[0].Surface[0].Current.Width
-			Height = Base[0].Surface[0].Current.Height
-		}
-		Width = Width + 2 * B
-		Height = Height + 2 * B
-		int X = S[0].Box.X + (S[0].Box.Width - Width) / 2
-		int Y = S[0].Box.Y + (S[0].Box.Height - Height) / 2
-		place W, X, Y, Width, Height
+	// a rule for the program: no border of Cabpatch's, floating, or tiled
+	str App = app_id W
+	W[0].Borderless = rules.borderless App
+	wlr_scene_node_set_enabled addresses.of(W[0].Border[0].Node), !W[0].Borderless
+	int Placement = rules.placement App
+	// a window with a parent (a dialog) floats, in the middle, at its own size; so does one a rule floats
+	bool Floats = Placement == FLOATS || (Placement != TILES && !W[0].Toplevel[0].Parent.is_none)
+	if Floats && !W[0].Floating {
+		float_in_middle W
 	}
 	arrange
 	focus W
@@ -1287,6 +1300,13 @@ str run_command str Line {
 			S[0].Ratio = R
 			arrange
 		}
+	} else if Verb == "rule" {
+		// rule APP borderless|border|float|tile ...: how its windows are treated, from when they open
+		if Words.length < 3 || !rules.set(Words[1], Words[2 to].join(" ")) {
+			return "rule APP borderless|border|float|tile (as many as it needs)\n"
+		}
+	} else if Verb == "rules" {
+		return rules.describe
 	} else if Verb == "animations" {
 		// animations 160: how long a window takes to slide and fade in, in milliseconds (0: none)
 		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 2000 {
@@ -1321,6 +1341,7 @@ str run_command str Line {
 		return keys.describe
 	} else if Verb == "reload" {
 		keys.clear
+		rules.clear
 		keys.defaults
 		return config.run Output
 	} else if Verb == "bind" {
@@ -1334,7 +1355,7 @@ str run_command str Line {
 			if W[0].Mapped {
 				str Where = W[0].X.text + " " + W[0].Y.text + " " + W[0].Width.text + " " + W[0].Height.text
 				str How = ((address char)W == (address char)F ? " focused" : "") + (W[0].Floating ? " floating" : "")
-				How = How + (W[0].Fullscreen ? " fullscreen" : "")
+				How = How + (W[0].Fullscreen ? " fullscreen" : "") + (W[0].Borderless ? " borderless" : "")
 				Out = Out + app_id(W) + " " + W[0].Workspace.text + " " + Where + How + "\n"
 			}
 		}
