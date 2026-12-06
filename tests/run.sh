@@ -9,11 +9,15 @@ set -eu
 CABPATCH=${1:-./cabpatch}
 case $CABPATCH in /*) ;; *) CABPATCH=$PWD/$CABPATCH ;; esac
 command -v foot >/dev/null || { echo "run.sh: needs foot (the terminal) to open windows"; exit 1; }
+command -v cabby >/dev/null || { echo "run.sh: needs cabby, to run the settings"; exit 1; }
 
 XDG_RUNTIME_DIR=$(mktemp -d)
 chmod 700 "$XDG_RUNTIME_DIR"
 LOG=$XDG_RUNTIME_DIR/cabpatch.log
 export XDG_RUNTIME_DIR
+# settings of the test's own (a first start writes config.cby there)
+export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+CONFIG=$XDG_CONFIG_HOME/cabpatch
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
 export LANG=C.UTF-8
 unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
@@ -123,7 +127,48 @@ wait_for 1
 echo "ok   close"
 
 case $(msg nonsense) in "no such command"*) ;; *) fail "an unknown command is answered" ;; esac
-echo "ok   unknown commands"
+case $(msg gap wide) in pixels*) ;; *) fail "gap wide is answered" ;; esac
+case $(msg color focused red) in "color background"*) ;; *) fail "color focused red is answered" ;; esac
+case $(msg ratio lots) in "a share"*) ;; *) fail "ratio lots is answered" ;; esac
+echo "ok   unknown commands, and wrong settings"
+
+[ -f "$CONFIG/config.cby" ] || fail "a first start writes config.cby"
+[ -f "$CONFIG/cabpatch.cby" ] || fail "cabpatch.cby is written beside it"
+cabby --check "$CONFIG/config.cby" || fail "the config.cby written checks"
+echo "ok   config.cby and cabpatch.cby written"
+
+cat >"$CONFIG/config.cby" <<'CONFIG'
+use local cabpatch
+
+int main {
+	cabpatch.gap 0
+	cabpatch.bind "Super+b", "spawn foot --app-id three"
+	cabpatch.unbind "Super+space"
+	cabpatch.color "focused", "#ff000080"
+	cabpatch.ratio 0.5
+	println "the config ran, on workspace", cabpatch.current_workspace
+	return 0
+}
+CONFIG
+msg workspace 1 >/dev/null
+msg reload >/dev/null
+n=0
+until msg keys | grep -q '^Super+b spawn foot --app-id three$'; do
+	[ "$n" -lt 100 ] || fail "reload runs the config: $(msg keys)"
+	sleep 0.1
+	n=$((n + 1))
+done
+! msg keys | grep -q '^Super+space ' || fail "the config unbinds Super+space"
+msg keys | grep -q '^Super+Return spawn' || fail "reload keeps the usual keys"
+n=0
+until msg windows | grep -q '^two 1 0 0 '; do
+	[ "$n" -lt 50 ] || fail "gap 0: $(msg windows)"
+	sleep 0.1
+	n=$((n + 1))
+done
+grep -q "the config ran, on workspace 1" "$LOG" || sleep 1
+grep -q "the config ran, on workspace 1" "$LOG" || fail "the config talks to Cabpatch"
+echo "ok   reload runs config.cby (keys, gap, colors)"
 
 msg exit >/dev/null || true
 n=0

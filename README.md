@@ -11,11 +11,18 @@ built on, with no C of its own.
 
 ## Building
 
-You need Cabby 1.81.0 or newer, clang, pkg-config, and wlroots 0.20 (or
-0.19) with Wayland, wayland-protocols and xkbcommon. On Arch:
+You need Cabby 1.81.1 or newer, clang, pkg-config, and wlroots 0.20, 0.19
+or 0.18 with Wayland, wayland-protocols and xkbcommon. On Arch:
 
 ```
 sudo pacman -S wlroots0.20 wayland wayland-protocols libxkbcommon clang
+make
+```
+
+On Debian 13 (wlroots 0.18; Debian's next has 0.20):
+
+```
+sudo apt install libwlroots-0.18-dev libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev clang
 make
 ```
 
@@ -31,6 +38,7 @@ From a text console (not inside another desktop):
 ```
 ./cabpatch
 ./cabpatch -s "waybar"      # with a command to run once it has started
+./cabpatch -c test.cby      # with other settings than ~/.config/cabpatch/config.cby
 ```
 
 Or inside Sway or another Wayland desktop, where it opens as a window, which
@@ -51,10 +59,42 @@ is handy for trying it out.
 | Super+space | floating, or tiled again |
 | Super+1 … Super+9 | go to a workspace |
 | Super+Shift+1 … 9 | move the window there |
+| Super+Shift+c | run the settings again |
 | Super+Shift+e | quit |
 
 New windows open as the master, on the left; the rest stack on the right.
 Windows that ask to float (dialogs) float.
+
+## Settings
+
+Cabpatch's settings are a Cabby program, `~/.config/cabpatch/config.cby`,
+which it runs once it has started. The first start writes one to change:
+
+```
+use local cabpatch
+
+int main {
+	cabpatch.gap 8
+	cabpatch.border 2
+	cabpatch.ratio 0.55
+	cabpatch.color "focused", "#5c9eeb"
+	cabpatch.bind "Super+b", "spawn firefox"
+	cabpatch.unbind "Super+space"
+	cabpatch.spawn "waybar"
+	return 0
+}
+```
+
+Super+Shift+c (or `cabpatch msg reload`) runs it again: the usual keys come
+back first, then yours. Because it's a program, a setting can depend on
+anything (the time of day, the computer's name, what's installed).
+
+`cabpatch.cby`, beside it, is written by Cabpatch each time it starts, so it
+always matches the Cabpatch running. It has a function for each setting,
+and `cabpatch.windows`, `cabpatch.keys`, `cabpatch.current_workspace` and
+`cabpatch.run` (any command) for scripts of your own, which can
+`use local cabpatch` too. Mistakes in a setting are printed in Cabpatch's
+output.
 
 ## Commands
 
@@ -64,25 +104,27 @@ while Cabpatch runs:
 ```
 cabpatch msg spawn firefox
 cabpatch msg workspace 3
-cabpatch msg ratio +0.05
+cabpatch msg ratio +0.05     # (ratio 0.6: the master's share)
 cabpatch msg gap 12
+cabpatch msg color focused "#e0a050"
 cabpatch msg bind Super+b spawn firefox
 cabpatch msg windows        # one line a window: app, workspace, x y width height
 ```
 
 The commands are `spawn`, `close`, `focus next|prev`, `swap next|prev`,
-`master`, `workspace N`, `move N`, `fullscreen`, `float`, `ratio ±N`,
-`gap N`, `bind KEYS COMMAND`, `windows`, `workspaces`, `version` and `exit`.
+`master`, `workspace N`, `move N`, `fullscreen`, `float`, `ratio N` or
+`ratio ±N`, `gap N`, `border N`, `color background|border|focused #rrggbb`,
+`bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`, `windows`,
+`workspaces`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
 
 ## Tests
 
 `make test` starts Cabpatch with no screen (wlroots' headless backend),
-opens two foot terminals in it, and checks the tiling, focus, workspaces
-and fullscreen through `cabpatch msg`. GitHub runs it on Arch for every
-change.
+opens two foot terminals in it, and checks the tiling, focus, workspaces,
+fullscreen and the settings script through `cabpatch msg`. GitHub runs it
+on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-A settings script run at start, bars (layer-shell, for Waybar), several
-screens, and animations.
+Bars (layer-shell, for Waybar), several screens, and animations.
