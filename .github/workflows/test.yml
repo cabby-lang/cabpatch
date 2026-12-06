@@ -37,7 +37,15 @@ jobs:
       - name: Tiling
         run: cabby tests/tiling.cby | diff -u tests/tiling.expected -
       - name: Run it, with no screen
-        run: make test
+        run: |
+          mkdir -p shots
+          SHOTS=$PWD/shots make test
+      - name: Keep the pictures of the styles
+        if: always() && matrix.system == 'archlinux:latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cabpatch-styles
+          path: shots
       - name: Show the bindings
         if: failure()
         run: cat bindings/wlroots.hby 2>/dev/null || true

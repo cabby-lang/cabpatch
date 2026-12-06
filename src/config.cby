@@ -3,13 +3,17 @@
 // again on reload. It talks to Cabpatch through the socket, with the
 // functions of cabpatch.cby, which Cabpatch writes beside it each time it
 // starts (so they match the Cabpatch running). A first start writes a
-// config.cby to change, too.
+// config.cby to change, too: in the minimal style or Cabby style, as
+// `cabpatch --style` says, or as asked (started from a terminal), or the
+// minimal one.
 //
 // Which config it is, is kept in CABPATCH_CONFIG (a global can't keep text).
 
 use files
 use directories
 use shell
+
+extern int isatty int Fd
 use local ../build/embedded
 
 // ~/.config/cabpatch (or $XDG_CONFIG_HOME/cabpatch)
@@ -33,9 +37,73 @@ static str folder_of const str &Path {
 	return Slash == 0 ? "/" : Path[0 to Slash - 1]
 }
 
+// the first settings, in a style: "minimal" or "cabby"
+str config.starter const str &Style {
+	return Style == "cabby" ? embedded.cabby : embedded.minimal
+}
+
+// which style a first config is in: Style if it's given, else asked
+// (started from a terminal), else the minimal one
+str config.choose_style const str &Style {
+	if Style == "minimal" || Style == "cabby" {
+		return Style.copy
+	}
+	if isatty(0) != 1 {
+		return "minimal"
+	}
+	println ""
+	println "Cabpatch's first start: how should it look?"
+	println ""
+	println "  1  Minimal      as a fresh Sway: a plain bar, a menu of programs along the"
+	println "                  top, square windows whose programs draw their own titles,"
+	println "                  no animations"
+	println "  2  Cabby style  cabbar (its launcher, control centre and notifications),"
+	println "                  round windows with titles in its look, animations, and"
+	println "                  your wallpaper"
+	println ""
+	println "(cabpatch --new-config minimal or cabby changes it later.)"
+	while true {
+		print "1 or 2? "
+		if end_of_input {
+			return "minimal"
+		}
+		str Answer = read_line.trim
+		if Answer == "1" || Answer.lower == "minimal" {
+			return "minimal"
+		} else if Answer == "2" || Answer.lower.starts_with("cabby") {
+			return "cabby"
+		}
+	}
+}
+
+// a new config.cby in a style, the one there kept as config.cby.old: for
+// `cabpatch --new-config STYLE`; whether it's written
+bool config.write_new const str &Style {
+	str Path = folder + "/config.cby"
+	if !directories.exists(folder) {
+		directories.make folder else {
+			stderr println "cabpatch: can't make", folder
+			return false
+		}
+	}
+	if files.exists Path {
+		files.rename Path, Path + ".old"
+	}
+	files.write Path, config.starter(Style) else {
+		stderr println "cabpatch: can't write", Path
+		return false
+	}
+	files.write folder + "/cabpatch.cby", embedded.helper else {
+		stderr println "cabpatch: can't write", folder + "/cabpatch.cby"
+	}
+	println "cabpatch: wrote", Path, "(" + Style + ")"
+	return true
+}
+
 // the config to run: Chosen (cabpatch -c), or the usual one; cabpatch.cby
-// written beside it, and the usual one written if it isn't there yet
-void config.prepare const str &Chosen {
+// written beside it, and the usual one written if it isn't there yet, in
+// Style ("": asked)
+void config.prepare const str &Chosen, const str &Style {
 	str Path = Chosen.length > 0 ? Chosen.copy : folder + "/config.cby"
 	shell.set "CABPATCH_CONFIG", Path
 	str Folder = folder_of Path
@@ -49,9 +117,11 @@ void config.prepare const str &Chosen {
 		stderr println "cabpatch: can't write", Folder + "/cabpatch.cby"
 	}
 	if Chosen.length == 0 && !files.exists(Path) {
-		files.write Path, embedded.starter else {
+		str Which = config.choose_style Style
+		files.write Path, config.starter(Which) else {
 			stderr println "cabpatch: can't write", Path
 		}
+		println "cabpatch: a first config.cby, in the " + Which + " style:", Path
 	}
 }
 

@@ -104,6 +104,38 @@ void cabpatch.unbind const str &Keys {
 	set "unbind " + Keys
 }
 
+// every key unbound, Cabpatch's own too: for a config that binds them all
+void cabpatch.unbind_all {
+	set "unbind all"
+}
+
+// how windows look: "minimal" (square, and each program draws its own
+// title, as in a fresh Sway) or "cabby" (round corners, and a title in
+// cabbar's look, drawn by Cabpatch)
+void cabpatch.style const str &Which {
+	set "style " + Which
+}
+
+// how round windows' corners are, in pixels (0: square)
+void cabpatch.corners int Pixels {
+	set "corners " + Pixels.text
+}
+
+// the keyboard's layout, as XKB names it: "us", or "us,gr" with a key to
+// change between them in Options ("grp:ctrl_space_toggle"); a variant for
+// each layout ("" or ",polytonic"); "" for none
+void cabpatch.keyboard const str &Layout, const str &Variant, const str &Options {
+	str V = Variant.length > 0 ? Variant.copy : "-"
+	str O = Options.length > 0 ? Options.copy : "-"
+	set "keyboard " + Layout + " " + V + " " + O
+}
+
+// where a screen is among the others, by its name: "eDP-1", 0, 0 and
+// "HDMI-A-1", 1920, 0 (cabpatch msg screens says their names)
+void cabpatch.output const str &Name, int X, int Y {
+	set "output " + Name + " " + X.text + " " + Y.text
+}
+
 // a program started ("waybar", "foot -e htop"), through the shell
 void cabpatch.spawn const str &Command {
 	set "spawn " + Command
@@ -130,8 +162,9 @@ void cabpatch.ratio double Share {
 	set "ratio " + Share.text
 }
 
-// "background", "border" or "focused" (the focused window's border), and a
-// color as "#1e2030" (or with its opacity, "#1e2030cc")
+// "background", "border", "focused" (the focused window's border) or
+// "header" (a title's card, Cabby style), and a color as "#1e2030" (or with
+// its opacity, "#1e2030cc")
 void cabpatch.color const str &Part, const str &Color {
 	set "color " + Part + " " + Color
 }

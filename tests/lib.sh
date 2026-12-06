@@ -52,7 +52,8 @@ wait_for() {
 	fail "waited for $1 windows; there are: $(msg windows 2>/dev/null || echo '(no answer)')"
 }
 
-"$CABPATCH" >"$LOG" 2>&1 &
+# (STYLE: the first config's, minimal if not set)
+"$CABPATCH" --style "${STYLE:-minimal}" >"$LOG" 2>&1 &
 PID=$!
 # the first display in a new runtime directory
 export WAYLAND_DISPLAY=wayland-0
