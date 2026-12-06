@@ -8,6 +8,8 @@
 set -eu
 
 command -v valgrind >/dev/null || { echo "skip frames (no valgrind)"; exit 0; }
+# (Arch's valgrind wants glibc's debugging symbols, which a container hasn't)
+valgrind -q true >/dev/null 2>&1 || { echo "skip frames (valgrind can't run here)"; exit 0; }
 STYLE=cabby
 VG_LOG=$(mktemp)
 WRAP="valgrind --log-file=$VG_LOG --error-exitcode=9"

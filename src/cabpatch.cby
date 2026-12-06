@@ -26,6 +26,7 @@ use local ipc
 use local keys
 use local config
 use local rules
+use local ../build/versions
 
 const str VERSION = "0.1.0"
 
@@ -963,8 +964,9 @@ struct pixels {
 void pixels_destroy address Buffer {
 	address pixels P = (address pixels)Buffer
 	// (what wlroots hung on it, the renderer's texture of it, let go of
-	// first: left, the renderer would use a buffer that's gone)
-	wlr_buffer_finish addresses.of(P[0].Base)
+	// first: left, the renderer would use a buffer that's gone; wlroots
+	// 0.18 did it itself)
+	versions.finish_buffer addresses.of(P[0].Base)
 	addresses.free P[0].Data
 	addresses.free P
 }

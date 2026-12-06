@@ -39,7 +39,7 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/interfaces/wlr_buffer.h wlr/types/wlr_xdg_decoration_v1.h wlr/types/wlr_screencopy_v1.h \
 	wlr/types/wlr_session_lock_v1.h wlr/types/wlr_idle_notify_v1.h wlr/types/wlr_idle_inhibit_v1.h
 
-SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby
+SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby $(BUILD)/versions.cby
 
 all: cabpatch
 
@@ -83,6 +83,16 @@ $(BUILD)/embedded.cby: config/cabpatch.cby config/minimal.cby config/cabby.cby M
 	  $(call EMBED,helper,config/cabpatch.cby); $(call EMBED,minimal,config/minimal.cby); \
 	  $(call EMBED,cabby,config/cabby.cby); } > $@
 
+# what differs between wlroots' versions, as Cabby code: 0.19 and newer
+# want a buffer of the program's own let go of by the program
+# (wlr_buffer_finish), 0.18 does it itself
+$(BUILD)/versions.cby: Makefile
+	mkdir -p $(BUILD)
+	{ echo "// written by make, for $(WLROOTS)"; echo; echo "use local ../bindings/wlroots"; echo; \
+	  echo "void versions.finish_buffer address wlr_buffer Buffer {"; \
+	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	// (wlroots 0.18 does it itself)"; \
+	  else echo "	wlr_buffer_finish Buffer"; fi; echo "}"; } > $@
+
 bindings: bindings/wlroots.hby
 
 bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h \
@@ -93,7 +103,7 @@ bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
 	clang -c $(BUILD)/check.c -o $(BUILD)/check.o $(CFLAGS_C)
 
-check: bindings/wlroots.hby $(BUILD)/embedded.cby
+check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby
 	$(CABBY) --check src/cabpatch.cby
 	cp config/cabpatch.cby config/minimal.cby config/cabby.cby $(BUILD)/
 	$(CABBY) --check $(BUILD)/minimal.cby
