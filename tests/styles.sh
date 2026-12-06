@@ -1,0 +1,96 @@
+#!/bin/sh
+# The two styles a first start offers, and the commands their configs use:
+# Cabpatch started with --style cabby, so its first config.cby is the Cabby
+# one; windows with Cabpatch's own titles and round corners, then the
+# minimal style; and pictures of both (with grim, if it's here, into
+# SHOTS).
+#
+#   SHOTS=dir tests/styles.sh ./cabpatch
+set -eu
+
+STYLE=cabby
+. "$(dirname "$0")/lib.sh"
+SHOTS=${SHOTS:-}
+
+grep -q 'cabpatch.style "cabby"' "$CONFIG/config.cby" || fail "--style cabby writes the Cabby config: $(head -3 "$CONFIG/config.cby")"
+cabby --check "$CONFIG/config.cby" || fail "the Cabby config checks"
+echo "ok   --style cabby: the first config.cby is Cabby style's"
+
+# (the config runs in the background: until it's set the style)
+wait_until "style?" '^cabby 10 30$'
+echo "ok   the config ran: Cabby style, corners 10, headers 30 high"
+msg keys | grep -q '^Alt+Return spawn' || fail "the config's keys (Alt, as in Sway): $(msg keys | head -3)"
+! msg keys | grep -q '^Super+Return' || fail "unbind_all: Cabpatch's own keys gone: $(msg keys | grep Super | head -3)"
+msg keys | grep -q '^Alt+0 workspace 10$' || fail "Alt+0: workspace 10: $(msg keys | grep workspace | tail -2)"
+echo "ok   the keys are the config's: Alt+Return, Alt+0 for workspace 10, Cabpatch's own unbound"
+
+shot() {
+	[ -n "$SHOTS" ] && command -v grim >/dev/null || return 0
+	sleep 0.5
+	grim "$SHOTS/$1.png" 2>"$XDG_RUNTIME_DIR/grim.log" || { cat "$XDG_RUNTIME_DIR/grim.log"; fail "grim couldn't take a picture"; }
+	echo "     (a picture: $1.png)"
+}
+
+msg spawn "foot --app-id one --title 'One: a terminal'" >/dev/null
+msg spawn "foot --app-id two --title 'Two: another'" >/dev/null
+wait_for 2
+shot cabby-style
+
+# by direction: two side by side, the master on the left
+LEFT=$(msg windows | sed -n 1p | cut -d' ' -f1)
+RIGHT=$(msg windows | sed -n 2p | cut -d' ' -f1)
+msg focus right >/dev/null
+msg windows | grep -q "^$RIGHT .* focused" || fail "focus right: $(msg windows)"
+msg focus left >/dev/null
+msg windows | grep -q "^$LEFT .* focused" || fail "focus left: $(msg windows)"
+msg move right >/dev/null
+[ "$(msg windows | sed -n 2p | cut -d' ' -f1)" = "$LEFT" ] || fail "move right: $(msg windows)"
+echo "ok   focus left and right, move right"
+
+msg float >/dev/null
+msg focus toggle >/dev/null
+msg windows | grep -q "^$RIGHT .* focused" || fail "focus toggle: to the tiled one: $(msg windows)"
+msg focus toggle >/dev/null
+msg windows | grep -q "^$LEFT .* focused.*floating\|^$LEFT .*floating.*focused" || fail "focus toggle: back to the floating one: $(msg windows)"
+shot cabby-style-floating
+msg float >/dev/null
+echo "ok   focus toggle, between a floating window and a tiled one"
+
+msg workspace 10 >/dev/null
+msg workspaces | grep -q '^10 .* focused' || fail "workspace 10: $(msg workspaces)"
+msg workspace 1 >/dev/null
+echo "ok   workspace 10"
+
+[ -z "$(msg keyboard us - -)" ] || fail "keyboard us is taken"
+case $(msg keyboard nosuchlayout - -) in "no such keyboard layout"*) ;; *) fail "a layout that isn't there is said, and not taken" ;; esac
+msg keyboard us >/dev/null
+echo "ok   keyboard: a layout, and one that isn't there"
+
+SCREEN=$(msg screens | cut -d' ' -f1)
+msg output "$SCREEN" 100 50 >/dev/null
+msg screens | grep -q "^$SCREEN 100 50 " || fail "output: $(msg screens)"
+msg output "$SCREEN" 0 0 >/dev/null
+echo "ok   output: a screen placed"
+
+msg corners 4 >/dev/null
+wait_until "style?" '^cabby 4 30$'
+msg style minimal >/dev/null
+wait_until "style?" '^minimal 0 0$'
+shot minimal-style
+case $(msg style fancy) in "style minimal|cabby"*) ;; *) fail "style fancy is answered" ;; esac
+echo "ok   style minimal: square, no headers"
+
+msg unbind all >/dev/null
+[ -z "$(msg keys)" ] || fail "unbind all: $(msg keys | head -2)"
+echo "ok   unbind all"
+
+# --new-config: the minimal one written, the Cabby one kept
+"$CABPATCH" --new-config minimal >/dev/null || fail "--new-config minimal"
+grep -q 'cabpatch.style "minimal"' "$CONFIG/config.cby" || fail "--new-config minimal writes it"
+grep -q 'cabpatch.style "cabby"' "$CONFIG/config.cby.old" || fail "--new-config keeps the old one"
+cp config/cabpatch.cby "$CONFIG/" 2>/dev/null || true
+cabby --check "$CONFIG/config.cby" || fail "the minimal config checks"
+echo "ok   --new-config minimal (the Cabby one kept as config.cby.old)"
+
+msg exit >/dev/null || true
+echo "all passed"

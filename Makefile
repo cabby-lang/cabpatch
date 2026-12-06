@@ -29,7 +29,8 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/types/wlr_output.h wlr/types/wlr_output_layout.h wlr/types/wlr_scene.h \
 	wlr/types/wlr_input_device.h wlr/types/wlr_keyboard.h wlr/types/wlr_pointer.h \
 	wlr/types/wlr_cursor.h wlr/types/wlr_xcursor_manager.h wlr/types/wlr_seat.h \
-	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h wlr/types/wlr_xdg_output_v1.h
+	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h wlr/types/wlr_xdg_output_v1.h \
+	wlr/interfaces/wlr_buffer.h wlr/types/wlr_xdg_decoration_v1.h wlr/types/wlr_screencopy_v1.h
 
 SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby
 
@@ -39,26 +40,33 @@ $(INCLUDE)/xdg-shell-protocol.h:
 	mkdir -p $(INCLUDE)
 	$(SCANNER) server-header $(PROTOCOLS)/stable/xdg-shell/xdg-shell.xml $@
 
+$(INCLUDE)/xdg-decoration-unstable-v1-protocol.h:
+	mkdir -p $(INCLUDE)
+	$(SCANNER) server-header $(PROTOCOLS)/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml $@
+
 # layer-shell (bars, launchers, backgrounds): wlroots' protocol, kept here as
 # Sway keeps it, since not every distribution installs it
 $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h: protocols/wlr-layer-shell-unstable-v1.xml
 	mkdir -p $(INCLUDE)
 	$(SCANNER) server-header $< $@
 
-# config/cabpatch.cby (the settings' functions) and config/config.cby (the
-# first settings), kept in Cabpatch as text, to write beside a config
+# config/cabpatch.cby (the settings' functions), and config/minimal.cby and
+# config/cabby.cby (the first settings, in either style), kept in Cabpatch
+# as text, to write beside a config
 EMBED = awk -v name=$(1) 'BEGIN { printf "str embedded.%s {\n\treturn \"", name } \
 	{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s\\n", $$0 } \
 	END { printf "\"\n}\n\n" }' $(2)
 
-$(BUILD)/embedded.cby: config/cabpatch.cby config/config.cby Makefile
+$(BUILD)/embedded.cby: config/cabpatch.cby config/minimal.cby config/cabby.cby Makefile
 	mkdir -p $(BUILD)
 	{ echo "// written by make, from config/: change those"; echo; \
-	  $(call EMBED,helper,config/cabpatch.cby); $(call EMBED,starter,config/config.cby); } > $@
+	  $(call EMBED,helper,config/cabpatch.cby); $(call EMBED,minimal,config/minimal.cby); \
+	  $(call EMBED,cabby,config/cabby.cby); } > $@
 
 bindings: bindings/wlroots.hby
 
-bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h Makefile
+bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h \
+		$(INCLUDE)/xdg-decoration-unstable-v1-protocol.h Makefile
 	mkdir -p bindings
 	$(CABBY) bind $(HEADERS) --pkg $(WLROOTS) --from wlr/ --from wayland-server --from wayland-util --from xkbcommon/xkbcommon.h \
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
@@ -66,7 +74,9 @@ bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell
 
 check: bindings/wlroots.hby $(BUILD)/embedded.cby
 	$(CABBY) --check src/cabpatch.cby
-	$(CABBY) --check config/config.cby
+	cp config/cabpatch.cby config/minimal.cby config/cabby.cby $(BUILD)/
+	$(CABBY) --check $(BUILD)/minimal.cby
+	$(CABBY) --check $(BUILD)/cabby.cby
 
 cabpatch: bindings/wlroots.hby $(SOURCES)
 	$(CABBY) -c src/cabpatch.cby -o $@
@@ -74,6 +84,7 @@ cabpatch: bindings/wlroots.hby $(SOURCES)
 test: cabpatch
 	tests/run.sh ./cabpatch
 	tests/screens.sh ./cabpatch
+	tests/styles.sh ./cabpatch
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch

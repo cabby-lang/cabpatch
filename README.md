@@ -63,25 +63,60 @@ From a text console (not inside another desktop), logged in as yourself:
 Or inside Sway or another Wayland desktop, where it opens as a window, which
 is handy for trying it out.
 
+### Two styles
+
+The first time it starts, Cabpatch asks which style to begin in, and
+writes a `config.cby` for it (started from a display manager, where
+there's no one to ask, it's the minimal one):
+
+* **Minimal**, as a fresh Sway looks: square windows, each program drawing
+  its own title; a plain bar along the top (`cabbar minimal`) with the
+  workspaces and a line of what the computer's doing; a menu of programs
+  along the top when it's asked for (`cabbar menu`, as dmenu); no
+  animations.
+* **Cabby style**: cabbar as the bar, with its launcher, control centre and
+  notifications; windows with round corners and a title in cabbar's look
+  (a card with the title and a ✕, drawn by Cabpatch for programs that let
+  it, which most do); windows sliding and fading in; and a wallpaper
+  (`cabbar wallpaper`).
+
+Either way, the keys are the same: Alt as the modifier, as in a usual Sway
+config (see Keys). `./cabpatch --style minimal` or `--style cabby` chooses
+without asking, and `./cabpatch --new-config minimal` (or `cabby`) writes
+the other style's config later, keeping yours as `config.cby.old`. Both
+need [cabbar](https://github.com/cabby-lang/cabbar) installed.
+
 ## Keys
+
+The keys a first config binds (Alt with them; `str Mod = "Super"` in
+config.cby for the Super key instead):
 
 | Keys | What they do |
 | --- | --- |
-| Super+Return | a terminal (`$TERMINAL`, or foot) |
-| Super+d | the launcher (fuzzel, or wofi) |
-| Super+q | close the window |
-| Super+j, Super+k | focus the next, the one before |
-| Super+Shift+j, Super+Shift+k | swap with the next, the one before |
-| Super+Shift+Return | make the window the master |
-| Super+h, Super+l | a narrower, a wider master |
-| Super+f | fullscreen |
-| Super+space | floating, or tiled again |
-| Super+1 … Super+9 | go to a workspace |
-| Super+Shift+1 … 9 | move the window there |
-| Super+period, Super+comma | work on the next screen, the one before |
-| Super+Shift+period, Super+Shift+comma | move the window to the next screen, the one before |
-| Super+Shift+c | run the settings again |
-| Super+Shift+e | quit |
+| Alt+Return | a terminal (`$TERMINAL`, or alacritty) |
+| Alt+d | the programs: the launcher (Cabby style), or the menu (minimal) |
+| Alt+Shift+f | CabRider, the file browser |
+| Alt+Shift+h | the keys, in cabbar's help (`cabbar keys`) |
+| Alt+Shift+q | close the window |
+| Alt+Shift+e | lock, log out, restart or power off |
+| Alt+Left, Right, Up, Down | focus the window that way |
+| Alt+Shift+Left, Right, Up, Down | move the window that way (swap places with the one there) |
+| Alt+Ctrl+Left, Alt+Ctrl+Right | a narrower, a wider master |
+| Alt+Shift+Return | make the window the master |
+| Alt+f | fullscreen |
+| Alt+Shift+space | floating, or tiled again |
+| Alt+space | focus from a floating window to a tiled one, or the other way |
+| Alt+1 … Alt+9, Alt+0 | go to a workspace (1 to 10) |
+| Alt+Shift+1 … 0 | move the window there |
+| Alt+period, Alt+comma | work on the next screen, the one before |
+| Alt+Shift+period, Alt+Shift+comma | move the window to the next screen, the one before |
+| Alt+Shift+r | run the settings again |
+| the sound keys | louder, quieter, muted; the microphone muted (`pactl`) |
+
+Sway's splits, stacking and tabs (Alt+h, v, s, w, e, a) have no Cabpatch
+match: it tiles as a master and a stack. With no config at all, Cabpatch's
+own keys are Super with j, k, h, l and the rest (`cabpatch msg keys` lists
+what's bound).
 
 New windows open as the master, on the left; the rest stack on the right.
 Windows that ask to float (dialogs) float. A window slides to its new place
@@ -104,7 +139,8 @@ the rest (clock, battery, network, sound, tray) work.
 ## Settings
 
 Cabpatch's settings are a Cabby program, `~/.config/cabpatch/config.cby`,
-which it runs once it has started. The first start writes one to change:
+which it runs once it has started. The first start writes one to change,
+in the style you chose; a setting is a line:
 
 ```
 use local cabpatch
@@ -114,6 +150,10 @@ int main {
 	cabpatch.border 2
 	cabpatch.ratio 0.55
 	cabpatch.color "focused", "#5c9eeb"
+	cabpatch.style "cabby"           // or "minimal"
+	cabpatch.corners 10              // how round (0: square)
+	cabpatch.keyboard "us,gr", ",polytonic", "grp:ctrl_space_toggle"
+	cabpatch.output "HDMI-A-1", 1920, 0
 	cabpatch.bind "Super+b", "spawn firefox"
 	cabpatch.unbind "Super+space"
 	cabpatch.spawn "waybar"
@@ -121,8 +161,9 @@ int main {
 }
 ```
 
-Super+Shift+c (or `cabpatch msg reload`) runs it again: the usual keys come
-back first, then yours. Because it's a program, a setting can depend on
+Alt+Shift+r (or `cabpatch msg reload`) runs it again: Cabpatch's own keys
+come back first, then yours (a first config unbinds Cabpatch's own, with
+`cabpatch.unbind_all`, and binds its own). Because it's a program, a setting can depend on
 anything (the time of day, the computer's name, what's installed).
 
 `cabpatch.cby`, beside it, is written by Cabpatch each time it starts, so it
@@ -150,12 +191,15 @@ cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focuse
 cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes
 ```
 
-The commands are `spawn`, `close`, `focus next|prev`, `swap next|prev`,
-`master`, `workspace N`, `move N`, `screen next|prev|NAME`,
+The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
+`swap next|prev|left|right|up|down` (and `move left|right|up|down`),
+`master`, `workspace N` (1 to 10), `move N`, `screen next|prev|NAME`,
 `move screen next|prev|NAME`, `fullscreen`, `float`, `ratio N` or
-`ratio ±N`, `gap N`, `border N`, `color background|border|focused #rrggbb`,
+`ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
+`style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
+(`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
 `animations MS`, `rule APP borderless|border|float|tile` (how a program's
-windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`,
+windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
 `windows`, `layers` (the bars and launchers on show), `workspaces`,
 `screens`, `subscribe`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
@@ -166,10 +210,14 @@ They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
 opens two foot terminals in it, and checks the tiling, focus, workspaces,
 fullscreen, the settings script, Waybar and fuzzel through `cabpatch msg`;
 then again with two pretend screens, for each screen's workspace, moving
-between them, and `subscribe`.
+between them, and `subscribe`; and a third time in Cabby style (its first
+config, Cabpatch's own titles and corners, the keys by direction, the
+keyboard and screens' places, and `--new-config`), taking pictures of
+both styles with grim.
 GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-cabbar, a bar in Cabby made for it; screens set up from the settings
-(their places, sizes and turning); smarter tiling.
+Screens' sizes and turning from the settings; moving and resizing windows
+with the mouse; Sway's splits and tabs, or something better; smarter
+tiling; and locking the screen when it's left (idle).

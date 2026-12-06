@@ -1,0 +1,79 @@
+// config.cby -- Cabpatch's settings, in its minimal style: as a fresh Sway
+// looks. Square windows, each program drawing its own title; a plain bar
+// along the top (cabbar minimal); a menu of programs along the top when
+// it's asked for (cabbar menu); no animations.
+//
+// A Cabby program: Cabpatch runs it each time it starts, and again on
+// Alt+Shift+r (or `cabpatch msg reload`). cabpatch.cby, beside it, is
+// written by Cabpatch: it's the list of what a setting can be. For the
+// other style, `cabpatch --new-config cabby` writes that one (this one
+// kept as config.cby.old).
+
+use local cabpatch
+
+const str PROGRAMS = "spawn cabbar menu"
+const str SESSION = "spawn cabbar menu --session"
+
+int main {
+	// ---- looks
+	cabpatch.style "minimal"
+	cabpatch.animations 0
+	cabpatch.gap 0
+	cabpatch.border 2
+	cabpatch.ratio 0.5
+	cabpatch.color "background", "#333333"
+	cabpatch.color "border", "#333333"
+	cabpatch.color "focused", "#4c7899"
+
+	// ---- keys: your Sway ones, where Cabpatch has the same
+	// (Alt, as in your Sway config; "Super" if you'd rather)
+	str Mod = "Alt"
+	cabpatch.unbind_all
+	cabpatch.bind Mod + "+Return", "spawn ${TERMINAL:-alacritty}"
+	cabpatch.bind Mod + "+Shift+q", "close"
+	cabpatch.bind Mod + "+Shift+e", SESSION
+	cabpatch.bind Mod + "+d", PROGRAMS
+	cabpatch.bind Mod + "+Shift+f", "spawn cabrider"
+	cabpatch.bind Mod + "+Shift+h", "spawn cabbar keys"
+	cabpatch.bind Mod + "+Shift+r", "reload"
+	cabpatch.bind Mod + "+f", "fullscreen"
+	cabpatch.bind Mod + "+Shift+space", "float"
+	cabpatch.bind Mod + "+space", "focus toggle"
+	list str Ways = {"Left", "Down", "Up", "Right"}
+	for Way in Ways {
+		cabpatch.bind Mod + "+" + Way, "focus " + Way.lower
+		cabpatch.bind Mod + "+Shift+" + Way, "move " + Way.lower
+	}
+	// (Ctrl with the arrows: the master narrower or wider)
+	cabpatch.bind Mod + "+Ctrl+Left", "ratio -0.05"
+	cabpatch.bind Mod + "+Ctrl+Right", "ratio +0.05"
+	for N in 1 to 10 {
+		str Key = N == 10 ? "0" : N.text
+		cabpatch.bind Mod + "+" + Key, "workspace " + N.text
+		cabpatch.bind Mod + "+Shift+" + Key, "move " + N.text
+	}
+	// Cabpatch's own, which Sway hasn't: the master, and the screens
+	cabpatch.bind Mod + "+Shift+Return", "master"
+	cabpatch.bind Mod + "+period", "screen next"
+	cabpatch.bind Mod + "+comma", "screen prev"
+	cabpatch.bind Mod + "+Shift+period", "move screen next"
+	cabpatch.bind Mod + "+Shift+comma", "move screen prev"
+	// the sound
+	cabpatch.bind "XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +10%"
+	cabpatch.bind "XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -10%"
+	cabpatch.bind "XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"
+	cabpatch.bind "XF86AudioMicMute", "spawn pactl set-source-mute @DEFAULT_SOURCE@ toggle"
+
+	// ---- the keyboard, and the screens (yours from Sway: take out the //)
+	// cabpatch.keyboard "us,gr_custom", ",polytonic_custom", "grp:ctrl_space_toggle,compose:rctrl"
+	// cabpatch.output "eDP-1", 0, 0
+	// cabpatch.output "HDMI-1", 1920, 0
+
+	// ---- programs' windows
+	cabpatch.rule "cabrider", "borderless"
+	cabpatch.rule "floating_terminal", "float"
+
+	// ---- programs started with it
+	cabpatch.spawn "cabbar minimal"
+	return 0
+}
