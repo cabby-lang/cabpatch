@@ -34,6 +34,11 @@ jobs:
         run: make check
       - name: Build
         run: make cabpatch
+      - name: Install (into a folder of its own)
+        run: |
+          make install DESTDIR=$PWD/installed
+          test -x installed/usr/local/bin/cabpatch
+          test -f installed/usr/share/wayland-sessions/cabpatch.desktop
       - name: Tiling
         run: cabby tests/tiling.cby | diff -u tests/tiling.expected -
       - name: Run it, with no screen

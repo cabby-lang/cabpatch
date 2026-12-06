@@ -5,6 +5,9 @@
 #                   from the headers installed here (cabby bind), each
 #                   place and size checked by clang
 #   make check      type- and ownership-check Cabpatch
+#   make install    into $(PREFIX)/bin (/usr/local/bin), and a session for
+#                   login screens (GDM, SDDM, tuigreet) in $(SESSIONS)
+#   make uninstall  takes them out again
 #   make test       start it with no screen (wlroots' headless backend),
 #                   with one pretend screen and then two, and check what it does
 #
@@ -14,6 +17,9 @@
 # wayland-protocols and xkbcommon.
 
 CABBY   ?= cabby
+PREFIX  ?= /usr/local
+# (login screens look here, not under /usr/local)
+SESSIONS ?= /usr/share/wayland-sessions
 # the newest wlroots installed (0.20, 0.19 or 0.18)
 WLROOTS ?= $(firstword $(foreach v,0.20 0.19 0.18,$(shell pkg-config --exists wlroots-$(v) && echo wlroots-$(v))))
 BUILD   := build
@@ -103,7 +109,14 @@ test: cabpatch
 	tests/lock.sh ./cabpatch
 	tests/frames.sh ./cabpatch
 
+install: cabpatch
+	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch
+	install -Dm644 cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch.desktop
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop
+
 clean:
 	rm -rf $(BUILD) bindings cabpatch
 
-.PHONY: all bindings check test clean
+.PHONY: all bindings check test install uninstall clean
