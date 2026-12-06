@@ -29,7 +29,7 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/types/wlr_output.h wlr/types/wlr_output_layout.h wlr/types/wlr_scene.h \
 	wlr/types/wlr_input_device.h wlr/types/wlr_keyboard.h wlr/types/wlr_pointer.h \
 	wlr/types/wlr_cursor.h wlr/types/wlr_xcursor_manager.h wlr/types/wlr_seat.h \
-	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h
+	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h wlr/types/wlr_xdg_output_v1.h
 
 SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby
 

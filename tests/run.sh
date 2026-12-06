@@ -177,7 +177,9 @@ if command -v waybar >/dev/null; then
 { "layer": "top", "position": "top", "height": 30, "modules-left": ["clock"], "modules-center": [], "modules-right": [] }
 BAR
 	: >"$XDG_RUNTIME_DIR/waybar/style.css"
-	NO_AT_BRIDGE=1 GTK_A11Y=none waybar -c "$XDG_RUNTIME_DIR/waybar/config" -s "$XDG_RUNTIME_DIR/waybar/style.css" >"$XDG_RUNTIME_DIR/waybar.log" 2>&1 &
+	SESSION=
+	command -v dbus-run-session >/dev/null && SESSION="dbus-run-session --"
+	NO_AT_BRIDGE=1 GTK_A11Y=none $SESSION waybar -c "$XDG_RUNTIME_DIR/waybar/config" -s "$XDG_RUNTIME_DIR/waybar/style.css" >"$XDG_RUNTIME_DIR/waybar.log" 2>&1 &
 	BAR=$!
 	n=0
 	until msg layers | grep -q '^waybar top 0 0 [0-9]* 30$'; do
@@ -196,7 +198,7 @@ BAR
 	msg windows | grep -q '^two 1 0 0 .*fullscreen' || fail "fullscreen covers the bar: $(msg windows)"
 	msg fullscreen >/dev/null
 	echo "ok   fullscreen over the bar"
-	kill "$BAR"
+	pkill -x waybar || kill "$BAR"
 	n=0
 	until msg windows | grep -q '^two 1 0 0 '; do
 		[ "$n" -lt 50 ] || fail "the bar's room back: $(msg windows)"

@@ -1211,6 +1211,8 @@ int main int Argc, str Argv[] {
 	S[0].XdgShell = wlr_xdg_shell_create S[0].Display, 3
 	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewToplevel), addresses.of(S[0].NewToplevel), on_new_toplevel
 	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewPopup), addresses.of(S[0].NewPopup), on_new_popup
+	// (screens' names and places, in the layout: Waybar needs it)
+	wlr_xdg_output_manager_v1_create S[0].Display, S[0].OutputLayout
 	S[0].LayerShell = wlr_layer_shell_v1_create S[0].Display, 4
 	wayland.listen addresses.of(S[0].LayerShell[0].Events.NewSurface), addresses.of(S[0].NewLayer), on_new_layer
 

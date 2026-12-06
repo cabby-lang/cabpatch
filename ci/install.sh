@@ -8,7 +8,7 @@ case $ID in
 arch)
 	pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf \
 		wlroots0.20 wayland wayland-protocols libxkbcommon valgrind foot ttf-dejavu \
-		fuzzel waybar procps-ng
+		fuzzel waybar procps-ng dbus
 	;;
 debian | ubuntu)
 	export DEBIAN_FRONTEND=noninteractive
@@ -17,10 +17,12 @@ debian | ubuntu)
 	echo "wlroots: $WLROOTS"
 	apt-get install -y build-essential clang llvm pkg-config libffi-dev git procps valgrind \
 		"$WLROOTS" libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
-		foot fuzzel fonts-dejavu-core waybar
+		foot fuzzel fonts-dejavu-core waybar dbus
 	;;
 *)
 	echo "install.sh: no list for $ID"
 	exit 1
 	;;
 esac
+# (a machine id, for a D-Bus session: Waybar wants one)
+dbus-uuidgen --ensure
