@@ -962,6 +962,9 @@ struct pixels {
 
 void pixels_destroy address Buffer {
 	address pixels P = (address pixels)Buffer
+	// (what wlroots hung on it, the renderer's texture of it, let go of
+	// first: left, the renderer would use a buffer that's gone)
+	wlr_buffer_finish addresses.of(P[0].Base)
 	addresses.free P[0].Data
 	addresses.free P
 }

@@ -101,6 +101,7 @@ test: cabpatch
 	tests/screens.sh ./cabpatch
 	tests/styles.sh ./cabpatch
 	tests/lock.sh ./cabpatch
+	tests/frames.sh ./cabpatch
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch

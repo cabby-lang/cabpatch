@@ -53,14 +53,15 @@ wait_for() {
 }
 
 # (STYLE: the first config's, minimal if not set)
-"$CABPATCH" --style "${STYLE:-minimal}" >"$LOG" 2>&1 &
+# (WRAP: a program to run it in, as valgrind)
+${WRAP:-} "$CABPATCH" --style "${STYLE:-minimal}" >"$LOG" 2>&1 &
 PID=$!
 # the first display in a new runtime directory
 export WAYLAND_DISPLAY=wayland-0
 n=0
 until msg version >/dev/null 2>&1; do
 	kill -0 "$PID" 2>/dev/null || fail "cabpatch stopped as it started"
-	[ "$n" -lt 50 ] || fail "cabpatch's socket never came"
+	[ "$n" -lt "${STARTING:-50}" ] || fail "cabpatch's socket never came"
 	sleep 0.1
 	n=$((n + 1))
 done
