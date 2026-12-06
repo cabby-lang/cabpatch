@@ -58,7 +58,7 @@ struct server {
 	wl_list Layers                      // bars, launchers, backgrounds
 	address window Focused
 	address layer KeyboardLayer         // a layer surface with the keyboard (a launcher)
-	int Workspace                       // the one shown, 1 to 9
+	address output Active               // the screen being worked on: keys act on its workspace
 	double Ratio                        // the master's share of the width
 	int Gap
 	int Border
@@ -87,6 +87,7 @@ struct output {
 	address wlr_output Wlr
 	address wlr_scene_rect Background
 	wlr_box Usable                      // the screen less the bars' room: where windows tile
+	int Workspace                       // the one it shows, 1 to 9
 	wl_listener Frame
 	wl_listener RequestState
 	wl_listener Destroy
@@ -202,6 +203,90 @@ list address layer layers {
 	return All
 }
 
+// ---- screens and their workspaces: each screen shows one of the nine
+
+// the workspace on the screen being worked on
+int current {
+	if S[0].Active.is_none {
+		return 1
+	}
+	return S[0].Active[0].Workspace
+}
+
+// the screen showing a workspace (none: it isn't showing)
+address output showing int Ws {
+	for O in outputs {
+		if O[0].Workspace == Ws {
+			return O
+		}
+	}
+	return addresses.none
+}
+
+// on a screen now
+bool shown address window W {
+	return W[0].Mapped && !showing(W[0].Workspace).is_none
+}
+
+str screen_name address output O {
+	return addresses.text O[0].Wlr[0].Name
+}
+
+// a screen by "next", "prev" or its name ("HDMI-A-1"), from the one being worked on
+address output screen_named const str &Which {
+	list address output Screens = outputs
+	int At = 0
+	for i in Screens.length {
+		if (address char)Screens[i] == (address char)S[0].Active {
+			At = (int)i
+		}
+	}
+	int N = (int)Screens.length
+	if N == 0 {
+		return addresses.none
+	}
+	if Which == "next" {
+		return Screens[(At + 1) % N]
+	} else if Which == "prev" {
+		return Screens[(At + N - 1) % N]
+	}
+	for O in Screens {
+		if screen_name(O) == Which {
+			return O
+		}
+	}
+	return addresses.none
+}
+
+// the screen worked on from now, the pointer moved to its middle
+void activate address output O {
+	if O.is_none {
+		return
+	}
+	S[0].Active = O
+	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
+	double X = (double)S[0].Box.X + (double)S[0].Box.Width / 2.0
+	double Y = (double)S[0].Box.Y + (double)S[0].Box.Height / 2.0
+	wlr_cursor_warp S[0].Cursor, addresses.none, X, Y
+}
+
+// workspace 1 to 9 shown on the screen being worked on; if another screen
+// shows it already, that screen is worked on instead
+void show_workspace int N {
+	if N < 1 || N > 9 || S[0].Active.is_none {
+		return
+	}
+	address output There = showing N
+	if !There.is_none {
+		activate There
+	} else {
+		S[0].Active[0].Workspace = N
+	}
+	S[0].Focused = addresses.none
+	arrange
+	focus_shown
+}
+
 str app_id address window W {
 	address char Id = W[0].Toplevel[0].AppId
 	if Id.is_none {
@@ -239,6 +324,10 @@ void on_output_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(O[0].RequestState)
 	wayland.unlisten addresses.of(O[0].Destroy)
 	wl_list_remove addresses.of(O[0].Link)
+	if (address char)S[0].Active == (address char)O {
+		list address output Left = outputs
+		S[0].Active = Left.length > 0 ? Left[0] : addresses.none
+	}
 	addresses.free O
 	arrange_layers
 }
@@ -260,10 +349,18 @@ void on_new_output address Listener, address Data {
 
 	address output O = addresses.allocate 1
 	O[0].Wlr = Wlr
+	// the first workspace no other screen shows
+	O[0].Workspace = 1
+	while O[0].Workspace < 9 && !showing(O[0].Workspace).is_none {
+		O[0].Workspace++
+	}
 	wayland.listen addresses.of(Wlr[0].Events.Frame), addresses.of(O[0].Frame), on_output_frame
 	wayland.listen addresses.of(Wlr[0].Events.RequestState), addresses.of(O[0].RequestState), on_output_request_state
 	wayland.listen addresses.of(Wlr[0].Events.Destroy), addresses.of(O[0].Destroy), on_output_destroy
 	wl_list_insert S[0].Outputs.Prev, addresses.of(O[0].Link)
+	if S[0].Active.is_none {
+		S[0].Active = O
+	}
 	O[0].Background = wlr_scene_rect_create S[0].Background, 0, 0, addresses.of(Colors[0])
 
 	address wlr_output_layout_output Placed = wlr_output_layout_add_auto S[0].OutputLayout, Wlr
@@ -292,21 +389,29 @@ void arrange {
 	if Screens.length == 0 {
 		return
 	}
-	// each screen's background, its size; the workspace on the first
-	for O in Screens {
-		wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
-		wlr_scene_node_set_position addresses.of(O[0].Background[0].Node), S[0].Box.X, S[0].Box.Y
-		wlr_scene_rect_set_size O[0].Background, S[0].Box.Width, S[0].Box.Height
+	for W in windows {
+		wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), shown(W)
 	}
-	wlr_output_layout_get_box S[0].OutputLayout, Screens[0][0].Wlr, addresses.of(S[0].Box)
-	// a fullscreen window covers the whole screen; the rest tile where the bars leave room
+	for O in Screens {
+		arrange_screen O
+	}
+	show_focus
+	ipc.notify "workspaces"
+}
+
+// one screen: its background; its workspace's windows tiled where the bars
+// leave room, a fullscreen one over it all (and over its bars)
+void arrange_screen address output O {
+	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
+	wlr_scene_node_set_position addresses.of(O[0].Background[0].Node), S[0].Box.X, S[0].Box.Y
+	wlr_scene_rect_set_size O[0].Background, S[0].Box.Width, S[0].Box.Height
 	tile Whole
 	Whole.X = S[0].Box.X
 	Whole.Y = S[0].Box.Y
 	Whole.Width = S[0].Box.Width
 	Whole.Height = S[0].Box.Height
 	tile Area
-	wlr_box U = Screens[0][0].Usable
+	wlr_box U = O[0].Usable
 	if U.Width > 0 && U.Height > 0 {
 		Area.X = U.X
 		Area.Y = U.Y
@@ -319,12 +424,9 @@ void arrange {
 		Area.Height = Whole.Height
 	}
 	bool AnyFullscreen = false
-
 	list address window Tiled
 	for W in windows {
-		bool Shown = W[0].Mapped && W[0].Workspace == S[0].Workspace
-		wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), Shown
-		if !Shown {
+		if !W[0].Mapped || W[0].Workspace != O[0].Workspace {
 			continue
 		}
 		if W[0].Fullscreen {
@@ -335,15 +437,18 @@ void arrange {
 			Tiled.add W
 		}
 	}
-	// (above a fullscreen window: overlays, as a launcher; not bars)
-	wlr_scene_node_set_enabled addresses.of(S[0].LayerTop[0].Node), !AnyFullscreen
+	// (a fullscreen window covers its screen's bars; overlays, as a launcher, stay above)
+	for L in layers {
+		if L[0].Layer == 2 && (address char)L[0].Wlr[0].Output == (address char)O[0].Wlr {
+			wlr_scene_node_set_enabled addresses.of(L[0].Scene[0].Tree[0].Node), !AnyFullscreen
+		}
+	}
 	int Count = (int)Tiled.length
 	list tile Tiles = tiling.master_stack Count, Area, S[0].Ratio, S[0].Gap
 	for i in Tiled.length {
 		place Tiled[i], Tiles[i].X, Tiles[i].Y, Tiles[i].Width, Tiles[i].Height
 		wlr_xdg_toplevel_set_tiled Tiled[i][0].Toplevel, WLR_EDGE_TOP | WLR_EDGE_BOTTOM | WLR_EDGE_LEFT | WLR_EDGE_RIGHT
 	}
-	show_focus
 }
 
 // the focused window's border is coloured
@@ -530,6 +635,10 @@ void focus address window W {
 		}
 	}
 	S[0].Focused = W
+	address output On = showing W[0].Workspace
+	if !On.is_none {
+		S[0].Active = On
+	}
 	if W[0].Floating || W[0].Fullscreen {
 		wlr_scene_node_raise_to_top addresses.of(W[0].Tree[0].Node)
 	}
@@ -547,7 +656,7 @@ void focus address window W {
 // the first window shown, after the one that's gone (or none)
 void focus_shown {
 	for W in windows {
-		if W[0].Mapped && W[0].Workspace == S[0].Workspace {
+		if W[0].Mapped && W[0].Workspace == current {
 			focus W
 			return
 		}
@@ -649,7 +758,7 @@ void on_new_toplevel address Listener, address Data {
 	address wlr_xdg_toplevel Toplevel = (address wlr_xdg_toplevel)Data
 	address window W = addresses.allocate 1
 	W[0].Toplevel = Toplevel
-	W[0].Workspace = S[0].Workspace
+	W[0].Workspace = current
 	W[0].Tree = wlr_scene_tree_create S[0].Tiled
 	W[0].Border = wlr_scene_rect_create W[0].Tree, 0, 0, addresses.of(Colors[4])
 	W[0].Surface = wlr_scene_xdg_surface_create W[0].Tree, Toplevel[0].Base
@@ -839,7 +948,17 @@ void on_cursor_button address Listener, address Data {
 				S[0].KeyboardLayer = addresses.none
 			}
 			focus W   // (a click focuses)
-		} else if !Surface.is_none {
+		} else if Surface.is_none {
+			address wlr_output Here = wlr_output_layout_output_at S[0].OutputLayout, S[0].Cursor[0].X, S[0].Cursor[0].Y
+			for O in outputs {
+				if (address char)O[0].Wlr == (address char)Here && (address char)O != (address char)S[0].Active {
+					S[0].Active = O
+					S[0].Focused = addresses.none
+					focus_shown
+					arrange
+				}
+			}
+		} else {
 			address wlr_layer_surface_v1 Wlr = wlr_layer_surface_v1_try_from_wlr_surface Surface
 			if !Wlr.is_none && Wlr[0].Current.KeyboardInteractive != KEYBOARD_NONE {
 				layer_keyboard (address layer)Wlr[0].Data
@@ -887,7 +1006,7 @@ address window shown_after address window W, int Step {
 	list address window Shown
 	int At = -1
 	for X in windows {
-		if X[0].Mapped && X[0].Workspace == S[0].Workspace {
+		if X[0].Mapped && X[0].Workspace == current {
 			if (address char)X == (address char)W {
 				At = (int)Shown.length
 			}
@@ -996,8 +1115,27 @@ str run_command str Line {
 		}
 	} else if Verb == "workspace" {
 		int N = Rest.to_int
-		if N >= 1 && N <= 9 && N != S[0].Workspace {
-			S[0].Workspace = N
+		if N != current {
+			show_workspace N
+		}
+	} else if Verb == "screen" {
+		// screen next|prev|NAME: work on another screen
+		address output O = screen_named Rest
+		if O.is_none {
+			return "no such screen: " + Rest + "\n"
+		}
+		activate O
+		S[0].Focused = addresses.none
+		focus_shown
+		arrange
+	} else if Verb == "move" && Words.length == 3 && Words[1] == "screen" {
+		// move screen next|prev|NAME: the window to that screen's workspace
+		address output O = screen_named Words[2]
+		if O.is_none {
+			return "no such screen: " + Words[2] + "\n"
+		}
+		if !F.is_none {
+			F[0].Workspace = O[0].Workspace
 			S[0].Focused = addresses.none
 			arrange
 			focus_shown
@@ -1091,7 +1229,37 @@ str run_command str Line {
 		}
 		return Out
 	} else if Verb == "workspaces" {
-		return S[0].Workspace.text + "\n"
+		// a line for each workspace shown or with windows: its number, the
+		// screen showing it ("-": none), "focused" (worked on), "shown" or
+		// "hidden", and how many windows it has
+		str Out = ""
+		for N in 1 to 9 {
+			int Count = 0
+			for W in windows {
+				if W[0].Mapped && W[0].Workspace == N {
+					Count++
+				}
+			}
+			address output O = showing N
+			if Count > 0 || !O.is_none {
+				str Where = O.is_none ? "-" : screen_name(O)
+				bool Worked = !O.is_none && (address char)O == (address char)S[0].Active
+				str State = Worked ? "focused" : O.is_none ? "hidden" : "shown"
+				Out = Out + N.text + " " + Where + " " + State + " " + Count.text + "\n"
+			}
+		}
+		return Out
+	} else if Verb == "screens" {
+		// a line for each screen: its name, x y width height, its workspace, and "focused"
+		str Out = ""
+		for O in outputs {
+			wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
+			wlr_box B = S[0].Box
+			str Where = B.X.text + " " + B.Y.text + " " + B.Width.text + " " + B.Height.text
+			bool Worked = (address char)O == (address char)S[0].Active
+			Out = Out + screen_name(O) + " " + Where + " " + O[0].Workspace.text + (Worked ? " focused" : "") + "\n"
+		}
+		return Out
 	} else if Verb == "version" {
 		return "cabpatch " + VERSION + "\n"
 	} else if Verb == "exit" {
@@ -1166,7 +1334,6 @@ int main int Argc, str Argv[] {
 	address Nothing = addresses.none
 	wlr_log_init WLR_INFO, (wlr_log_func_t)Nothing   // (wlroots' own way of logging)
 	S = addresses.allocate 1
-	S[0].Workspace = 1
 	S[0].Ratio = 0.55
 	S[0].Gap = 8
 	S[0].Border = 2

@@ -140,6 +140,10 @@ void keys.defaults {
 	keys.bind "Super+space", "float"
 	keys.bind "Super+Shift+e", "exit"
 	keys.bind "Super+Shift+c", "reload"
+	keys.bind "Super+period", "screen next"
+	keys.bind "Super+comma", "screen prev"
+	keys.bind "Super+Shift+period", "move screen next"
+	keys.bind "Super+Shift+comma", "move screen prev"
 	for N in 1 to 9 {
 		keys.bind "Super+" + N.text, "workspace " + N.text
 		keys.bind "Super+Shift+" + N.text, "move " + N.text

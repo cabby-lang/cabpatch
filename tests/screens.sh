@@ -1,0 +1,82 @@
+#!/bin/sh
+# Two screens: each shows a workspace of its own, windows open on the
+# screen being worked on, the focus and windows move between screens, and
+# a subscriber is told of the changes.
+#
+#   tests/screens.sh ./cabpatch
+set -eu
+
+SCREENS=2
+. "$(dirname "$0")/lib.sh"
+
+[ "$(msg screens | grep -c .)" = 2 ] || fail "two screens: $(msg screens)"
+msg screens | grep -q '^HEADLESS-1 0 0 [0-9]* [0-9]* 1 focused$' || fail "the first shows workspace 1: $(msg screens)"
+msg screens | grep -q '^HEADLESS-2 [0-9]* 0 [0-9]* [0-9]* 2$' || fail "the second, beside it, shows 2: $(msg screens)"
+WIDE=$(msg screens | sed -n 's/^HEADLESS-2 \([0-9]*\) .*/\1/p')
+echo "ok   two screens side by side, workspaces 1 and 2 ($WIDE pixels apart)"
+
+# told of changes, as a bar would be
+"$CABPATCH" msg subscribe >"$XDG_RUNTIME_DIR/told" 2>&1 &
+TOLD=$!
+n=0
+until grep -q subscribed "$XDG_RUNTIME_DIR/told" 2>/dev/null; do
+	[ "$n" -lt 50 ] || fail "subscribe: $(cat "$XDG_RUNTIME_DIR/told")"
+	sleep 0.1
+	n=$((n + 1))
+done
+
+msg spawn foot --app-id one >/dev/null
+wait_for 1
+set -- $(msg windows)
+[ "$1 $2" = "one 1" ] && [ "$3" -lt "$WIDE" ] || fail "one opens on the first screen: $*"
+echo "ok   a window on the first screen"
+
+msg screen next >/dev/null
+msg screens | grep -q '^HEADLESS-2 .* focused$' || fail "screen next: $(msg screens)"
+msg spawn foot --app-id two >/dev/null
+wait_for 2
+set -- $(msg windows | grep '^two ')
+[ "$2" = 2 ] && [ "$3" -ge "$WIDE" ] || fail "two opens on the second screen: $*"
+msg windows | grep -q '^two .* focused' || fail "two has the focus: $(msg windows)"
+echo "ok   screen next, and a window there"
+
+msg workspaces | grep -q '^1 HEADLESS-1 shown 1$' || fail "workspaces: $(msg workspaces)"
+msg workspaces | grep -q '^2 HEADLESS-2 focused 1$' || fail "workspaces: $(msg workspaces)"
+echo "ok   workspaces: each screen's, and which is worked on"
+
+msg workspace 1 >/dev/null
+msg screens | grep -q '^HEADLESS-1 .* 1 focused$' || fail "workspace 1, shown on the first screen, goes there: $(msg screens)"
+msg windows | grep -q '^one .* focused' || fail "and focuses its window: $(msg windows)"
+echo "ok   workspace 1 (shown on the other screen) goes to that screen"
+
+msg workspace 3 >/dev/null
+msg screens | grep -q '^HEADLESS-1 .* 3 focused$' || fail "workspace 3 on the first screen: $(msg screens)"
+msg workspaces | grep -q '^1 - hidden 1$' || fail "workspace 1 is hidden, its window kept: $(msg workspaces)"
+msg workspace 1 >/dev/null
+echo "ok   workspace 3 in its place, and back"
+
+msg screen next >/dev/null
+msg move screen prev >/dev/null
+set -- $(msg windows | grep '^two ')
+[ "$2" = 1 ] && [ "$3" -lt "$WIDE" ] || fail "move screen prev: two to the first screen's workspace: $*"
+msg workspaces | grep -q '^1 HEADLESS-1 shown 2$' || fail "both on workspace 1: $(msg workspaces)"
+echo "ok   move screen prev"
+
+case $(msg screen nowhere) in "no such screen"*) ;; *) fail "an unknown screen is answered" ;; esac
+echo "ok   an unknown screen"
+
+kill "$TOLD" 2>/dev/null || true
+[ "$(grep -c '^workspaces$' "$XDG_RUNTIME_DIR/told")" -ge 3 ] || fail "the subscriber was told: $(cat "$XDG_RUNTIME_DIR/told")"
+msg version >/dev/null || fail "Cabpatch carries on after a subscriber goes"
+echo "ok   a subscriber is told of changes, and can go"
+
+msg exit >/dev/null || true
+n=0
+while kill -0 "$PID" 2>/dev/null; do
+	[ "$n" -lt 50 ] || fail "exit did not stop it"
+	sleep 0.1
+	n=$((n + 1))
+done
+PID=
+echo "ok   exit"
+echo "all passed"

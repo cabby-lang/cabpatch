@@ -127,9 +127,45 @@ void cabpatch.workspace int Number {
 	set "workspace " + Number.text
 }
 
-// the workspace showing
+// the workspace on the screen being worked on
 int cabpatch.current_workspace {
-	return cabpatch.run("workspaces").trim.to_int
+	for Line in cabpatch.workspaces {
+		list str Parts = Line.split " "
+		if Parts.length >= 3 && Parts[2] == "focused" {
+			return Parts[0].to_int
+		}
+	}
+	return 1
+}
+
+// one line for each workspace shown or with windows: its number, the
+// screen showing it ("-": none), "focused", "shown" or "hidden", and how
+// many windows it has: "1 HDMI-A-1 focused 2"
+list str cabpatch.workspaces {
+	list str Lines
+	for Line in cabpatch.run("workspaces").split "\n" {
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	return Lines
+}
+
+// one line for each screen: its name, x y width height, its workspace,
+// and "focused" for the one worked on: "HDMI-A-1 0 0 1920 1080 1 focused"
+list str cabpatch.screens {
+	list str Lines
+	for Line in cabpatch.run("screens").split "\n" {
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	return Lines
+}
+
+// work on another screen: "next", "prev" or its name
+void cabpatch.screen const str &Which {
+	set "screen " + Which
 }
 
 // one line a window: its app, its workspace, x y width height, and
