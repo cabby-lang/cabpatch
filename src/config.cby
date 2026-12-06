@@ -37,9 +37,262 @@ static str folder_of const str &Path {
 	return Slash == 0 ? "/" : Path[0 to Slash - 1]
 }
 
-// the first settings, in a style: "minimal" or "cabby"
+// the first settings, in a style: "minimal" or "cabby", with what's this
+// computer's worked out and written in (config.this_computer)
 str config.starter const str &Style {
-	return Style == "cabby" ? embedded.cabby : embedded.minimal
+	str Template = Style == "cabby" ? embedded.cabby : embedded.minimal
+	return Template.replace "\t// @THIS COMPUTER@\n", config.this_computer(Style)
+}
+
+// ---- what's this computer's: worked out once, when a config's written
+
+// whether a program's installed (on the PATH)
+static bool installed const str &Program {
+	return shell.status("command -v " + Program + " >/dev/null 2>&1") == 0
+}
+
+// text as a Cabby string, its quotes and backslashes kept
+static str quoted const str &Text {
+	return "\"" + Text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+}
+
+// a word without the quotes round it: "us,gr" -> us,gr
+static str unquoted const str &Word {
+	str W = Word.trim
+	if W.length >= 2 && (W[0] == '"' || W[0] == '\'') && W[W.length - 1] == W[0] {
+		return W[1 to W.length - 2]
+	}
+	return W.copy
+}
+
+// ~ for the home folder, as the shell does, at the start of a path
+static str homed const str &Path {
+	if Path.starts_with "~/" {
+		return directories.home + Path[1 to]
+	}
+	return Path.copy
+}
+
+// the Sway config, if there's one: its lines, trimmed ("": none)
+static list str sway_lines {
+	list str Lines
+	str Config = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	str Path = Config + "/sway/config"
+	if !files.exists(Path) {
+		return Lines
+	}
+	for Line in files.lines Path {
+		str T = Line.trim
+		if T.length > 0 && !T.starts_with("#") {
+			Lines.add T
+		}
+	}
+	return Lines
+}
+
+// a Sway line's words after its first few: "output HDMI-1 pos 1920 0" from 1: HDMI-1 pos 1920 0
+static list str words_of const str &Line {
+	list str Out
+	for W in Line.split " " {
+		if W.length > 0 {
+			Out.add W.copy
+		}
+	}
+	return Out
+}
+
+// Sway's $variables in a line, as its set lines say: $term -> alacritty
+static str with_variables const str &Line, const list str &Names, const list str &Values {
+	str Out = Line.copy
+	// (the longest names first: $mod before $m)
+	for i in Names.length {
+		Out = Out.replace Names[i], Values[i]
+	}
+	return Out
+}
+
+// what's this computer's, as config.cby lines (each a tab in, ending a
+// line): the terminal, the keyboard, the screens, the hardware's keys
+// (sound, brightness, media, a picture of the screen), locking, and in
+// Cabby style the wallpaper. Your Sway config's, where it has them; else
+// what's installed here.
+str config.this_computer const str &Style {
+	list str Out
+	Out.add "\t// ---- this computer's, worked out by Cabpatch when it wrote this file (from"
+	Out.add "\t// your Sway config, where there is one, and what's installed here)"
+	list str Sway = sway_lines
+	// Sway's variables, for the lines that use them
+	list str Names
+	list str Values
+	for Line in Sway {
+		list str W = words_of Line
+		if W.length >= 3 && W[0] == "set" && W[1].starts_with("$") {
+			Names.add W[1].copy
+			Values.add W[2 to].join(" ")
+		}
+	}
+	// the terminal: Sway's $term, else $TERMINAL, else the first one installed
+	str Terminal = ""
+	for i in Names.length {
+		if Names[i] == "$term" {
+			list str W = words_of Values[i]
+			if W.length > 0 && installed(W[0]) {
+				Terminal = Values[i].copy
+			}
+		}
+	}
+	if Terminal.length == 0 && shell.has("TERMINAL") && installed(shell.get("TERMINAL")) {
+		Terminal = shell.get "TERMINAL"
+	}
+	list str Terminals = {"alacritty", "foot", "kitty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"}
+	for T in Terminals {
+		if Terminal.length == 0 && installed(T) {
+			Terminal = T.copy
+		}
+	}
+	if Terminal.length > 0 {
+		Out.add "\tTerminal = " + quoted(Terminal)
+	} else {
+		Out.add "\t// (no terminal found: foot, alacritty, kitty... install one)"
+	}
+	// the keyboard: Sway's xkb_ lines, else Debian's /etc/default/keyboard
+	str Layout = ""
+	str Variant = ""
+	str Options = ""
+	for Line in Sway {
+		list str W = words_of Line
+		if W.length >= 2 && W[0] == "xkb_layout" {
+			Layout = unquoted W[1 to].join(" ")
+		} else if W.length >= 2 && W[0] == "xkb_variant" {
+			Variant = unquoted W[1 to].join(" ")
+		} else if W.length >= 2 && W[0] == "xkb_options" {
+			Options = unquoted W[1 to].join(" ")
+		}
+	}
+	if Layout.length == 0 && files.exists("/etc/default/keyboard") {
+		for Line in files.lines "/etc/default/keyboard" {
+			if Line.starts_with "XKBLAYOUT=" {
+				str Rest = Line[10 to]
+				Layout = unquoted Rest
+			} else if Line.starts_with "XKBVARIANT=" {
+				str Rest = Line[11 to]
+				Variant = unquoted Rest
+			} else if Line.starts_with "XKBOPTIONS=" {
+				str Rest = Line[11 to]
+				Options = unquoted Rest
+			}
+		}
+	}
+	if Layout.length > 0 && !(Layout == "us" && Variant.length == 0 && Options.length == 0) {
+		Out.add "\tcabpatch.keyboard " + quoted(Layout) + ", " + quoted(Variant) + ", " + quoted(Options)
+	}
+	// the screens: Sway's output NAME pos X Y
+	for Line in Sway {
+		list str W = words_of Line
+		if W.length >= 5 && W[0] == "output" && W[1] != "*" && (W[2] == "pos" || W[2] == "position") && W[3].is_int && W[4].is_int {
+			Out.add "\tcabpatch.output " + quoted(W[1]) + ", " + W[3] + ", " + W[4]
+		}
+	}
+	// the hardware's keys: Sway's bindsym XF86... exec lines, as they are
+	list str Keys
+	for Line in Sway {
+		str L = with_variables Line, Names, Values
+		list str W = words_of L
+		if W.length >= 4 && W[0] == "bindsym" && W[1].starts_with("XF86") && W[2] == "exec" {
+			Keys.add W[1].copy
+			Out.add "\tcabpatch.bind " + quoted(W[1]) + ", " + quoted("spawn " + W[3 to].join(" "))
+		}
+	}
+	bool HasSound = false
+	for K in Keys {
+		if K.starts_with "XF86Audio" {
+			HasSound = true
+		}
+	}
+	if !HasSound {
+		// (else the sound, with whatever's here to set it)
+		list str Up
+		if installed "wpctl" {
+			Up = {"wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}
+		} else if installed "pactl" {
+			Up = {"pactl set-sink-volume @DEFAULT_SINK@ +5%", "pactl set-sink-volume @DEFAULT_SINK@ -5%", "pactl set-sink-mute @DEFAULT_SINK@ toggle", "pactl set-source-mute @DEFAULT_SOURCE@ toggle"}
+		} else if installed "amixer" {
+			Up = {"amixer -q set Master 5%+ unmute", "amixer -q set Master 5%-", "amixer -q set Master toggle", "amixer -q set Capture toggle"}
+		}
+		list str Names4 = {"XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioMicMute"}
+		for i in Up.length {
+			Out.add "\tcabpatch.bind " + quoted(Names4[i]) + ", " + quoted("spawn " + Up[i])
+		}
+		if Up.length == 0 {
+			Out.add "\t// (the sound keys: nothing found to set the volume with: wpctl, pactl or amixer)"
+		}
+	}
+	bool HasBright = false
+	bool HasMedia = false
+	for K in Keys {
+		if K.starts_with "XF86MonBrightness" {
+			HasBright = true
+		}
+		if K == "XF86AudioPlay" || K == "XF86AudioNext" {
+			HasMedia = true
+		}
+	}
+	bool Backlight = directories.exists("/sys/class/backlight") && directories.list("/sys/class/backlight").length > 0
+	if !HasBright && Backlight {
+		if installed "brightnessctl" {
+			Out.add "\tcabpatch.bind \"XF86MonBrightnessUp\", \"spawn brightnessctl set 5%+\""
+			Out.add "\tcabpatch.bind \"XF86MonBrightnessDown\", \"spawn brightnessctl set 5%-\""
+		} else {
+			Out.add "\t// (the brightness keys: install brightnessctl, and write this file again)"
+		}
+	}
+	if !HasMedia && installed("playerctl") {
+		Out.add "\tcabpatch.bind \"XF86AudioPlay\", \"spawn playerctl play-pause\""
+		Out.add "\tcabpatch.bind \"XF86AudioNext\", \"spawn playerctl next\""
+		Out.add "\tcabpatch.bind \"XF86AudioPrev\", \"spawn playerctl previous\""
+	}
+	// a picture of the screen: Print (all of it), Shift+Print (a part, with slurp)
+	if installed "grim" {
+		str Name = "\\\"$(xdg-user-dir PICTURES 2>/dev/null || echo ~)/screen-$(date +%Y-%m-%d-%H%M%S).png\\\""
+		Out.add "\tcabpatch.bind \"Print\", \"spawn grim " + Name + "\""
+		if installed "slurp" {
+			Out.add "\tcabpatch.bind \"Shift+Print\", \"spawn grim -g \\\"$(slurp)\\\" " + Name + "\""
+		}
+	}
+	// locking: Sway's exec swayidle line, else swayidle and swaylock if they're here
+	str Idle = ""
+	for Line in Sway {
+		str L = with_variables Line, Names, Values
+		list str W = words_of L
+		if W.length >= 2 && W[0] == "exec" && W[1] == "swayidle" {
+			Idle = W[1 to].join " "
+		}
+	}
+	str Colour = Style == "cabby" ? "11111b" : "000000"
+	if Idle.length == 0 && installed("swayidle") && installed("swaylock") {
+		Idle = "swayidle -w timeout 300 'swaylock -f -c " + Colour + "' before-sleep 'swaylock -f -c " + Colour + "'"
+	}
+	if Idle.length > 0 {
+		Out.add "\tcabpatch.spawn_once " + quoted(Idle)
+	} else {
+		Out.add "\t// (locking when left: install swayidle and swaylock, and write this file again)"
+	}
+	// the wallpaper (Cabby style): Sway's output ... bg PICTURE
+	if Style == "cabby" {
+		str Picture = ""
+		for Line in Sway {
+			list str W = words_of Line
+			if W.length >= 4 && W[0] == "output" && W[2] == "bg" && !W[3].starts_with("#") {
+				Picture = W[3].copy
+			}
+		}
+		if Picture.length > 0 && files.exists(homed(Picture)) {
+			Out.add "\tcabpatch.spawn_once " + quoted("cabbar wallpaper " + Picture)
+		} else {
+			Out.add "\t// cabpatch.spawn_once \"cabbar wallpaper ~/Pictures/wallpaper.jpg\""
+		}
+	}
+	return Out.join("\n") + "\n"
 }
 
 // which style a first config is in: Style if it's given, else asked

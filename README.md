@@ -105,6 +105,20 @@ there's no one to ask, it's the minimal one):
   it, which most do); windows sliding and fading in; and a wallpaper
   (`cabbar wallpaper`).
 
+Either config is written for the computer it's on. Cabpatch works out,
+as it writes it: the terminal (your Sway config's `$term`, or one that's
+installed); the keyboard's layout (Sway's `xkb_` lines, or Debian's
+`/etc/default/keyboard`); where the screens are (Sway's `output ... pos`);
+the sound keys (Sway's `bindsym XF86...` lines as they are, or else for
+whichever of wpctl, pactl or amixer is installed); the brightness keys (a
+laptop's backlight, with brightnessctl); the media keys (playerctl); Print
+and Shift+Print for a picture of the screen, or of a part of it (grim and
+slurp); locking when it's left (Sway's `exec swayidle` line, or swayidle
+and swaylock if they're installed); and in Cabby style the wallpaper (Sway's
+`output ... bg`). Install something later, and `cabpatch --new-config`
+writes it in; `cabpatch --print-config minimal` (or `cabby`) shows what it
+would write, writing nothing.
+
 Either way, the keys are the same: Alt as the modifier, as in a usual Sway
 config (see Keys). `./cabpatch --style minimal` or `--style cabby` chooses
 without asking, and `./cabpatch --new-config minimal` (or `cabby`) writes
