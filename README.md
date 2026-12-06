@@ -80,6 +80,11 @@ cabpatch -s "waybar"        # with a command to run once it has started
 cabpatch -c test.cby        # with other settings than ~/.config/cabpatch/config.cby
 ```
 
+What Cabpatch says, and what every program it starts says (cabbar,
+CabRider, a crash's last words), goes to `~/.local/state/cabpatch/cabpatch.log`,
+the time before's kept as `cabpatch.log.old`: the place to look when
+something goes wrong (`CABPATCH_LOG=-` leaves it on the terminal).
+
 Or inside Sway or another Wayland desktop, where it opens as a window, which
 is handy for trying it out.
 
