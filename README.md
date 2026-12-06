@@ -78,11 +78,22 @@ is handy for trying it out.
 | Super+space | floating, or tiled again |
 | Super+1 … Super+9 | go to a workspace |
 | Super+Shift+1 … 9 | move the window there |
+| Super+period, Super+comma | work on the next screen, the one before |
+| Super+Shift+period, Super+Shift+comma | move the window to the next screen, the one before |
 | Super+Shift+c | run the settings again |
 | Super+Shift+e | quit |
 
 New windows open as the master, on the left; the rest stack on the right.
-Windows that ask to float (dialogs) float.
+Windows that ask to float (dialogs) float. A window slides to its new place
+and fades in when it opens (`cabpatch.animations 0` in your settings turns
+that off; the number is how long it takes, in milliseconds).
+
+**Several screens.** Each screen shows a workspace of its own: the first
+shows 1, the next 2, and so on. The keys work on the screen you're on:
+`Super+3` shows workspace 3 there, or, if another screen is showing it
+already, takes you to that screen. Clicking a screen, or a window on it,
+works on that screen; `Super+period` and `Super+comma` go to the next one
+and the one before. Each screen has its own bars.
 
 Bars, launchers and backgrounds work as in Sway (layer-shell): Waybar keeps
 its room at the edge and windows tile in the rest, a fullscreen window
@@ -134,22 +145,30 @@ cabpatch msg gap 12
 cabpatch msg color focused "#e0a050"
 cabpatch msg bind Super+b spawn firefox
 cabpatch msg windows        # one line a window: app, workspace, x y width height
+cabpatch msg workspaces     # one line a workspace: 1 HDMI-A-1 focused 2 (its screen, state, windows)
+cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focused
+cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes
 ```
 
 The commands are `spawn`, `close`, `focus next|prev`, `swap next|prev`,
-`master`, `workspace N`, `move N`, `fullscreen`, `float`, `ratio N` or
+`master`, `workspace N`, `move N`, `screen next|prev|NAME`,
+`move screen next|prev|NAME`, `fullscreen`, `float`, `ratio N` or
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused #rrggbb`,
-`bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`, `windows`, `layers`
-(the bars and launchers on show), `workspaces`, `version` and `exit`.
+`animations MS`, `bind KEYS COMMAND`, `unbind KEYS`, `keys`, `reload`,
+`windows`, `layers` (the bars and launchers on show), `workspaces`,
+`screens`, `subscribe`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
 
 ## Tests
 
 `make test` starts Cabpatch with no screen (wlroots' headless backend),
 opens two foot terminals in it, and checks the tiling, focus, workspaces,
-fullscreen, the settings script, Waybar and fuzzel through `cabpatch msg`.
+fullscreen, the settings script, Waybar and fuzzel through `cabpatch msg`;
+then again with two pretend screens, for each screen's workspace, moving
+between them, and `subscribe`.
 GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-Several screens, and animations.
+cabbar, a bar in Cabby made for it; screens set up from the settings
+(their places, sizes and turning); smarter tiling.
