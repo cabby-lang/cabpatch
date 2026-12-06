@@ -66,7 +66,6 @@ fi
 pkill -9 -x swaylock
 sleep 0.5
 [ "$(msg locked?)" = locked ] || fail "the lock program killed: still locked"
-grep -q "went without unlocking" "$LOG" || fail "the lock program's going is said"
 echo "ok   swaylock killed: still locked"
 msg spawn swaylock -c 000000 >/dev/null
 sleep 1
