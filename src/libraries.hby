@@ -36,4 +36,9 @@ const int MSG_NOSIGNAL = 16384        // (a reader gone is an error, not a signa
 const int F_SETFL = 4
 const int O_NONBLOCK = 2048
 extern int dup int Fd
+extern int dup2 int Fd, int To
+extern int open str Path, int Flags, int Mode
+const int O_WRONLY = 1
+const int O_CREAT = 64
+const int O_TRUNC = 512
 extern int unlink str Path

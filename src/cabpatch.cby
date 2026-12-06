@@ -16,6 +16,8 @@
 use addresses
 use processes
 use shell
+use files
+use directories
 use math
 use images
 use local ../bindings/wlroots
@@ -2318,6 +2320,38 @@ void fail str Why {
 	exit 1
 }
 
+// what Cabpatch says, and what every program it starts says (cabbar, a
+// crash's last words), into a file: ~/.local/state/cabpatch/cabpatch.log
+// (the one before kept as cabpatch.log.old), or CABPATCH_LOG's ("-": left
+// where it goes, as the tests have it)
+void keep_a_log {
+	str Path = ""
+	if shell.has "CABPATCH_LOG" {
+		Path = shell.get "CABPATCH_LOG"
+	} else {
+		str State = shell.has("XDG_STATE_HOME") ? shell.get("XDG_STATE_HOME") : directories.home + "/.local/state"
+		directories.make State + "/cabpatch" else {
+			return
+		}
+		Path = State + "/cabpatch/cabpatch.log"
+	}
+	if Path == "-" {
+		return
+	}
+	if files.exists Path {
+		files.rename Path, Path + ".old"
+	}
+	int Fd = open Path, O_WRONLY | O_CREAT | O_TRUNC, 420   // (rw-r--r--)
+	if Fd < 0 {
+		stderr println "cabpatch: can't write its log,", Path
+		return
+	}
+	// (said here first, so what's printed stays a line at a time: as to a terminal)
+	println "cabpatch: what it says, and what the programs it starts say, goes to " + Path
+	dup2 Fd, 1
+	dup2 Fd, 2
+}
+
 int main int Argc, str Argv[] {
 	if Argc >= 2 && Argv[1] == "msg" {
 		str Line = ""
@@ -2362,6 +2396,7 @@ int main int Argc, str Argv[] {
 	}
 	// (a first config is asked for now, before the screen's taken)
 	config.prepare Config, Style
+	keep_a_log
 
 	// background, border, focused border, a header's fill
 	float C[16] = { 0.11, 0.12, 0.14, 1.0, 0.25, 0.27, 0.30, 1.0, 0.36, 0.62, 0.92, 1.0, 0.118, 0.118, 0.18, 1.0 }
