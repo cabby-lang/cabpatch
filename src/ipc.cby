@@ -137,8 +137,8 @@ int ipc.send str Line {
 		if N <= 0 {
 			break
 		}
-		Buffer[N] = '\0'
-		print addresses.text(Buffer)
+		// (straight out, as it comes: subscribe's lines can't wait in a buffer)
+		write 1, Buffer, (unsigned long)N
 	}
 	addresses.free Buffer
 	close Fd
