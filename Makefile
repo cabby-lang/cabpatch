@@ -29,7 +29,7 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/types/wlr_output.h wlr/types/wlr_output_layout.h wlr/types/wlr_scene.h \
 	wlr/types/wlr_input_device.h wlr/types/wlr_keyboard.h wlr/types/wlr_pointer.h \
 	wlr/types/wlr_cursor.h wlr/types/wlr_xcursor_manager.h wlr/types/wlr_seat.h \
-	wlr/types/wlr_xdg_shell.h
+	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h
 
 SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby
 
@@ -38,6 +38,12 @@ all: cabpatch
 $(INCLUDE)/xdg-shell-protocol.h:
 	mkdir -p $(INCLUDE)
 	$(SCANNER) server-header $(PROTOCOLS)/stable/xdg-shell/xdg-shell.xml $@
+
+# layer-shell (bars, launchers, backgrounds): wlroots' protocol, kept here as
+# Sway keeps it, since not every distribution installs it
+$(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h: protocols/wlr-layer-shell-unstable-v1.xml
+	mkdir -p $(INCLUDE)
+	$(SCANNER) server-header $< $@
 
 # config/cabpatch.cby (the settings' functions) and config/config.cby (the
 # first settings), kept in Cabpatch as text, to write beside a config
@@ -52,7 +58,7 @@ $(BUILD)/embedded.cby: config/cabpatch.cby config/config.cby Makefile
 
 bindings: bindings/wlroots.hby
 
-bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h Makefile
+bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h Makefile
 	mkdir -p bindings
 	$(CABBY) bind $(HEADERS) --pkg $(WLROOTS) --from wlr/ --from wayland-server --from wayland-util --from xkbcommon/xkbcommon.h \
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)

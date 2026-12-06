@@ -39,5 +39,5 @@ jobs:
       - name: Run it, with no screen
         run: make test
       - name: Show the bindings
-        if: failure()
+        if: always()
         run: cat bindings/wlroots.hby 2>/dev/null || true
