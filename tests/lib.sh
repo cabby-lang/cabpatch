@@ -18,6 +18,8 @@ export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
 CONFIG=$XDG_CONFIG_HOME/cabpatch
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=${SCREENS:-1} WLR_LIBINPUT_NO_DEVICES=1
 export LANG=C.UTF-8
+# (its log where the test can read it, not in a file of its own)
+export CABPATCH_LOG=-
 unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
 
 FAILED=0
