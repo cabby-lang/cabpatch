@@ -121,6 +121,7 @@ struct popup {
 
 address server S
 
+int Output = 2       // where started programs' output goes (see spawn)
 float Colors[12]   // background, border, focused border (red, green, blue, alpha)
 
 // ---- the struct a listener is inside (C's wl_container_of)
@@ -636,10 +637,13 @@ void on_request_set_selection address Listener, address Data {
 // ---- commands: from keys, and from cabpatch msg (ipc.cby). What each
 // gives back is said to cabpatch msg.
 
+// a program started in the background, through the shell; what it prints
+// goes into Cabpatch's own output (as Sway's do), through Output: a copy of
+// Cabpatch's stderr that the programs it starts are given
 void spawn str Command {
 	process P
 	P.detach
-	P.start Command
+	P.start "{ " + Command + "\n} >&" + Output.text + " 2>&1"
 }
 
 // the window after (or before) W, on the workspace shown, round to the start
@@ -822,7 +826,7 @@ str run_command str Line {
 	} else if Verb == "reload" {
 		keys.clear
 		keys.defaults
-		return config.run
+		return config.run Output
 	} else if Verb == "bind" {
 		// bind Super+Shift+Return spawn foot
 		if Words.length < 3 || !keys.bind(Words[1], Words[2 to].join(" ")) {
@@ -986,8 +990,9 @@ int main int Argc, str Argv[] {
 	shell.set "XDG_CURRENT_DESKTOP", "cabpatch"
 	ipc.start S[0].Loop, Name
 	println "cabpatch: running on WAYLAND_DISPLAY=" + Name
+	Output = dup 2
 	config.prepare Config
-	str Said = config.run
+	str Said = config.run Output
 	if Said.length > 0 {
 		print "cabpatch: " + Said
 	}

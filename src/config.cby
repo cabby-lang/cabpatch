@@ -55,8 +55,9 @@ void config.prepare const str &Chosen {
 	}
 }
 
-// the config, run in the background (Cabpatch carries on meanwhile)
-str config.run {
+// the config, run in the background (Cabpatch carries on meanwhile), what
+// it prints going where Output goes (Cabpatch's own output)
+str config.run int Output {
 	if !shell.has "CABPATCH_CONFIG" {
 		return "no config\n"
 	}
@@ -67,6 +68,6 @@ str config.run {
 	str Cabby = shell.has("CABBY") ? shell.get("CABBY") : "cabby"
 	process P
 	P.detach
-	P.start Cabby + " '" + Path + "'"
+	P.start Cabby + " '" + Path + "' >&" + Output.text + " 2>&1"
 	return ""
 }
