@@ -30,4 +30,5 @@ extern int connect int Fd, address sockaddr_un Address, unsigned int Length
 extern long read int Fd, address char Buffer, unsigned long Count
 extern long write int Fd, address char Buffer, unsigned long Count
 extern int close int Fd
+extern int dup int Fd
 extern int unlink str Path

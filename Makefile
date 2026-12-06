@@ -31,13 +31,24 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/types/wlr_cursor.h wlr/types/wlr_xcursor_manager.h wlr/types/wlr_seat.h \
 	wlr/types/wlr_xdg_shell.h
 
-SOURCES := $(wildcard src/*.cby src/*.hby)
+SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby
 
 all: cabpatch
 
 $(INCLUDE)/xdg-shell-protocol.h:
 	mkdir -p $(INCLUDE)
 	$(SCANNER) server-header $(PROTOCOLS)/stable/xdg-shell/xdg-shell.xml $@
+
+# config/cabpatch.cby (the settings' functions) and config/config.cby (the
+# first settings), kept in Cabpatch as text, to write beside a config
+EMBED = awk -v name=$(1) 'BEGIN { printf "str embedded.%s {\n\treturn \"", name } \
+	{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s\\n", $$0 } \
+	END { printf "\"\n}\n\n" }' $(2)
+
+$(BUILD)/embedded.cby: config/cabpatch.cby config/config.cby Makefile
+	mkdir -p $(BUILD)
+	{ echo "// written by make, from config/: change those"; echo; \
+	  $(call EMBED,helper,config/cabpatch.cby); $(call EMBED,starter,config/config.cby); } > $@
 
 bindings: bindings/wlroots.hby
 
@@ -47,8 +58,9 @@ bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h Makefile
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
 	clang -c $(BUILD)/check.c -o $(BUILD)/check.o $(CFLAGS_C)
 
-check: bindings/wlroots.hby
+check: bindings/wlroots.hby $(BUILD)/embedded.cby
 	$(CABBY) --check src/cabpatch.cby
+	$(CABBY) --check config/config.cby
 
 cabpatch: bindings/wlroots.hby $(SOURCES)
 	$(CABBY) -c src/cabpatch.cby -o $@

@@ -73,17 +73,56 @@ bool keys.bind const str &Name, const str &Command {
 str keys.command_for unsigned int Mods, unsigned int Sym {
 	for i in Bound {
 		if Bindings[i].Mods == Mods && Bindings[i].Sym == Sym {
-			str Command = ""
-			for c in COMMAND_ROOM {
-				if Bindings[i].Command[c] == '\0' {
-					break
-				}
-				Command = Command + Bindings[i].Command[c]
-			}
-			return Command
+			return command_at i
 		}
 	}
 	return ""
+}
+
+// no keys bound (before the defaults again, on reload)
+void keys.clear {
+	Bound = 0
+}
+
+static str command_at int I {
+	str Command = ""
+	for c in COMMAND_ROOM {
+		if Bindings[I].Command[c] == '\0' {
+			break
+		}
+		Command = Command + Bindings[I].Command[c]
+	}
+	return Command
+}
+
+// the keys bound, a line each: "Super+Return spawn foot" (unbound ones left out)
+str keys.describe {
+	str Out = ""
+	address char Name = addresses.allocate 64
+	for i in Bound {
+		str Command = command_at i
+		if Command.length == 0 {
+			continue
+		}
+		unsigned int M = Bindings[i].Mods
+		str Keys = ""
+		if (M & WLR_MODIFIER_LOGO) != 0 {
+			Keys = Keys + "Super+"
+		}
+		if (M & WLR_MODIFIER_CTRL) != 0 {
+			Keys = Keys + "Ctrl+"
+		}
+		if (M & WLR_MODIFIER_ALT) != 0 {
+			Keys = Keys + "Alt+"
+		}
+		if (M & WLR_MODIFIER_SHIFT) != 0 {
+			Keys = Keys + "Shift+"
+		}
+		xkb_keysym_get_name Bindings[i].Sym, Name, 64
+		Out = Out + Keys + addresses.text(Name) + " " + Command + "\n"
+	}
+	addresses.free Name
+	return Out
 }
 
 void keys.defaults {
@@ -96,10 +135,11 @@ void keys.defaults {
 	keys.bind "Super+Shift+k", "swap prev"
 	keys.bind "Super+Shift+Return", "master"
 	keys.bind "Super+h", "ratio -0.05"
-	keys.bind "Super+l", "ratio 0.05"
+	keys.bind "Super+l", "ratio +0.05"
 	keys.bind "Super+f", "fullscreen"
 	keys.bind "Super+space", "float"
 	keys.bind "Super+Shift+e", "exit"
+	keys.bind "Super+Shift+c", "reload"
 	for N in 1 to 9 {
 		keys.bind "Super+" + N.text, "workspace " + N.text
 		keys.bind "Super+Shift+" + N.text, "move " + N.text

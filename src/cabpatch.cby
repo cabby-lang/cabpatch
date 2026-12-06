@@ -22,6 +22,7 @@ use local wayland
 use local tiling
 use local ipc
 use local keys
+use local config
 
 const str VERSION = "0.1.0"
 
@@ -120,6 +121,7 @@ struct popup {
 
 address server S
 
+int Output = 2       // where started programs' output goes (see spawn)
 float Colors[12]   // background, border, focused border (red, green, blue, alpha)
 
 // ---- the struct a listener is inside (C's wl_container_of)
@@ -635,10 +637,13 @@ void on_request_set_selection address Listener, address Data {
 // ---- commands: from keys, and from cabpatch msg (ipc.cby). What each
 // gives back is said to cabpatch msg.
 
+// a program started in the background, through the shell; what it prints
+// goes into Cabpatch's own output (as Sway's do), through Output: a copy of
+// Cabpatch's stderr that the programs it starts are given
 void spawn str Command {
 	process P
 	P.detach
-	P.start Command
+	P.start "{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1"
 }
 
 // the window after (or before) W, on the workspace shown, round to the start
@@ -660,6 +665,68 @@ address window shown_after address window W, int Step {
 		return Shown[0]
 	}
 	return Shown[(At + Step + (int)Shown.length) % (int)Shown.length]
+}
+
+// "0.6", "+0.05", "-1": a sign, digits, and a point at most
+bool is_number const str &Text {
+	bool Digits = false
+	bool Point = false
+	for i in Text.length {
+		char C = Text[i]
+		if C >= '0' && C <= '9' {
+			Digits = true
+		} else if C == '.' && !Point {
+			Point = true
+		} else if !(i == 0 && (C == '+' || C == '-')) {
+			return false
+		}
+	}
+	return Digits
+}
+
+// "background", "border", "focused": where in Colors (-1: none of them)
+int part_of const str &Part {
+	if Part == "background" {
+		return 0
+	} else if Part == "border" {
+		return 4
+	} else if Part == "focused" {
+		return 8
+	}
+	return -1
+}
+
+int hex_digit char C {
+	if C >= '0' && C <= '9' {
+		return (int)(C - '0')
+	} else if C >= 'a' && C <= 'f' {
+		return (int)(C - 'a') + 10
+	} else if C >= 'A' && C <= 'F' {
+		return (int)(C - 'A') + 10
+	}
+	return -1
+}
+
+// "#rrggbb" or "#rrggbbaa" into Colors[At to At + 3] (false: not a color)
+bool set_color int At, const str &Hex {
+	if (Hex.length != 7 && Hex.length != 9) || Hex[0] != '#' {
+		return false
+	}
+	float Parts[4] = { 1.0, 1.0, 1.0, 1.0 }
+	int Count = ((int)Hex.length - 1) / 2
+	for i in Count {
+		int High = hex_digit Hex[1 + 2 * i]
+		int Low = hex_digit Hex[2 + 2 * i]
+		if High < 0 || Low < 0 {
+			return false
+		}
+		Parts[i] = (float)((double)(High * 16 + Low) / 255.0)
+	}
+	// wlroots' colors are premultiplied: each part times the opacity
+	for i in 4 {
+		Colors[At + i] = i < 3 ? Parts[i] * Parts[3] : Parts[3]
+	}
+	return true
 }
 
 str run_command str Line {
@@ -720,18 +787,50 @@ str run_command str Line {
 			arrange
 		}
 	} else if Verb == "ratio" {
-		double R = S[0].Ratio + Rest.to_double
+		// "ratio +0.05" (or -): wider (or narrower); "ratio 0.6": the master's share
+		if !is_number(Rest) {
+			return "a share, 0.6, or a change, +0.05\n"
+		}
+		bool By = Rest.length > 0 && (Rest[0] == '+' || Rest[0] == '-')
+		double R = (By ? S[0].Ratio : 0.0) + Rest.to_double
 		if R >= 0.1 && R <= 0.9 {
 			S[0].Ratio = R
 			arrange
 		}
-	} else if Verb == "gap" {
-		S[0].Gap = Rest.to_int
+	} else if Verb == "gap" || Verb == "border" {
+		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 200 {
+			return "pixels, 0 to 200\n"
+		}
+		if Verb == "gap" {
+			S[0].Gap = Rest.to_int
+		} else {
+			S[0].Border = Rest.to_int
+		}
 		arrange
+	} else if Verb == "color" {
+		// color background|border|focused #rrggbb[aa]
+		int At = Words.length == 3 ? part_of(Words[1]) : -1
+		if At < 0 || !set_color(At, Words[2]) {
+			return "color background|border|focused #rrggbb (or #rrggbbaa)\n"
+		}
+		for O in outputs {
+			wlr_scene_rect_set_color O[0].Background, addresses.of(Colors[0])
+		}
+		show_focus
+	} else if Verb == "unbind" {
+		if Words.length != 2 || !keys.bind(Words[1], "") {
+			return "can't unbind that: unbind Super+space\n"
+		}
+	} else if Verb == "keys" {
+		return keys.describe
+	} else if Verb == "reload" {
+		keys.clear
+		keys.defaults
+		return config.run Output
 	} else if Verb == "bind" {
 		// bind Super+Shift+Return spawn foot
 		if Words.length < 3 || !keys.bind(Words[1], Words[2 to].join(" ")) {
-			return "can't bind that: bind Super+Shift+Return spawn foot"
+			return "can't bind that: bind Super+Shift+Return spawn foot\n"
 		}
 	} else if Verb == "windows" {
 		str Out = ""
@@ -797,8 +896,18 @@ int main int Argc, str Argv[] {
 		return 0
 	}
 	str Startup = ""
-	if Argc >= 3 && Argv[1] == "-s" {
-		Startup = Argv[2].copy
+	str Config = ""
+	for i in 1 to Argc - 1 {
+		if (Argv[i] == "-s" || Argv[i] == "-c") && i + 1 < Argc {
+			if Argv[i] == "-s" {
+				Startup = Argv[i + 1].copy
+			} else {
+				Config = Argv[i + 1].copy
+			}
+		} else if i == 1 || (Argv[i - 1] != "-s" && Argv[i - 1] != "-c") {
+			stderr println "cabpatch [-c config.cby] [-s command] | cabpatch msg command | cabpatch --version"
+			return 2
+		}
 	}
 
 	// background, border, focused border
@@ -881,6 +990,12 @@ int main int Argc, str Argv[] {
 	shell.set "XDG_CURRENT_DESKTOP", "cabpatch"
 	ipc.start S[0].Loop, Name
 	println "cabpatch: running on WAYLAND_DISPLAY=" + Name
+	Output = dup 2
+	config.prepare Config
+	str Said = config.run Output
+	if Said.length > 0 {
+		print "cabpatch: " + Said
+	}
 	if Startup.length > 0 {
 		spawn Startup
 	}
