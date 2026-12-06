@@ -14,7 +14,27 @@ SHOTS=${SHOTS:-}
 
 grep -q 'cabpatch.style "cabby"' "$CONFIG/config.cby" || fail "--style cabby writes the Cabby config: $(head -3 "$CONFIG/config.cby")"
 cabby --check "$CONFIG/config.cby" || fail "the Cabby config checks"
-echo "ok   --style cabby: the first config.cby is Cabby style's"
+grep -q "this computer's, worked out by Cabpatch" "$CONFIG/config.cby" || fail "the config has this computer's part"
+grep -q '^	Terminal = "foot"' "$CONFIG/config.cby" || fail "the terminal found: foot ($(grep Terminal "$CONFIG/config.cby"))"
+echo "ok   --style cabby: the first config.cby is Cabby style's, with this computer's part (foot, found)"
+# a Sway config's keyboard, screens and keys, taken into one
+mkdir -p "$XDG_CONFIG_HOME/sway"
+cat >"$XDG_CONFIG_HOME/sway/config" <<'SWAY'
+set $mod Mod1
+set $vol pactl set-sink-volume @DEFAULT_SINK@
+input "type:keyboard" {
+    xkb_layout "us,gr"
+    xkb_variant ",polytonic"
+    xkb_options "grp:ctrl_space_toggle"
+}
+output HDMI-1 pos 1920 0
+bindsym XF86AudioRaiseVolume exec $vol +10%
+SWAY
+PRINTED=$("$CABPATCH" --print-config minimal)
+echo "$PRINTED" | grep -q 'cabpatch.keyboard "us,gr", ",polytonic", "grp:ctrl_space_toggle"' || fail "Sway's keyboard taken: $(echo "$PRINTED" | grep keyboard)"
+echo "$PRINTED" | grep -q 'cabpatch.output "HDMI-1", 1920, 0' || fail "Sway's screens taken"
+echo "$PRINTED" | grep -q 'cabpatch.bind "XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +10%"' || fail "Sway's sound key taken, its \$variable filled in: $(echo "$PRINTED" | grep XF86)"
+echo "ok   --print-config: a Sway config's keyboard, screens and keys taken in"
 
 # (the config runs in the background: until it's set the style)
 wait_until "style?" '^cabby 10 30$'

@@ -2366,6 +2366,15 @@ int main int Argc, str Argv[] {
 		println "cabpatch", VERSION
 		return 0
 	}
+	if Argc == 3 && Argv[1] == "--print-config" {
+		// what a first config would be, in a style, on this computer (written nowhere)
+		if Argv[2] != "minimal" && Argv[2] != "cabby" {
+			stderr println "cabpatch --print-config minimal|cabby"
+			return 2
+		}
+		print config.starter(Argv[2])
+		return 0
+	}
 	if Argc == 3 && Argv[1] == "--new-config" {
 		// a new config.cby in a style, the old one kept
 		if Argv[2] != "minimal" && Argv[2] != "cabby" {
@@ -2388,7 +2397,7 @@ int main int Argc, str Argv[] {
 				Style = Argv[i + 1].copy
 			}
 		} else if i == 1 || (Argv[i - 1] != "-s" && Argv[i - 1] != "-c" && Argv[i - 1] != "--style") {
-			stderr println "cabpatch [-c config.cby] [-s command] [--style minimal|cabby] | cabpatch --new-config minimal|cabby | cabpatch msg command | cabpatch --version"
+			stderr println "cabpatch [-c config.cby] [-s command] [--style minimal|cabby] | cabpatch --new-config minimal|cabby | cabpatch --print-config minimal|cabby | cabpatch msg command | cabpatch --version"
 			return 2
 		}
 	}

@@ -25,12 +25,15 @@ int main {
 	cabpatch.color "border", "#333333"
 	cabpatch.color "focused", "#4c7899"
 
+	str Terminal = "foot"         // (the one found on this computer, below)
+	// @THIS COMPUTER@
+
 	// ---- keys: your Sway ones, where Cabpatch has the same
 	// (Alt, as in your Sway config; "Super" if you'd rather)
 	str Mod = "Alt"
 	cabpatch.unbind_all
 	cabpatch.drag Mod             // held, the mouse moves (left) or resizes (right) a window
-	cabpatch.bind Mod + "+Return", "spawn ${TERMINAL:-alacritty}"
+	cabpatch.bind Mod + "+Return", "spawn " + Terminal
 	cabpatch.bind Mod + "+Shift+q", "close"
 	cabpatch.bind Mod + "+Shift+e", SESSION
 	cabpatch.bind Mod + "+d", PROGRAMS
@@ -59,24 +62,10 @@ int main {
 	cabpatch.bind Mod + "+comma", "screen prev"
 	cabpatch.bind Mod + "+Shift+period", "move screen next"
 	cabpatch.bind Mod + "+Shift+comma", "move screen prev"
-	// the sound
-	cabpatch.bind "XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +10%"
-	cabpatch.bind "XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -10%"
-	cabpatch.bind "XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"
-	cabpatch.bind "XF86AudioMicMute", "spawn pactl set-source-mute @DEFAULT_SOURCE@ toggle"
-
-	// ---- the keyboard, and the screens (yours from Sway: take out the //)
-	// cabpatch.keyboard "us,gr_custom", ",polytonic_custom", "grp:ctrl_space_toggle,compose:rctrl"
-	// cabpatch.output "eDP-1", 0, 0
-	// cabpatch.output "HDMI-1", 1920, 0
 
 	// ---- programs' windows
 	cabpatch.rule "cabrider", "borderless"
 	cabpatch.rule "floating_terminal", "float"
-
-	// ---- the screen locked after five minutes left, and before sleeping
-	// (swayidle and swaylock, as in your Sway config)
-	cabpatch.spawn_once "swayidle -w timeout 300 'swaylock -f -c 000000' before-sleep 'swaylock -f -c 000000'"
 
 	// ---- programs started with it (once: not again when it reloads)
 	cabpatch.spawn_once "cabbar minimal"
