@@ -1,0 +1,72 @@
+// config.cby -- the settings script: ~/.config/cabpatch/config.cby (or
+// `cabpatch -c FILE`), a Cabby program run once Cabpatch has started, and
+// again on reload. It talks to Cabpatch through the socket, with the
+// functions of cabpatch.cby, which Cabpatch writes beside it each time it
+// starts (so they match the Cabpatch running). A first start writes a
+// config.cby to change, too.
+//
+// Which config it is, is kept in CABPATCH_CONFIG (a global can't keep text).
+
+use files
+use directories
+use shell
+use local ../build/embedded
+
+// ~/.config/cabpatch (or $XDG_CONFIG_HOME/cabpatch)
+static str folder {
+	if shell.has "XDG_CONFIG_HOME" {
+		return shell.get("XDG_CONFIG_HOME") + "/cabpatch"
+	}
+	return directories.home + "/.config/cabpatch"
+}
+
+static str folder_of const str &Path {
+	int Slash = -1
+	for i in Path.length {
+		if Path[i] == '/' {
+			Slash = (int)i
+		}
+	}
+	if Slash < 0 {
+		return "."
+	}
+	return Slash == 0 ? "/" : Path[0 to Slash - 1]
+}
+
+// the config to run: Chosen (cabpatch -c), or the usual one; cabpatch.cby
+// written beside it, and the usual one written if it isn't there yet
+void config.prepare const str &Chosen {
+	str Path = Chosen.length > 0 ? Chosen.copy : folder + "/config.cby"
+	shell.set "CABPATCH_CONFIG", Path
+	str Folder = folder_of Path
+	if !directories.exists(Folder) {
+		directories.make Folder else {
+			stderr println "cabpatch: no settings: can't make", Folder
+			return
+		}
+	}
+	files.write Folder + "/cabpatch.cby", embedded.helper else {
+		stderr println "cabpatch: can't write", Folder + "/cabpatch.cby"
+	}
+	if Chosen.length == 0 && !files.exists(Path) {
+		files.write Path, embedded.starter else {
+			stderr println "cabpatch: can't write", Path
+		}
+	}
+}
+
+// the config, run in the background (Cabpatch carries on meanwhile)
+str config.run {
+	if !shell.has "CABPATCH_CONFIG" {
+		return "no config\n"
+	}
+	str Path = shell.get "CABPATCH_CONFIG"
+	if !files.exists(Path) {
+		return "no config at " + Path + "\n"
+	}
+	str Cabby = shell.has("CABBY") ? shell.get("CABBY") : "cabby"
+	process P
+	P.detach
+	P.start Cabby + " '" + Path + "'"
+	return ""
+}
