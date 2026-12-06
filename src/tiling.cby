@@ -1,0 +1,48 @@
+// tiling.cby -- where tiled windows go: nothing of Wayland's here, so it's
+// tested on its own (tests/tiling.cby).
+//
+// Master and stack: the first window (the master) on the left, Ratio of
+// the width; the rest stacked down the right, sharing its height. One
+// window has it all. Gap pixels between them, and round the edge.
+
+struct tile {
+	int X
+	int Y
+	int Width
+	int Height
+}
+
+list tile tiling.master_stack int Count, tile Area, double Ratio, int Gap {
+	list tile Tiles
+	if Count <= 0 {
+		return Tiles
+	}
+	tile Inside
+	Inside.X = Area.X + Gap
+	Inside.Y = Area.Y + Gap
+	Inside.Width = Area.Width - 2 * Gap
+	Inside.Height = Area.Height - 2 * Gap
+	if Count == 1 {
+		Tiles.add Inside
+		return Tiles
+	}
+	tile Master = Inside
+	Master.Width = (int)((Inside.Width - Gap) * Ratio)
+	Tiles.add Master
+	int Stacked = Count - 1
+	int StackX = Inside.X + Master.Width + Gap
+	int StackWidth = Inside.Width - Master.Width - Gap
+	int Each = (Inside.Height - Gap * (Stacked - 1)) / Stacked
+	for i in Stacked {
+		tile T
+		T.X = StackX
+		T.Width = StackWidth
+		T.Y = Inside.Y + i * (Each + Gap)
+		T.Height = Each
+		if i == Stacked - 1 {
+			T.Height = Inside.Y + Inside.Height - T.Y   // (the last takes what's left over)
+		}
+		Tiles.add T
+	}
+	return Tiles
+}

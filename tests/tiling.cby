@@ -1,0 +1,27 @@
+// where tiled windows go: one, two and three windows on a 1920 by 1080
+// screen, with 8 pixel gaps and the master half the width
+use local ../src/tiling
+
+void show int Count {
+	tile Screen
+	Screen.Width = 1920
+	Screen.Height = 1080
+	list tile Tiles = tiling.master_stack Count, Screen, 0.5, 8
+	print Count, "windows:"
+	for T in Tiles {
+		print " ", T.X, T.Y, T.Width, T.Height, "|"
+	}
+	println ""
+}
+
+int main {
+	show 0
+	show 1
+	show 2
+	show 3
+}
+
+//> 0 windows:
+//> 1 windows:  8 8 1904 1064 |
+//> 2 windows:  8 8 948 1064 |  964 8 948 1064 |
+//> 3 windows:  8 8 948 1064 |  964 8 948 528 |  964 544 948 528 |

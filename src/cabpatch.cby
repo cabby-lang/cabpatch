@@ -1,0 +1,904 @@
+// Cabpatch: a tiling window manager for Wayland, in Cabby.
+//
+//     cabpatch                       start it (from a login screen, or a tty)
+//     cabpatch -s "foot"             and run a command once it's started
+//     cabpatch msg windows           ask the running one something, or tell
+//                                    it to do something (see ipc.cby)
+//
+// It's wlroots' own example compositor (tinywl), grown: outputs, keyboards
+// and a pointer, windows (xdg-shell) and their popups, drawn by wlroots'
+// scene graph; and tiled (tiling.cby), on nine workspaces, with keys of
+// your own and commands from scripts (ipc.cby).
+//
+// What C keeps of ours (a listener, an output's or a window's state) is
+// in memory from addresses.allocate, so it stays where C was told it is.
+
+use addresses
+use processes
+use shell
+use local ../bindings/wlroots
+use local libraries
+use local wayland
+use local tiling
+use local ipc
+use local keys
+
+const str VERSION = "0.1.0"
+
+// ---- what Cabpatch keeps
+
+struct server {
+	address Display
+	address Loop
+	address wlr_backend Backend
+	address wlr_renderer Renderer
+	address wlr_allocator Allocator
+	address wlr_scene Scene
+	address SceneLayout
+	address wlr_scene_tree Background   // under the windows: each screen's colour
+	address wlr_scene_tree Tiled
+	address wlr_scene_tree Floating
+	address wlr_scene_tree Popups
+	address wlr_output_layout OutputLayout
+	address wlr_xdg_shell XdgShell
+	address wlr_cursor Cursor
+	address wlr_xcursor_manager CursorManager
+	address wlr_seat Seat
+	wl_list Outputs
+	wl_list Windows                     // in tiling order: the master first
+	wl_list Keyboards
+	address window Focused
+	int Workspace                       // the one shown, 1 to 9
+	double Ratio                        // the master's share of the width
+	int Gap
+	int Border
+	wl_listener NewOutput
+	wl_listener NewInput
+	wl_listener NewToplevel
+	wl_listener NewPopup
+	wl_listener CursorMotion
+	wl_listener CursorMotionAbsolute
+	wl_listener CursorButton
+	wl_listener CursorAxis
+	wl_listener CursorFrame
+	wl_listener RequestCursor
+	wl_listener RequestSetSelection
+	// (for C to write into)
+	timespec Now
+	wlr_box Box
+	address Syms
+	double Sx
+	double Sy
+}
+
+struct output {
+	wl_list Link
+	address wlr_output Wlr
+	address wlr_scene_rect Background
+	wl_listener Frame
+	wl_listener RequestState
+	wl_listener Destroy
+}
+
+struct window {
+	wl_list Link
+	address wlr_xdg_toplevel Toplevel
+	address wlr_scene_tree Tree           // the window, and its border behind it
+	address wlr_scene_tree Surface
+	address wlr_scene_rect Border
+	int Workspace
+	bool Mapped
+	bool Floating
+	bool Fullscreen
+	int X                                // where it is now, and how big
+	int Y
+	int Width
+	int Height
+	wl_listener Map
+	wl_listener Unmap
+	wl_listener Commit
+	wl_listener Destroy
+	wl_listener RequestMove
+	wl_listener RequestResize
+	wl_listener RequestMaximize
+	wl_listener RequestFullscreen
+}
+
+struct keyboard {
+	wl_list Link
+	address wlr_keyboard Wlr
+	wl_listener Modifiers
+	wl_listener Key
+	wl_listener Destroy
+}
+
+struct popup {
+	address wlr_xdg_popup Popup
+	wl_listener Commit
+	wl_listener Destroy
+}
+
+address server S
+
+float Colors[12]   // background, border, focused border (red, green, blue, alpha)
+
+// ---- the struct a listener is inside (C's wl_container_of)
+
+address output output_of address Listener, unsigned long Offset {
+	return (address output)wayland.owner(Listener, Offset)
+}
+
+address window window_of address Listener, unsigned long Offset {
+	return (address window)wayland.owner(Listener, Offset)
+}
+
+address keyboard keyboard_of address Listener, unsigned long Offset {
+	return (address keyboard)wayland.owner(Listener, Offset)
+}
+
+// each window, in tiling order (a list of their addresses: C's
+// wl_list_for_each)
+list address window windows {
+	list address window All
+	address wl_list Head = addresses.of S[0].Windows
+	address wl_list At = Head[0].Next
+	while (address char)At != (address char)Head {
+		All.add window_of((address)At, offsetof(window, Link))
+		At = At[0].Next
+	}
+	return All
+}
+
+list address output outputs {
+	list address output All
+	address wl_list Head = addresses.of S[0].Outputs
+	address wl_list At = Head[0].Next
+	while (address char)At != (address char)Head {
+		All.add output_of((address)At, offsetof(output, Link))
+		At = At[0].Next
+	}
+	return All
+}
+
+str app_id address window W {
+	address char Id = W[0].Toplevel[0].AppId
+	if Id.is_none {
+		return "?"
+	}
+	return addresses.text Id
+}
+
+// ---- outputs (screens)
+
+void on_output_frame address Listener, address Data {
+	address output O = output_of Listener, offsetof(output, Frame)
+	address wlr_scene_output Scene = wlr_scene_get_scene_output S[0].Scene, O[0].Wlr
+	wlr_scene_output_commit Scene, addresses.none
+	clock_gettime CLOCK_MONOTONIC, addresses.of(S[0].Now)
+	wlr_scene_output_send_frame_done Scene, addresses.of(S[0].Now)
+}
+
+void on_output_request_state address Listener, address Data {
+	address output O = output_of Listener, offsetof(output, RequestState)
+	address wlr_output_event_request_state Event = (address wlr_output_event_request_state)Data
+	wlr_output_commit_state O[0].Wlr, Event[0].State
+	arrange
+}
+
+void on_output_destroy address Listener, address Data {
+	address output O = output_of Listener, offsetof(output, Destroy)
+	wayland.unlisten addresses.of(O[0].Frame)
+	wayland.unlisten addresses.of(O[0].RequestState)
+	wayland.unlisten addresses.of(O[0].Destroy)
+	wl_list_remove addresses.of(O[0].Link)
+	addresses.free O
+	arrange
+}
+
+void on_new_output address Listener, address Data {
+	address wlr_output Wlr = (address wlr_output)Data
+	wlr_output_init_render Wlr, S[0].Allocator, S[0].Renderer
+	// on, at its best mode
+	address wlr_output_state State = addresses.allocate 1
+	wlr_output_state_init State
+	wlr_output_state_set_enabled State, true
+	address wlr_output_mode Mode = wlr_output_preferred_mode Wlr
+	if !Mode.is_none {
+		wlr_output_state_set_mode State, Mode
+	}
+	wlr_output_commit_state Wlr, State
+	wlr_output_state_finish State
+	addresses.free State
+
+	address output O = addresses.allocate 1
+	O[0].Wlr = Wlr
+	wayland.listen addresses.of(Wlr[0].Events.Frame), addresses.of(O[0].Frame), on_output_frame
+	wayland.listen addresses.of(Wlr[0].Events.RequestState), addresses.of(O[0].RequestState), on_output_request_state
+	wayland.listen addresses.of(Wlr[0].Events.Destroy), addresses.of(O[0].Destroy), on_output_destroy
+	wl_list_insert S[0].Outputs.Prev, addresses.of(O[0].Link)
+	O[0].Background = wlr_scene_rect_create S[0].Background, 0, 0, addresses.of(Colors[0])
+
+	address wlr_output_layout_output Placed = wlr_output_layout_add_auto S[0].OutputLayout, Wlr
+	address wlr_scene_output Scene = wlr_scene_output_create S[0].Scene, Wlr
+	wlr_scene_output_layout_add_output S[0].SceneLayout, Placed, Scene
+	println "cabpatch: a screen,", addresses.text(Wlr[0].Name)
+	arrange
+}
+
+// ---- tiling: where each window on the workspace shown goes
+
+void place address window W, int X, int Y, int Width, int Height {
+	int B = W[0].Fullscreen ? 0 : S[0].Border
+	W[0].X = X
+	W[0].Y = Y
+	W[0].Width = Width
+	W[0].Height = Height
+	wlr_scene_node_set_position addresses.of(W[0].Tree[0].Node), X, Y
+	wlr_scene_rect_set_size W[0].Border, Width, Height
+	wlr_scene_node_set_position addresses.of(W[0].Surface[0].Node), B, B
+	wlr_xdg_toplevel_set_size W[0].Toplevel, Width - 2 * B, Height - 2 * B
+}
+
+void arrange {
+	list address output Screens = outputs
+	if Screens.length == 0 {
+		return
+	}
+	// each screen's background, its size; the workspace on the first
+	for O in Screens {
+		wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
+		wlr_scene_node_set_position addresses.of(O[0].Background[0].Node), S[0].Box.X, S[0].Box.Y
+		wlr_scene_rect_set_size O[0].Background, S[0].Box.Width, S[0].Box.Height
+	}
+	wlr_output_layout_get_box S[0].OutputLayout, Screens[0][0].Wlr, addresses.of(S[0].Box)
+	tile Area
+	Area.X = S[0].Box.X
+	Area.Y = S[0].Box.Y
+	Area.Width = S[0].Box.Width
+	Area.Height = S[0].Box.Height
+
+	list address window Tiled
+	for W in windows {
+		bool Shown = W[0].Mapped && W[0].Workspace == S[0].Workspace
+		wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), Shown
+		if !Shown {
+			continue
+		}
+		if W[0].Fullscreen {
+			place W, Area.X, Area.Y, Area.Width, Area.Height
+			wlr_scene_node_raise_to_top addresses.of(W[0].Tree[0].Node)
+		} else if !W[0].Floating {
+			Tiled.add W
+		}
+	}
+	int Count = (int)Tiled.length
+	list tile Tiles = tiling.master_stack Count, Area, S[0].Ratio, S[0].Gap
+	for i in Tiled.length {
+		place Tiled[i], Tiles[i].X, Tiles[i].Y, Tiles[i].Width, Tiles[i].Height
+		wlr_xdg_toplevel_set_tiled Tiled[i][0].Toplevel, WLR_EDGE_TOP | WLR_EDGE_BOTTOM | WLR_EDGE_LEFT | WLR_EDGE_RIGHT
+	}
+	show_focus
+}
+
+// the focused window's border is coloured
+void show_focus {
+	for W in windows {
+		bool Is = (address char)W == (address char)S[0].Focused
+		wlr_scene_rect_set_color W[0].Border, addresses.of(Colors[Is ? 8 : 4])
+	}
+}
+
+// ---- focus
+
+void focus address window W {
+	if W.is_none {
+		S[0].Focused = addresses.none
+		wlr_seat_keyboard_clear_focus S[0].Seat
+		show_focus
+		return
+	}
+	address wlr_surface Surface = W[0].Toplevel[0].Base[0].Surface
+	address wlr_surface Before = S[0].Seat[0].KeyboardState.FocusedSurface
+	if (address char)Before != (address char)Surface && !Before.is_none {
+		address wlr_xdg_toplevel Old = wlr_xdg_toplevel_try_from_wlr_surface Before
+		if !Old.is_none {
+			wlr_xdg_toplevel_set_activated Old, false
+		}
+	}
+	S[0].Focused = W
+	if W[0].Floating || W[0].Fullscreen {
+		wlr_scene_node_raise_to_top addresses.of(W[0].Tree[0].Node)
+	}
+	wlr_xdg_toplevel_set_activated W[0].Toplevel, true
+	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
+	if !Keyboard.is_none {
+		address unsigned int Held = addresses.of Keyboard[0].Keycodes[0]
+		address wlr_keyboard_modifiers Mods = addresses.of Keyboard[0].Modifiers
+		wlr_seat_keyboard_notify_enter S[0].Seat, Surface, Held, Keyboard[0].NumKeycodes, Mods
+	}
+	show_focus
+}
+
+// the first window shown, after the one that's gone (or none)
+void focus_shown {
+	for W in windows {
+		if W[0].Mapped && W[0].Workspace == S[0].Workspace {
+			focus W
+			return
+		}
+	}
+	focus addresses.none
+}
+
+// ---- windows (xdg-shell toplevels)
+
+void on_map address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, Map)
+	W[0].Mapped = true
+	println "cabpatch: a window,", app_id(W)
+	// a window with a parent (a dialog) floats, in the middle, at its own size
+	if !W[0].Toplevel[0].Parent.is_none && !W[0].Floating {
+		W[0].Floating = true
+		wlr_node_reparent W
+		wlr_output_layout_get_box S[0].OutputLayout, addresses.none, addresses.of(S[0].Box)
+		int B = S[0].Border
+		int Width = W[0].Toplevel[0].Base[0].Geometry.Width + 2 * B
+		int Height = W[0].Toplevel[0].Base[0].Geometry.Height + 2 * B
+		int X = S[0].Box.X + (S[0].Box.Width - Width) / 2
+		int Y = S[0].Box.Y + (S[0].Box.Height - Height) / 2
+		place W, X, Y, Width, Height
+	}
+	arrange
+	focus W
+}
+
+void on_unmap address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, Unmap)
+	W[0].Mapped = false
+	if (address char)S[0].Focused == (address char)W {
+		S[0].Focused = addresses.none
+	}
+	arrange
+	if S[0].Focused.is_none {
+		focus_shown
+	}
+}
+
+void on_commit address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, Commit)
+	if W[0].Toplevel[0].Base[0].InitialCommit {
+		// (its first: told its size before it's drawn, the one it'll tile to)
+		wlr_xdg_toplevel_set_size W[0].Toplevel, 0, 0
+		arrange
+	}
+}
+
+void on_window_destroy address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, Destroy)
+	wayland.unlisten addresses.of(W[0].Map)
+	wayland.unlisten addresses.of(W[0].Unmap)
+	wayland.unlisten addresses.of(W[0].Commit)
+	wayland.unlisten addresses.of(W[0].Destroy)
+	wayland.unlisten addresses.of(W[0].RequestMove)
+	wayland.unlisten addresses.of(W[0].RequestResize)
+	wayland.unlisten addresses.of(W[0].RequestMaximize)
+	wayland.unlisten addresses.of(W[0].RequestFullscreen)
+	wl_list_remove addresses.of(W[0].Link)
+	if (address char)S[0].Focused == (address char)W {
+		S[0].Focused = addresses.none
+	}
+	wlr_scene_node_destroy addresses.of(W[0].Tree[0].Node)
+	addresses.free W
+}
+
+// (moving and resizing by dragging a window's own title: tiled, it stays)
+void on_request_move address Listener, address Data {
+}
+
+void on_request_resize address Listener, address Data {
+}
+
+void on_request_maximize address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, RequestMaximize)
+	if W[0].Toplevel[0].Base[0].Initialized {
+		wlr_xdg_surface_schedule_configure W[0].Toplevel[0].Base
+	}
+}
+
+void on_request_fullscreen address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, RequestFullscreen)
+	W[0].Fullscreen = W[0].Toplevel[0].Requested.Fullscreen
+	wlr_xdg_toplevel_set_fullscreen W[0].Toplevel, W[0].Fullscreen
+	arrange
+}
+
+void on_new_toplevel address Listener, address Data {
+	address wlr_xdg_toplevel Toplevel = (address wlr_xdg_toplevel)Data
+	address window W = addresses.allocate 1
+	W[0].Toplevel = Toplevel
+	W[0].Workspace = S[0].Workspace
+	W[0].Tree = wlr_scene_tree_create S[0].Tiled
+	W[0].Border = wlr_scene_rect_create W[0].Tree, 0, 0, addresses.of(Colors[4])
+	W[0].Surface = wlr_scene_xdg_surface_create W[0].Tree, Toplevel[0].Base
+	W[0].Tree[0].Node.Data = (address)W
+	Toplevel[0].Base[0].Data = (address)W[0].Surface    // (its popups go in it)
+
+	address wlr_surface Surface = Toplevel[0].Base[0].Surface
+	wayland.listen addresses.of(Surface[0].Events.Map), addresses.of(W[0].Map), on_map
+	wayland.listen addresses.of(Surface[0].Events.Unmap), addresses.of(W[0].Unmap), on_unmap
+	wayland.listen addresses.of(Surface[0].Events.Commit), addresses.of(W[0].Commit), on_commit
+	wayland.listen addresses.of(Toplevel[0].Events.Destroy), addresses.of(W[0].Destroy), on_window_destroy
+	wayland.listen addresses.of(Toplevel[0].Events.RequestMove), addresses.of(W[0].RequestMove), on_request_move
+	wayland.listen addresses.of(Toplevel[0].Events.RequestResize), addresses.of(W[0].RequestResize), on_request_resize
+	wayland.listen addresses.of(Toplevel[0].Events.RequestMaximize), addresses.of(W[0].RequestMaximize), on_request_maximize
+	wayland.listen addresses.of(Toplevel[0].Events.RequestFullscreen), addresses.of(W[0].RequestFullscreen), on_request_fullscreen
+	// new windows go first: the master, the old master onto the stack
+	wl_list_insert addresses.of(S[0].Windows), addresses.of(W[0].Link)
+}
+
+// ---- popups (menus): in their window's tree
+
+void on_popup_commit address Listener, address Data {
+	address popup P = (address popup)wayland.owner(Listener, offsetof(popup, Commit))
+	if P[0].Popup[0].Base[0].InitialCommit {
+		wlr_xdg_surface_schedule_configure P[0].Popup[0].Base
+	}
+}
+
+void on_popup_destroy address Listener, address Data {
+	address popup P = (address popup)wayland.owner(Listener, offsetof(popup, Destroy))
+	wayland.unlisten addresses.of(P[0].Commit)
+	wayland.unlisten addresses.of(P[0].Destroy)
+	addresses.free P
+}
+
+void on_new_popup address Listener, address Data {
+	address wlr_xdg_popup Popup = (address wlr_xdg_popup)Data
+	address wlr_xdg_surface Parent = wlr_xdg_surface_try_from_wlr_surface Popup[0].Parent
+	if Parent.is_none {
+		return
+	}
+	address wlr_scene_tree ParentTree = (address wlr_scene_tree)Parent[0].Data
+	Popup[0].Base[0].Data = (address)wlr_scene_xdg_surface_create(ParentTree, Popup[0].Base)
+	address popup P = addresses.allocate 1
+	P[0].Popup = Popup
+	wayland.listen addresses.of(Popup[0].Base[0].Surface[0].Events.Commit), addresses.of(P[0].Commit), on_popup_commit
+	wayland.listen addresses.of(Popup[0].Events.Destroy), addresses.of(P[0].Destroy), on_popup_destroy
+}
+
+// ---- keyboards
+
+void on_modifiers address Listener, address Data {
+	address keyboard K = keyboard_of Listener, offsetof(keyboard, Modifiers)
+	wlr_seat_set_keyboard S[0].Seat, K[0].Wlr
+	wlr_seat_keyboard_notify_modifiers S[0].Seat, addresses.of(K[0].Wlr[0].Modifiers)
+}
+
+void on_key address Listener, address Data {
+	address keyboard K = keyboard_of Listener, offsetof(keyboard, Key)
+	address wlr_keyboard_key_event Event = (address wlr_keyboard_key_event)Data
+	unsigned int Code = Event[0].Keycode + 8   // (libinput's to xkbcommon's)
+	unsigned int Mods = wlr_keyboard_get_modifiers K[0].Wlr
+	bool Handled = false
+	if Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED {
+		// its key as unshifted (Super+Shift+1 is 1, not !), matched to a binding
+		int N = xkb_keymap_key_get_syms_by_level K[0].Wlr[0].Keymap, Code, 0, 0, addresses.of(S[0].Syms)
+		address unsigned int Syms = (address unsigned int)S[0].Syms
+		for i in N {
+			str Command = keys.command_for Mods & ~WLR_MODIFIER_CAPS & ~WLR_MODIFIER_MOD2, Syms[i]
+			if Command.length > 0 {
+				run_command Command
+				Handled = true
+			}
+		}
+	}
+	if !Handled {
+		wlr_seat_set_keyboard S[0].Seat, K[0].Wlr
+		wlr_seat_keyboard_notify_key S[0].Seat, Event[0].TimeMsec, Event[0].Keycode, (unsigned int)Event[0].State
+	}
+}
+
+void on_keyboard_destroy address Listener, address Data {
+	address keyboard K = keyboard_of Listener, offsetof(keyboard, Destroy)
+	wayland.unlisten addresses.of(K[0].Modifiers)
+	wayland.unlisten addresses.of(K[0].Key)
+	wayland.unlisten addresses.of(K[0].Destroy)
+	wl_list_remove addresses.of(K[0].Link)
+	addresses.free K
+}
+
+void new_keyboard address wlr_input_device Device {
+	address wlr_keyboard Wlr = wlr_keyboard_from_input_device Device
+	address Context = xkb_context_new XKB_CONTEXT_NO_FLAGS
+	address Keymap = xkb_keymap_new_from_names Context, addresses.none, XKB_KEYMAP_COMPILE_NO_FLAGS
+	wlr_keyboard_set_keymap Wlr, Keymap
+	xkb_keymap_unref Keymap
+	xkb_context_unref Context
+	wlr_keyboard_set_repeat_info Wlr, 25, 600
+	address keyboard K = addresses.allocate 1
+	K[0].Wlr = Wlr
+	wayland.listen addresses.of(Wlr[0].Events.Modifiers), addresses.of(K[0].Modifiers), on_modifiers
+	wayland.listen addresses.of(Wlr[0].Events.Key), addresses.of(K[0].Key), on_key
+	wayland.listen addresses.of(Device[0].Events.Destroy), addresses.of(K[0].Destroy), on_keyboard_destroy
+	wlr_seat_set_keyboard S[0].Seat, Wlr
+	wl_list_insert addresses.of(S[0].Keyboards), addresses.of(K[0].Link)
+}
+
+void on_new_input address Listener, address Data {
+	address wlr_input_device Device = (address wlr_input_device)Data
+	if Device[0].Type == WLR_INPUT_DEVICE_KEYBOARD {
+		new_keyboard Device
+	} else if Device[0].Type == WLR_INPUT_DEVICE_POINTER {
+		wlr_cursor_attach_input_device S[0].Cursor, Device
+	}
+	unsigned int Caps = WL_SEAT_CAPABILITY_POINTER
+	if wl_list_empty(addresses.of(S[0].Keyboards)) == 0 {
+		Caps = Caps | WL_SEAT_CAPABILITY_KEYBOARD
+	}
+	wlr_seat_set_capabilities S[0].Seat, Caps
+}
+
+// ---- the pointer
+
+// the window, and its surface, under the pointer (none: Surface none)
+address window under address wlr_surface &Surface {
+	Surface = addresses.none
+	address wlr_scene_node Root = addresses.of S[0].Scene[0].Tree.Node
+	address double Sx = addresses.of S[0].Sx
+	address double Sy = addresses.of S[0].Sy
+	address wlr_scene_node Node = wlr_scene_node_at Root, S[0].Cursor[0].X, S[0].Cursor[0].Y, Sx, Sy
+	if Node.is_none || Node[0].Type != WLR_SCENE_NODE_BUFFER {
+		return addresses.none
+	}
+	address wlr_scene_surface Found = wlr_scene_surface_try_from_buffer wlr_scene_buffer_from_node(Node)
+	if Found.is_none {
+		return addresses.none
+	}
+	Surface = Found[0].Surface
+	// up its trees to the window's own (its node's Data)
+	address wlr_scene_tree Tree = Node[0].Parent
+	while !Tree.is_none && Tree[0].Node.Data.is_none {
+		Tree = Tree[0].Node.Parent
+	}
+	if Tree.is_none {
+		return addresses.none
+	}
+	return (address window)Tree[0].Node.Data
+}
+
+void pointer_moved unsigned int Time {
+	address wlr_surface Surface
+	under Surface
+	if Surface.is_none {
+		wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, "default"
+		wlr_seat_pointer_clear_focus S[0].Seat
+		return
+	}
+	wlr_seat_pointer_notify_enter S[0].Seat, Surface, S[0].Sx, S[0].Sy
+	wlr_seat_pointer_notify_motion S[0].Seat, Time, S[0].Sx, S[0].Sy
+}
+
+void on_cursor_motion address Listener, address Data {
+	address wlr_pointer_motion_event Event = (address wlr_pointer_motion_event)Data
+	wlr_cursor_move S[0].Cursor, (address wlr_input_device)Event[0].Pointer, Event[0].DeltaX, Event[0].DeltaY
+	pointer_moved Event[0].TimeMsec
+}
+
+void on_cursor_motion_absolute address Listener, address Data {
+	address wlr_pointer_motion_absolute_event Event = (address wlr_pointer_motion_absolute_event)Data
+	wlr_cursor_warp_absolute S[0].Cursor, (address wlr_input_device)Event[0].Pointer, Event[0].X, Event[0].Y
+	pointer_moved Event[0].TimeMsec
+}
+
+void on_cursor_button address Listener, address Data {
+	address wlr_pointer_button_event Event = (address wlr_pointer_button_event)Data
+	wlr_seat_pointer_notify_button S[0].Seat, Event[0].TimeMsec, Event[0].Button, Event[0].State
+	if Event[0].State == WL_POINTER_BUTTON_STATE_PRESSED {
+		address wlr_surface Surface
+		address window W = under Surface
+		if !W.is_none {
+			focus W   // (a click focuses)
+		}
+	}
+}
+
+void on_cursor_axis address Listener, address Data {
+	address wlr_pointer_axis_event Event = (address wlr_pointer_axis_event)Data
+	wlr_pointer_axis_event E = Event[0]
+	wlr_seat_pointer_notify_axis S[0].Seat, E.TimeMsec, E.Orientation, E.Delta, E.DeltaDiscrete, E.Source, E.RelativeDirection
+}
+
+void on_cursor_frame address Listener, address Data {
+	wlr_seat_pointer_notify_frame S[0].Seat
+}
+
+void on_request_cursor address Listener, address Data {
+	address wlr_seat_pointer_request_set_cursor_event Event = (address wlr_seat_pointer_request_set_cursor_event)Data
+	if (address char)Event[0].SeatClient == (address char)S[0].Seat[0].PointerState.FocusedClient {
+		wlr_cursor_set_surface S[0].Cursor, Event[0].Surface, Event[0].HotspotX, Event[0].HotspotY
+	}
+}
+
+void on_request_set_selection address Listener, address Data {
+	address wlr_seat_request_set_selection_event Event = (address wlr_seat_request_set_selection_event)Data
+	wlr_seat_set_selection S[0].Seat, Event[0].Source, Event[0].Serial
+}
+
+// ---- commands: from keys, and from cabpatch msg (ipc.cby). What each
+// gives back is said to cabpatch msg.
+
+void spawn str Command {
+	process P
+	P.detach
+	P.start Command
+}
+
+// the window after (or before) W, on the workspace shown, round to the start
+address window shown_after address window W, int Step {
+	list address window Shown
+	int At = -1
+	for X in windows {
+		if X[0].Mapped && X[0].Workspace == S[0].Workspace {
+			if (address char)X == (address char)W {
+				At = (int)Shown.length
+			}
+			Shown.add X
+		}
+	}
+	if Shown.length == 0 {
+		return addresses.none
+	}
+	if At < 0 {
+		return Shown[0]
+	}
+	return Shown[(At + Step + (int)Shown.length) % (int)Shown.length]
+}
+
+str run_command str Line {
+	list str Words = Line.trim.split " "
+	if Words.length == 0 || Words[0].length == 0 {
+		return ""
+	}
+	str Verb = Words[0].copy
+	str Rest = Words.length > 1 ? Words[1 to].join(" ") : ""
+	address window F = S[0].Focused
+	if Verb == "spawn" {
+		spawn Rest
+	} else if Verb == "close" {
+		if !F.is_none {
+			wlr_xdg_toplevel_send_close F[0].Toplevel
+		}
+	} else if Verb == "focus" {
+		focus shown_after(F, Rest == "prev" ? -1 : 1)
+	} else if Verb == "swap" {
+		// the focused window and the next (or the one before): their places
+		address window With = shown_after F, Rest == "prev" ? -1 : 1
+		if !F.is_none && !With.is_none && (address char)With != (address char)F {
+			wl_list_swap F, With
+			arrange
+		}
+	} else if Verb == "master" {
+		if !F.is_none {
+			wl_list_remove addresses.of(F[0].Link)
+			wl_list_insert addresses.of(S[0].Windows), addresses.of(F[0].Link)
+			arrange
+		}
+	} else if Verb == "workspace" {
+		int N = Rest.to_int
+		if N >= 1 && N <= 9 && N != S[0].Workspace {
+			S[0].Workspace = N
+			S[0].Focused = addresses.none
+			arrange
+			focus_shown
+		}
+	} else if Verb == "move" {
+		int N = Rest.to_int
+		if !F.is_none && N >= 1 && N <= 9 {
+			F[0].Workspace = N
+			S[0].Focused = addresses.none
+			arrange
+			focus_shown
+		}
+	} else if Verb == "fullscreen" {
+		if !F.is_none {
+			F[0].Fullscreen = !F[0].Fullscreen
+			wlr_xdg_toplevel_set_fullscreen F[0].Toplevel, F[0].Fullscreen
+			arrange
+		}
+	} else if Verb == "float" {
+		if !F.is_none {
+			F[0].Floating = !F[0].Floating
+			wlr_node_reparent F
+			arrange
+		}
+	} else if Verb == "ratio" {
+		double R = S[0].Ratio + Rest.to_double
+		if R >= 0.1 && R <= 0.9 {
+			S[0].Ratio = R
+			arrange
+		}
+	} else if Verb == "gap" {
+		S[0].Gap = Rest.to_int
+		arrange
+	} else if Verb == "bind" {
+		// bind Super+Shift+Return spawn foot
+		if Words.length < 3 || !keys.bind(Words[1], Words[2 to].join(" ")) {
+			return "can't bind that: bind Super+Shift+Return spawn foot"
+		}
+	} else if Verb == "windows" {
+		str Out = ""
+		for W in windows {
+			if W[0].Mapped {
+				str Where = W[0].X.text + " " + W[0].Y.text + " " + W[0].Width.text + " " + W[0].Height.text
+				str How = ((address char)W == (address char)F ? " focused" : "") + (W[0].Floating ? " floating" : "")
+				How = How + (W[0].Fullscreen ? " fullscreen" : "")
+				Out = Out + app_id(W) + " " + W[0].Workspace.text + " " + Where + How + "\n"
+			}
+		}
+		return Out
+	} else if Verb == "workspaces" {
+		return S[0].Workspace.text + "\n"
+	} else if Verb == "version" {
+		return "cabpatch " + VERSION + "\n"
+	} else if Verb == "exit" {
+		wl_display_terminate S[0].Display
+	} else {
+		return "no such command: " + Verb + "\n"
+	}
+	return ""
+}
+
+// two windows' places in the tiling order, swapped
+void wl_list_swap address window A, address window B {
+	address wl_list AfterB = B[0].Link.Prev
+	wl_list_remove addresses.of(B[0].Link)
+	wl_list_insert addresses.of(A[0].Link), addresses.of(B[0].Link)
+	wl_list_remove addresses.of(A[0].Link)
+	if (address char)AfterB == (address char)addresses.of(A[0].Link) {
+		wl_list_insert addresses.of(B[0].Link), addresses.of(A[0].Link)
+	} else {
+		wl_list_insert AfterB, addresses.of(A[0].Link)
+	}
+}
+
+// a floating window above the tiled ones, or back with them
+void wlr_node_reparent address window W {
+	wlr_scene_node_reparent addresses.of(W[0].Tree[0].Node), W[0].Floating ? S[0].Floating : S[0].Tiled
+	if W[0].Floating {
+		place W, W[0].X + 40, W[0].Y + 40, W[0].Width * 3 / 4, W[0].Height * 3 / 4
+	}
+}
+
+// ---- starting
+
+void fail str Why {
+	stderr println "cabpatch:", Why
+	exit 1
+}
+
+int main int Argc, str Argv[] {
+	if Argc >= 2 && Argv[1] == "msg" {
+		str Line = ""
+		for i in 2 to Argc - 1 {
+			Line = Line + (i > 2 ? " " : "") + Argv[i]
+		}
+		return ipc.send Line
+	}
+	if Argc >= 2 && (Argv[1] == "--version" || Argv[1] == "-v") {
+		println "cabpatch", VERSION
+		return 0
+	}
+	str Startup = ""
+	if Argc >= 3 && Argv[1] == "-s" {
+		Startup = Argv[2].copy
+	}
+
+	// background, border, focused border
+	float C[12] = { 0.11, 0.12, 0.14, 1.0, 0.25, 0.27, 0.30, 1.0, 0.36, 0.62, 0.92, 1.0 }
+	for i in 12 {
+		Colors[i] = C[i]
+	}
+
+	address Nothing = addresses.none
+	wlr_log_init WLR_INFO, (wlr_log_func_t)Nothing   // (wlroots' own way of logging)
+	S = addresses.allocate 1
+	S[0].Workspace = 1
+	S[0].Ratio = 0.55
+	S[0].Gap = 8
+	S[0].Border = 2
+	wl_list_init addresses.of(S[0].Outputs)
+	wl_list_init addresses.of(S[0].Windows)
+	wl_list_init addresses.of(S[0].Keyboards)
+
+	S[0].Display = wl_display_create
+	S[0].Loop = wl_display_get_event_loop S[0].Display
+	S[0].Backend = wlr_backend_autocreate S[0].Loop, addresses.none
+	if S[0].Backend.is_none {
+		fail "can't start wlroots' backend (no screen, or no seat?)"
+	}
+	S[0].Renderer = wlr_renderer_autocreate S[0].Backend
+	if S[0].Renderer.is_none {
+		fail "can't start a renderer"
+	}
+	wlr_renderer_init_wl_display S[0].Renderer, S[0].Display
+	S[0].Allocator = wlr_allocator_autocreate S[0].Backend, S[0].Renderer
+	if S[0].Allocator.is_none {
+		fail "can't make an allocator"
+	}
+	wlr_compositor_create S[0].Display, 5, S[0].Renderer
+	wlr_subcompositor_create S[0].Display
+	wlr_data_device_manager_create S[0].Display
+
+	S[0].OutputLayout = wlr_output_layout_create S[0].Display
+	wayland.listen addresses.of(S[0].Backend[0].Events.NewOutput), addresses.of(S[0].NewOutput), on_new_output
+	S[0].Scene = wlr_scene_create
+	S[0].SceneLayout = wlr_scene_attach_output_layout S[0].Scene, S[0].OutputLayout
+	address wlr_scene_tree Root = addresses.of S[0].Scene[0].Tree
+	S[0].Background = wlr_scene_tree_create Root
+	S[0].Tiled = wlr_scene_tree_create Root
+	S[0].Floating = wlr_scene_tree_create Root
+	S[0].Popups = wlr_scene_tree_create Root
+
+	S[0].XdgShell = wlr_xdg_shell_create S[0].Display, 3
+	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewToplevel), addresses.of(S[0].NewToplevel), on_new_toplevel
+	wayland.listen addresses.of(S[0].XdgShell[0].Events.NewPopup), addresses.of(S[0].NewPopup), on_new_popup
+
+	S[0].Cursor = wlr_cursor_create
+	wlr_cursor_attach_output_layout S[0].Cursor, S[0].OutputLayout
+	S[0].CursorManager = wlr_xcursor_manager_create "default", 24
+	address wlr_cursor_events Pointer = addresses.of S[0].Cursor[0].Events
+	wayland.listen addresses.of(Pointer[0].Motion), addresses.of(S[0].CursorMotion), on_cursor_motion
+	wayland.listen addresses.of(Pointer[0].MotionAbsolute), addresses.of(S[0].CursorMotionAbsolute), on_cursor_motion_absolute
+	wayland.listen addresses.of(Pointer[0].Button), addresses.of(S[0].CursorButton), on_cursor_button
+	wayland.listen addresses.of(Pointer[0].Axis), addresses.of(S[0].CursorAxis), on_cursor_axis
+	wayland.listen addresses.of(Pointer[0].Frame), addresses.of(S[0].CursorFrame), on_cursor_frame
+
+	wayland.listen addresses.of(S[0].Backend[0].Events.NewInput), addresses.of(S[0].NewInput), on_new_input
+	S[0].Seat = wlr_seat_create S[0].Display, "seat0"
+	wayland.listen addresses.of(S[0].Seat[0].Events.RequestSetCursor), addresses.of(S[0].RequestCursor), on_request_cursor
+	address wl_signal Selection = addresses.of S[0].Seat[0].Events.RequestSetSelection
+	wayland.listen Selection, addresses.of(S[0].RequestSetSelection), on_request_set_selection
+
+	keys.defaults
+
+	address char Socket = wl_display_add_socket_auto S[0].Display
+	if Socket.is_none {
+		fail "can't open a Wayland socket"
+	}
+	str Name = addresses.text Socket
+	if !wlr_backend_start(S[0].Backend) {
+		fail "can't start the backend"
+	}
+	shell.set "WAYLAND_DISPLAY", Name
+	shell.set "XDG_CURRENT_DESKTOP", "cabpatch"
+	ipc.start S[0].Loop, Name
+	println "cabpatch: running on WAYLAND_DISPLAY=" + Name
+	if Startup.length > 0 {
+		spawn Startup
+	}
+	wl_display_run S[0].Display
+
+	ipc.stop
+	wl_display_destroy_clients S[0].Display
+	// wlroots checks that nothing still listens to what it destroys
+	wayland.unlisten addresses.of(S[0].NewToplevel)
+	wayland.unlisten addresses.of(S[0].NewPopup)
+	wayland.unlisten addresses.of(S[0].CursorMotion)
+	wayland.unlisten addresses.of(S[0].CursorMotionAbsolute)
+	wayland.unlisten addresses.of(S[0].CursorButton)
+	wayland.unlisten addresses.of(S[0].CursorAxis)
+	wayland.unlisten addresses.of(S[0].CursorFrame)
+	wayland.unlisten addresses.of(S[0].NewInput)
+	wayland.unlisten addresses.of(S[0].RequestCursor)
+	wayland.unlisten addresses.of(S[0].RequestSetSelection)
+	wayland.unlisten addresses.of(S[0].NewOutput)
+	wlr_scene_node_destroy addresses.of(S[0].Scene[0].Tree.Node)
+	wlr_xcursor_manager_destroy S[0].CursorManager
+	wlr_cursor_destroy S[0].Cursor
+	wlr_allocator_destroy S[0].Allocator
+	wlr_renderer_destroy S[0].Renderer
+	wlr_backend_destroy S[0].Backend
+	wl_display_destroy S[0].Display
+	addresses.free S
+	return 0
+}

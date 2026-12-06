@@ -1,0 +1,111 @@
+// ipc.cby -- commands from outside: a socket of the computer's own
+// ($XDG_RUNTIME_DIR/cabpatch.wayland-1.sock, in $CABPATCH_SOCKET for what
+// Cabpatch starts), one command a line, as the keys' (run_command): what
+// it says back is the answer. `cabpatch msg windows` sends one.
+//
+// The socket is watched by Wayland's own event loop, so a command is run
+// between Wayland's events, as a key is.
+
+use addresses
+use shell
+
+int Listening = -1
+char SocketPath[108]
+
+str socket_path_for const str &Display {
+	str Dir = shell.has("XDG_RUNTIME_DIR") ? shell.get("XDG_RUNTIME_DIR") : "/tmp"
+	return Dir + "/cabpatch." + Display + ".sock"
+}
+
+// a sockaddr_un for Path (freed by the caller)
+address sockaddr_un address_for const str &Path {
+	address sockaddr_un A = addresses.allocate 1
+	A[0].Family = (unsigned short)AF_UNIX
+	for i in Path.length {
+		A[0].Path[i] = Path[i]
+	}
+	return A
+}
+
+static int on_ipc_ready int Fd, unsigned int Mask, address Data {
+	int Client = accept4 Fd, addresses.none, addresses.none, SOCK_CLOEXEC
+	if Client < 0 {
+		return 0
+	}
+	address char Buffer = addresses.allocate 4096
+	long N = read Client, Buffer, 4095
+	if N > 0 {
+		str Line = addresses.text Buffer
+		str Reply = run_command Line
+		if Reply.length > 0 {
+			write Client, addresses.of_text(Reply), (unsigned long)Reply.length
+		}
+	}
+	addresses.free Buffer
+	close Client
+	return 0
+}
+
+void ipc.start address Loop, const str &Display {
+	str Path = socket_path_for Display
+	if Path.length >= 108 {
+		stderr println "cabpatch: no commands: the socket's path is too long:", Path
+		return
+	}
+	unlink Path
+	Listening = socket AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0
+	address sockaddr_un A = address_for Path
+	if Listening < 0 || bind(Listening, A, (unsigned int)sizeof(sockaddr_un)) != 0 || listen(Listening, 8) != 0 {
+		stderr println "cabpatch: no commands: can't open", Path
+		addresses.free A
+		return
+	}
+	addresses.free A
+	for i in 108 {
+		SocketPath[i] = i < Path.length ? Path[i] : '\0'
+	}
+	shell.set "CABPATCH_SOCKET", Path
+	wl_event_loop_add_fd Loop, Listening, (unsigned int)WL_EVENT_READABLE, on_ipc_ready, addresses.none
+}
+
+void ipc.stop {
+	if Listening >= 0 {
+		close Listening
+		unlink addresses.text(addresses.of(SocketPath[0]))
+	}
+}
+
+// cabpatch msg: Line sent to the Cabpatch running, what it says printed
+int ipc.send str Line {
+	str Path = ""
+	if shell.has "CABPATCH_SOCKET" {
+		Path = shell.get "CABPATCH_SOCKET"
+	} else if shell.has "WAYLAND_DISPLAY" {
+		Path = socket_path_for shell.get("WAYLAND_DISPLAY")
+	} else {
+		stderr println "cabpatch msg: which Cabpatch? (no CABPATCH_SOCKET, no WAYLAND_DISPLAY)"
+		return 1
+	}
+	int Fd = socket AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0
+	address sockaddr_un A = address_for Path
+	int Connected = connect Fd, A, (unsigned int)sizeof(sockaddr_un)
+	addresses.free A
+	if Fd < 0 || Connected != 0 {
+		stderr println "cabpatch msg: no Cabpatch at", Path
+		return 1
+	}
+	str Out = Line + "\n"
+	write Fd, addresses.of_text(Out), (unsigned long)Out.length
+	address char Buffer = addresses.allocate 4097
+	for ;; {
+		long N = read Fd, Buffer, 4096
+		if N <= 0 {
+			break
+		}
+		Buffer[N] = '\0'
+		print addresses.text(Buffer)
+	}
+	addresses.free Buffer
+	close Fd
+	return 0
+}

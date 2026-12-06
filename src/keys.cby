@@ -1,0 +1,107 @@
+// keys.cby -- what each key does: Super+Return, "spawn foot". A binding is
+// a key and the modifiers held with it, and a command (as cabpatch msg
+// takes one: see run_command). Bound again, a key does the new thing.
+//
+// Kept as plain data (a fixed table), as every global is.
+
+use addresses
+
+const int MOST_BINDINGS = 200
+const int COMMAND_ROOM = 240
+
+struct binding {
+	unsigned int Mods
+	unsigned int Sym
+	char Command[240]
+}
+
+binding Bindings[200]
+int Bound
+
+// a key's name, "Super+Shift+Return", as modifiers and a key (false: it isn't one)
+bool keys.parse const str &Name, unsigned int &Mods, unsigned int &Sym {
+	Mods = 0
+	Sym = 0
+	list str Parts = Name.split "+"
+	for i in Parts.length - 1 {
+		str M = Parts[i].lower
+		if M == "super" || M == "logo" || M == "mod4" || M == "win" {
+			Mods = Mods | WLR_MODIFIER_LOGO
+		} else if M == "shift" {
+			Mods = Mods | WLR_MODIFIER_SHIFT
+		} else if M == "ctrl" || M == "control" {
+			Mods = Mods | WLR_MODIFIER_CTRL
+		} else if M == "alt" || M == "mod1" {
+			Mods = Mods | WLR_MODIFIER_ALT
+		} else {
+			return false
+		}
+	}
+	str Key = Parts[Parts.length - 1].copy
+	// (unshifted, as the key is matched: a letter's small)
+	Sym = xkb_keysym_from_name Key.length == 1 ? Key.lower : Key, XKB_KEYSYM_CASE_INSENSITIVE
+	return Sym != 0
+}
+
+bool keys.bind const str &Name, const str &Command {
+	unsigned int Mods
+	unsigned int Sym
+	if !keys.parse(Name, Mods, Sym) || Command.length >= COMMAND_ROOM {
+		return false
+	}
+	int At = Bound
+	for i in Bound {
+		if Bindings[i].Mods == Mods && Bindings[i].Sym == Sym {
+			At = i
+		}
+	}
+	if At == Bound {
+		if Bound == MOST_BINDINGS {
+			return false
+		}
+		Bound++
+	}
+	Bindings[At].Mods = Mods
+	Bindings[At].Sym = Sym
+	for i in COMMAND_ROOM {
+		Bindings[At].Command[i] = i < Command.length ? Command[i] : '\0'
+	}
+	return true
+}
+
+// what a key does with these modifiers held ("": nothing of Cabpatch's)
+str keys.command_for unsigned int Mods, unsigned int Sym {
+	for i in Bound {
+		if Bindings[i].Mods == Mods && Bindings[i].Sym == Sym {
+			str Command = ""
+			for c in COMMAND_ROOM {
+				if Bindings[i].Command[c] == '\0' {
+					break
+				}
+				Command = Command + Bindings[i].Command[c]
+			}
+			return Command
+		}
+	}
+	return ""
+}
+
+void keys.defaults {
+	keys.bind "Super+Return", "spawn ${TERMINAL:-foot}"
+	keys.bind "Super+d", "spawn fuzzel || wofi --show drun"
+	keys.bind "Super+q", "close"
+	keys.bind "Super+j", "focus next"
+	keys.bind "Super+k", "focus prev"
+	keys.bind "Super+Shift+j", "swap next"
+	keys.bind "Super+Shift+k", "swap prev"
+	keys.bind "Super+Shift+Return", "master"
+	keys.bind "Super+h", "ratio -0.05"
+	keys.bind "Super+l", "ratio 0.05"
+	keys.bind "Super+f", "fullscreen"
+	keys.bind "Super+space", "float"
+	keys.bind "Super+Shift+e", "exit"
+	for N in 1 to 9 {
+		keys.bind "Super+" + N.text, "workspace " + N.text
+		keys.bind "Super+Shift+" + N.text, "move " + N.text
+	}
+}
