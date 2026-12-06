@@ -1849,6 +1849,8 @@ void on_request_set_selection address Listener, address Data {
 // goes into Cabpatch's own output (as Sway's do), through Output: a copy of
 // Cabpatch's stderr that the programs it starts are given
 void spawn str Command {
+	// (in the log: what was started, and so what it says after is whose)
+	println "cabpatch: starting " + Command
 	process P
 	P.detach
 	P.start "{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1"
