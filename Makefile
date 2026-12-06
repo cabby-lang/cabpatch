@@ -6,7 +6,7 @@
 #                   place and size checked by clang
 #   make check      type- and ownership-check Cabpatch
 #   make test       start it with no screen (wlroots' headless backend),
-#                   and check what it does
+#                   with one pretend screen and then two, and check what it does
 #
 # Needs Cabby 1.81.0 or newer (cabby bind), clang, pkg-config, and
 # wlroots 0.20, 0.19 or 0.18 with its headers (wlroots0.20 on Arch,
@@ -73,6 +73,7 @@ cabpatch: bindings/wlroots.hby $(SOURCES)
 
 test: cabpatch
 	tests/run.sh ./cabpatch
+	tests/screens.sh ./cabpatch
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch

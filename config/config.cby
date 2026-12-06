@@ -12,6 +12,7 @@ int main {
 	cabpatch.gap 8
 	cabpatch.border 2
 	cabpatch.ratio 0.55
+	cabpatch.animations 160
 	cabpatch.color "background", "#1c1f24"
 	cabpatch.color "border", "#40454d"
 	cabpatch.color "focused", "#5c9eeb"

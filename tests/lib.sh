@@ -1,0 +1,77 @@
+# lib.sh -- what the tests share: Cabpatch started with no screen
+# (wlroots' headless backend, drawing with pixman), with SCREENS pretend
+# screens (1 if not set), and ways to ask it things and wait for them.
+#
+#   . tests/lib.sh ./cabpatch
+
+CABPATCH=${1:-./cabpatch}
+case $CABPATCH in /*) ;; *) CABPATCH=$PWD/$CABPATCH ;; esac
+command -v foot >/dev/null || { echo "tests: needs foot (the terminal) to open windows"; exit 1; }
+command -v cabby >/dev/null || { echo "tests: needs cabby, to run the settings"; exit 1; }
+
+XDG_RUNTIME_DIR=$(mktemp -d)
+chmod 700 "$XDG_RUNTIME_DIR"
+LOG=$XDG_RUNTIME_DIR/cabpatch.log
+export XDG_RUNTIME_DIR
+# settings of the test's own (a first start writes config.cby there)
+export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+CONFIG=$XDG_CONFIG_HOME/cabpatch
+export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=${SCREENS:-1} WLR_LIBINPUT_NO_DEVICES=1
+export LANG=C.UTF-8
+unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
+
+FAILED=0
+PID=
+finish() {
+	[ -n "$PID" ] && kill "$PID" 2>/dev/null || true
+	if [ "$FAILED" != 0 ]; then
+		echo "--- cabpatch's log"
+		cat "$LOG" 2>/dev/null || true
+	fi
+	rm -rf "$XDG_RUNTIME_DIR"
+}
+trap finish EXIT
+
+fail() {
+	echo "FAIL: $*"
+	FAILED=1
+	exit 1
+}
+
+msg() { "$CABPATCH" msg "$@"; }
+
+# until a command's answer has this many lines (5 seconds at most)
+lines_of() { printf '%s' "$1" | grep -c . || true; }
+wait_for() {
+	n=0
+	while [ "$n" -lt 50 ]; do
+		[ "$(lines_of "$(msg windows 2>/dev/null || true)")" = "$1" ] && return 0
+		sleep 0.1
+		n=$((n + 1))
+	done
+	fail "waited for $1 windows; there are: $(msg windows 2>/dev/null || echo '(no answer)')"
+}
+
+"$CABPATCH" >"$LOG" 2>&1 &
+PID=$!
+# the first display in a new runtime directory
+export WAYLAND_DISPLAY=wayland-0
+n=0
+until msg version >/dev/null 2>&1; do
+	kill -0 "$PID" 2>/dev/null || fail "cabpatch stopped as it started"
+	[ "$n" -lt 50 ] || fail "cabpatch's socket never came"
+	sleep 0.1
+	n=$((n + 1))
+done
+
+# until a command's answer has a line matching a pattern (5 seconds at most)
+wait_until() {
+	what=$1
+	shift
+	n=0
+	until "$CABPATCH" msg "$what" 2>/dev/null | grep -q "$@"; do
+		[ "$n" -lt 50 ] || fail "waited for '$*' in $what: $("$CABPATCH" msg "$what" 2>/dev/null || echo '(no answer)')"
+		sleep 0.1
+		n=$((n + 1))
+	done
+}

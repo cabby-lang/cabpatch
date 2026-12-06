@@ -6,68 +6,11 @@
 #   tests/run.sh ./cabpatch
 set -eu
 
-CABPATCH=${1:-./cabpatch}
-case $CABPATCH in /*) ;; *) CABPATCH=$PWD/$CABPATCH ;; esac
-command -v foot >/dev/null || { echo "run.sh: needs foot (the terminal) to open windows"; exit 1; }
-command -v cabby >/dev/null || { echo "run.sh: needs cabby, to run the settings"; exit 1; }
+. "$(dirname "$0")/lib.sh"
 
-XDG_RUNTIME_DIR=$(mktemp -d)
-chmod 700 "$XDG_RUNTIME_DIR"
-LOG=$XDG_RUNTIME_DIR/cabpatch.log
-export XDG_RUNTIME_DIR
-# settings of the test's own (a first start writes config.cby there)
-export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
-CONFIG=$XDG_CONFIG_HOME/cabpatch
-export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1
-export LANG=C.UTF-8
-unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
-
-FAILED=0
-PID=
-finish() {
-	[ -n "$PID" ] && kill "$PID" 2>/dev/null || true
-	if [ "$FAILED" != 0 ]; then
-		echo "--- cabpatch's log"
-		cat "$LOG" 2>/dev/null || true
-	fi
-	rm -rf "$XDG_RUNTIME_DIR"
-}
-trap finish EXIT
-
-fail() {
-	echo "FAIL: $*"
-	FAILED=1
-	exit 1
-}
-
-msg() { "$CABPATCH" msg "$@"; }
-
-# until a command's answer has this many lines (5 seconds at most)
-lines_of() { printf '%s' "$1" | grep -c . || true; }
-wait_for() {
-	n=0
-	while [ "$n" -lt 50 ]; do
-		[ "$(lines_of "$(msg windows 2>/dev/null || true)")" = "$1" ] && return 0
-		sleep 0.1
-		n=$((n + 1))
-	done
-	fail "waited for $1 windows; there are: $(msg windows 2>/dev/null || echo '(no answer)')"
-}
-
-"$CABPATCH" >"$LOG" 2>&1 &
-PID=$!
-# the first display in a new runtime directory
-export WAYLAND_DISPLAY=wayland-0
-n=0
-until msg version >/dev/null 2>&1; do
-	kill -0 "$PID" 2>/dev/null || fail "cabpatch stopped as it started"
-	[ "$n" -lt 50 ] || fail "cabpatch's socket never came"
-	sleep 0.1
-	n=$((n + 1))
-done
 echo "ok   $(msg version)"
 
-[ "$(msg workspaces)" = 1 ] || fail "starts on workspace 1, not $(msg workspaces)"
+msg workspaces | grep -q '^1 HEADLESS-1 focused 0$' || fail "starts on workspace 1: $(msg workspaces)"
 echo "ok   starts on workspace 1"
 
 msg spawn foot --app-id one >/dev/null
@@ -113,7 +56,7 @@ set -- $(msg windows | grep '^two ')
 echo "ok   move to workspace 2"
 
 msg workspace 2 >/dev/null
-[ "$(msg workspaces)" = 2 ] || fail "workspace 2: $(msg workspaces)"
+msg workspaces | grep -q '^2 HEADLESS-1 focused 1$' || fail "workspace 2: $(msg workspaces)"
 msg windows | grep -q '^one 2 .* focused' || fail "workspace 2 focuses its window: $(msg windows)"
 echo "ok   workspace 2"
 
@@ -130,6 +73,8 @@ case $(msg nonsense) in "no such command"*) ;; *) fail "an unknown command is an
 case $(msg gap wide) in pixels*) ;; *) fail "gap wide is answered" ;; esac
 case $(msg color focused red) in "color background"*) ;; *) fail "color focused red is answered" ;; esac
 case $(msg ratio lots) in "a share"*) ;; *) fail "ratio lots is answered" ;; esac
+case $(msg animations soon) in milliseconds*) ;; *) fail "animations soon is answered" ;; esac
+[ -z "$(msg animations 200)" ] || fail "animations 200 is taken"
 echo "ok   unknown commands, and wrong settings"
 
 [ -f "$CONFIG/config.cby" ] || fail "a first start writes config.cby"

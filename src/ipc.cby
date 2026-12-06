@@ -27,6 +27,32 @@ address sockaddr_un address_for const str &Path {
 	return A
 }
 
+// programs told of changes (cabpatch msg subscribe): their sockets, kept open
+const int MOST_SUBSCRIBERS = 32
+int Subscribers[32]
+int Subscribed
+
+// Line (and a line end) to a socket, without waiting, nor stopping if it's gone (false: it's gone)
+static bool tell int Fd, const str &Line {
+	str Out = Line + "\n"
+	long N = send Fd, addresses.of_text(Out), (unsigned long)Out.length, MSG_NOSIGNAL
+	return N == (long)Out.length
+}
+
+// "workspaces" (or "windows"...) to every subscriber: what changed, for them to ask about
+void ipc.notify const str &What {
+	int Kept = 0
+	for i in Subscribed {
+		if tell Subscribers[i], What {
+			Subscribers[Kept] = Subscribers[i]
+			Kept++
+		} else {
+			close Subscribers[i]
+		}
+	}
+	Subscribed = Kept
+}
+
 static int on_ipc_ready int Fd, unsigned int Mask, address Data {
 	int Client = accept4 Fd, addresses.none, addresses.none, SOCK_CLOEXEC
 	if Client < 0 {
@@ -36,9 +62,18 @@ static int on_ipc_ready int Fd, unsigned int Mask, address Data {
 	long N = read Client, Buffer, 4095
 	if N > 0 {
 		str Line = addresses.text Buffer
+		if Line.trim == "subscribe" && Subscribed < MOST_SUBSCRIBERS {
+			// kept open, and told of changes from now on
+			fcntl Client, F_SETFL, O_NONBLOCK
+			Subscribers[Subscribed] = Client
+			Subscribed++
+			tell Client, "subscribed"
+			addresses.free Buffer
+			return 0
+		}
 		str Reply = run_command Line
 		if Reply.length > 0 {
-			write Client, addresses.of_text(Reply), (unsigned long)Reply.length
+			send Client, addresses.of_text(Reply), (unsigned long)Reply.length, MSG_NOSIGNAL
 		}
 	}
 	addresses.free Buffer
@@ -102,8 +137,8 @@ int ipc.send str Line {
 		if N <= 0 {
 			break
 		}
-		Buffer[N] = '\0'
-		print addresses.text(Buffer)
+		// (straight out, as it comes: subscribe's lines can't wait in a buffer)
+		write 1, Buffer, (unsigned long)N
 	}
 	addresses.free Buffer
 	close Fd

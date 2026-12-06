@@ -30,5 +30,10 @@ extern int connect int Fd, address sockaddr_un Address, unsigned int Length
 extern long read int Fd, address char Buffer, unsigned long Count
 extern long write int Fd, address char Buffer, unsigned long Count
 extern int close int Fd
+extern long send int Fd, address char Buffer, unsigned long Count, int Flags
+extern int fcntl int Fd, int Command, int Argument
+const int MSG_NOSIGNAL = 16384        // (a reader gone is an error, not a signal that stops Cabpatch)
+const int F_SETFL = 4
+const int O_NONBLOCK = 2048
 extern int dup int Fd
 extern int unlink str Path
