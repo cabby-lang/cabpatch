@@ -69,6 +69,7 @@ int main {
 
 	// ---- programs' windows
 	cabpatch.rule "cabrider", "borderless"
+	cabpatch.rule "cabemu", "borderless"       // (Cabemu, the terminal: it draws its own cards)
 	cabpatch.rule "floating_terminal", "float"
 
 	// ---- programs started with it (once: not again when it reloads): the
