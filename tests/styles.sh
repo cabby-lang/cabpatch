@@ -90,16 +90,21 @@ if command -v grim >/dev/null; then
 	BG=$(red 3 300)             # (the gap, left of the windows: the background)
 	WIN=$(red 1260 300)         # (the right-hand window)
 	near "$BG" "$WIN" && fail "a window and the background tell apart ($BG, $WIN)"
+	# (x 3, in the gap left of the windows: the background at rest; while
+	# they slide, a window passes over it, going off to the left and coming
+	# back in from there)
 	msg animations 3000 >/dev/null
 	msg workspace 10 >/dev/null
 	sleep 0.1
-	near "$(red 1260 300)" "$BG" && fail "workspace 10: the windows slide off, not gone at once"
+	near "$(red 3 300)" "$BG" && fail "workspace 10: the windows slide off, not gone at once"
 	sleep 3.2
+	near "$(red 3 300)" "$BG" || fail "workspace 10: the background once they've slid ($(red 3 300))"
 	near "$(red 1260 300)" "$BG" || fail "workspace 10: the windows gone once they've slid ($(red 1260 300))"
 	msg workspace 1 >/dev/null
 	sleep 0.1
-	near "$(red 1260 300)" "$BG" || fail "back to 1: the windows slide in from the left, not there at once ($(red 1260 300))"
+	near "$(red 3 300)" "$BG" && fail "back to 1: the windows slide in from the left, not there at once"
 	sleep 3.2
+	near "$(red 3 300)" "$BG" || fail "back to 1: the gap, once they've slid ($(red 3 300))"
 	near "$(red 1260 300)" "$WIN" || fail "back to 1: the windows there once they've slid ($(red 1260 300), not $WIN)"
 	msg animations 0 >/dev/null
 	echo "ok   workspaces slide: off to the left, in from the left going back"
