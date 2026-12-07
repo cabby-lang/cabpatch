@@ -165,8 +165,16 @@ what's bound).
 
 New windows open as the master, on the left; the rest stack on the right.
 Windows that ask to float (dialogs) float. A window slides to its new place
-and fades in when it opens (`cabpatch.animations 0` in your settings turns
-that off; the number is how long it takes, in milliseconds).
+and fades in when it opens, and changing workspace slides the windows
+across, the bars staying put (`cabpatch.animations 0` in your settings
+turns that off; the number is how long it takes, in milliseconds). With
+several screens a workspace slides a little way and fades, so it doesn't
+cross onto the next screen.
+
+Windows can be a little see-through, the wallpaper showing behind them:
+`cabpatch.opacity 0.96` (1.0 is solid), and `cabpatch.unfocused_opacity
+0.92` for those without the keyboard. Cabby style starts with those; a
+full-screen window is always solid.
 
 **Several screens.** Each screen shows a workspace of its own: the first
 shows 1, the next 2, and so on. The keys work on the screen you're on:
@@ -245,7 +253,7 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
-`animations MS`, `rule APP borderless|border|float|tile` (how a program's
+`animations MS`, `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile` (how a program's
 windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
 `once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a

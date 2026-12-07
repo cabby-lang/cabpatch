@@ -69,6 +69,8 @@ struct server {
 	int Gap
 	int Border
 	int AnimationMs                     // how long windows take to slide and fade in (0: they don't)
+	float WindowOpacity                 // windows' opacity at rest: 1.0 solid, 0.95 a little see-through
+	float UnfocusedOpacity              // the ones without the keyboard
 	int Style                           // MINIMAL or CABBY: how windows' frames look
 	int Radius                          // their corners (0: square)
 	int HeaderHigh                      // a title header's height (Cabby style)
@@ -176,6 +178,9 @@ struct window {
 	long MoveStart
 	long FadeStart
 	float Opacity
+	long LeaveStart                       // sliding off as its workspace goes (0: not)
+	int LeaveDx                           // how far it slides, across
+	bool LeaveFades                       // and fading as it goes (several screens: it slides less)
 	wl_listener Map
 	wl_listener Unmap
 	wl_listener Commit
@@ -379,14 +384,18 @@ void show_workspace int N {
 		return
 	}
 	address output There = showing N
+	address output Changed = addresses.none
+	int Old = S[0].Active[0].Workspace
 	if !There.is_none {
 		activate There
 	} else {
 		S[0].Active[0].Workspace = N
+		Changed = S[0].Active
 	}
 	S[0].Focused = addresses.none
 	arrange
 	focus_shown
+	slide_workspaces Changed, Old, N
 }
 
 str app_id address window W {
@@ -524,7 +533,8 @@ void arrange {
 		return
 	}
 	for W in windows {
-		wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), shown(W)
+		// (one sliding off as its workspace goes stays, until it's gone)
+		wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), shown(W) || W[0].LeaveStart != 0
 	}
 	for O in Screens {
 		arrange_screen O
@@ -606,6 +616,10 @@ void show_focus {
 
 // its border's color: the focused one's, or the rest's, as faded in as the window is
 void show_border address window W {
+	// (at rest, as opaque as it should be: the focus may have changed)
+	if !moving_opacity(W) && W[0].Opacity != resting(W) {
+		apply_opacity W, resting(W)
+	}
 	int At = (address char)W == (address char)S[0].Focused ? 8 : 4
 	for i in 4 {
 		S[0].Paint[i] = Colors[At + i] * W[0].Opacity   // (wlroots' colors are premultiplied)
@@ -1171,10 +1185,28 @@ void fade_buffer address Buffer, int Sx, int Sy, address Data {
 }
 
 void set_opacity address window W, float Opacity {
+	apply_opacity W, Opacity
+	show_border W
+}
+
+// its pixels (what it draws, its header and corners) that opaque
+void apply_opacity address window W, float Opacity {
 	W[0].Opacity = Opacity
 	S[0].Fade = Opacity
 	wlr_scene_node_for_each_buffer addresses.of(W[0].Tree[0].Node), fade_buffer, addresses.none
-	show_border W
+}
+
+// how opaque it is at rest: solid full screen, else as set (the focused
+// one's, or the rest's)
+float resting address window W {
+	if W[0].Fullscreen {
+		return 1.0
+	}
+	return (address char)W == (address char)S[0].Focused ? S[0].WindowOpacity : S[0].UnfocusedOpacity
+}
+
+bool moving_opacity address window W {
+	return W[0].FadeStart != 0 || (W[0].LeaveStart != 0 && W[0].LeaveFades)
 }
 
 // each window a step nearer where it's going, and as faded in as it should
@@ -1196,15 +1228,71 @@ bool animate {
 		}
 		if W[0].FadeStart != 0 {
 			double E = eased W[0].FadeStart, Now
-			set_opacity W, (float)E
+			set_opacity W, (float)E * resting(W)
 			if E >= 1.0 {
 				W[0].FadeStart = 0
 			} else {
 				More = true
 			}
 		}
+		if W[0].LeaveStart != 0 {
+			double E = eased W[0].LeaveStart, Now
+			int X = W[0].X + (int)((double)W[0].LeaveDx * E)
+			wlr_scene_node_set_position addresses.of(W[0].Tree[0].Node), X, W[0].Y
+			if W[0].LeaveFades {
+				set_opacity W, (float)(1.0 - E) * resting(W)
+			}
+			if E >= 1.0 {
+				// gone: hidden, and back where it was for when it's shown again
+				W[0].LeaveStart = 0
+				wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), shown(W)
+				wlr_scene_node_set_position addresses.of(W[0].Tree[0].Node), W[0].X, W[0].Y
+				set_opacity W, resting(W)
+			} else {
+				More = true
+			}
+		}
 	}
 	return More
+}
+
+// a workspace changed on a screen, Old to New: New's windows slide in
+// from the side and Old's slide off the other way (from 1 to 2: to the
+// left, as pages turn), the bars staying put. With several screens they
+// slide a fifth of the way and fade, so as not to cross onto the next.
+void slide_workspaces address output O, int Old, int New {
+	if S[0].AnimationMs <= 0 || Old == New || O.is_none {
+		return
+	}
+	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
+	int Width = S[0].Box.Width
+	bool Several = outputs.length > 1
+	int Distance = Several ? Width / 5 : Width
+	int Dir = New > Old ? 1 : -1
+	long Now = now_ms
+	for W in windows {
+		if !W[0].Mapped {
+			continue
+		}
+		if W[0].Workspace == New {
+			W[0].LeaveStart = 0
+			W[0].FromX = W[0].X + Dir * Distance
+			W[0].FromY = W[0].Y
+			W[0].MoveStart = Now
+			wlr_scene_node_set_position addresses.of(W[0].Tree[0].Node), W[0].FromX, W[0].Y
+			if Several {
+				W[0].FadeStart = Now
+				set_opacity W, 0.0
+			}
+		} else if W[0].Workspace == Old {
+			W[0].MoveStart = 0
+			W[0].LeaveStart = Now
+			W[0].LeaveDx = -Dir * Distance
+			W[0].LeaveFades = Several
+			wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), true
+		}
+	}
+	more_frames
 }
 
 // ---- layer-shell: bars, launchers, backgrounds
@@ -1489,6 +1577,9 @@ void on_commit address Listener, address Data {
 		wlr_xdg_toplevel_set_size W[0].Toplevel, 0, 0
 		decide_decoration W
 		arrange
+	} else if W[0].Opacity < 1.0 && W[0].Mapped {
+		// (a part drawn since, as a subsurface: as see-through as the rest)
+		apply_opacity W, W[0].Opacity
 	}
 }
 
@@ -2155,6 +2246,22 @@ str run_command str Line {
 			return "milliseconds, 0 (none) to 2000\n"
 		}
 		S[0].AnimationMs = Rest.to_int
+	} else if Verb == "opacity" {
+		// opacity 0.95: windows a little see-through (1: solid); opacity unfocused 0.9: those without the keyboard
+		list str Parts = Rest.split " "
+		bool Unfocused = Parts.length == 2 && Parts[0] == "unfocused"
+		str Value = Unfocused ? Parts[1].copy : Rest.copy
+		bool Fits = Value.is_number && (Parts.length == 1 || Unfocused)
+		double V = Fits ? Value.to_double : 0.0
+		if V < 0.2 || V > 1.0 {
+			return "opacity 0.2 to 1 (opacity unfocused 0.2 to 1: those without the keyboard)\n"
+		}
+		// (opacity sets both; opacity unfocused, then, the rest's)
+		if !Unfocused {
+			S[0].WindowOpacity = (float)V
+		}
+		S[0].UnfocusedOpacity = (float)V
+		show_focus
 	} else if Verb == "gap" || Verb == "border" {
 		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 200 {
 			return "pixels, 0 to 200\n"
@@ -2423,6 +2530,8 @@ int main int Argc, str Argv[] {
 	S[0].Gap = 8
 	S[0].Border = 2
 	S[0].AnimationMs = 160
+	S[0].WindowOpacity = 1.0
+	S[0].UnfocusedOpacity = 1.0
 	wl_list_init addresses.of(S[0].Outputs)
 	wl_list_init addresses.of(S[0].Windows)
 	wl_list_init addresses.of(S[0].Keyboards)

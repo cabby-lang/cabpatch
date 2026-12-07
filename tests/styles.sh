@@ -81,6 +81,44 @@ msg workspaces | grep -q '^10 .* focused' || fail "workspace 10: $(msg workspace
 msg workspace 1 >/dev/null
 echo "ok   workspace 10"
 
+# workspaces slide (1 to 10: off to the left, and back in from the left),
+# and windows a little see-through: told by pixels, with grim
+if command -v grim >/dev/null; then
+	red() { grim -g "$1,$2 1x1" -t ppm - 2>/dev/null | tail -c 3 | od -An -tu1 | awk '{ print $1 }'; }
+	near() { [ $(( $1 - $2 )) -le 3 ] && [ $(( $2 - $1 )) -le 3 ]; }
+	sleep 0.5
+	BG=$(red 3 300)             # (the gap, left of the windows: the background)
+	WIN=$(red 1260 300)         # (the right-hand window)
+	near "$BG" "$WIN" && fail "a window and the background tell apart ($BG, $WIN)"
+	msg animations 3000 >/dev/null
+	msg workspace 10 >/dev/null
+	sleep 0.1
+	near "$(red 1260 300)" "$BG" && fail "workspace 10: the windows slide off, not gone at once"
+	sleep 3.2
+	near "$(red 1260 300)" "$BG" || fail "workspace 10: the windows gone once they've slid ($(red 1260 300))"
+	msg workspace 1 >/dev/null
+	sleep 0.1
+	near "$(red 1260 300)" "$BG" || fail "back to 1: the windows slide in from the left, not there at once ($(red 1260 300))"
+	sleep 3.2
+	near "$(red 1260 300)" "$WIN" || fail "back to 1: the windows there once they've slid ($(red 1260 300), not $WIN)"
+	msg animations 0 >/dev/null
+	echo "ok   workspaces slide: off to the left, in from the left going back"
+	msg opacity 1 >/dev/null
+	sleep 0.3
+	SOLID=$(red 1260 300)
+	msg opacity 0.3 >/dev/null
+	sleep 0.3
+	SEE=$(red 1260 300)
+	near "$SOLID" "$SEE" && fail "opacity 0.3: the background shows through ($SOLID, $SEE)"
+	msg opacity 0.96 >/dev/null
+	msg opacity unfocused 0.92 >/dev/null
+	case $(msg opacity 7) in "opacity 0.2 to 1"*) ;; *) fail "opacity 7 is answered" ;; esac
+	msg animations 160 >/dev/null
+	echo "ok   opacity: windows see-through ($SOLID solid, $SEE at 0.3)"
+else
+	echo "(no grim: workspaces sliding and opacity not seen)"
+fi
+
 [ -z "$(msg keyboard us - -)" ] || fail "keyboard us is taken"
 case $(msg keyboard nosuchlayout - -) in "no such keyboard layout"*) ;; *) fail "a layout that isn't there is said, and not taken" ;; esac
 msg keyboard us >/dev/null

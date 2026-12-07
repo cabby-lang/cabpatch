@@ -170,6 +170,18 @@ void cabpatch.animations int Milliseconds {
 	set "animations " + Milliseconds.text
 }
 
+// how opaque windows are: 1.0 solid, 0.95 a little see-through (the
+// wallpaper showing through); and, with `unfocused`, those without the
+// keyboard (cabpatch.opacity 0.97, then cabpatch.unfocused_opacity 0.9).
+// A full-screen window is always solid.
+void cabpatch.opacity double Opacity {
+	set "opacity " + Opacity.text
+}
+
+void cabpatch.unfocused_opacity double Opacity {
+	set "opacity unfocused " + Opacity.text
+}
+
 // the master's share of the screen's width (0.1 to 0.9)
 void cabpatch.ratio double Share {
 	set "ratio " + Share.text
