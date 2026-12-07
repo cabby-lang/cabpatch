@@ -30,6 +30,7 @@ address sockaddr_un address_for const str &Path {
 // programs told of changes (cabpatch msg subscribe): their sockets, kept open
 const int MOST_SUBSCRIBERS = 32
 int Subscribers[32]
+bool Tellable[32]                  // asked to be told things to do, too (subscribe tells: cabbar)
 int Subscribed
 
 // Line (and a line end) to a socket, without waiting, nor stopping if it's gone (false: it's gone)
@@ -45,12 +46,26 @@ void ipc.notify const str &What {
 	for i in Subscribed {
 		if tell Subscribers[i], What {
 			Subscribers[Kept] = Subscribers[i]
+			Tellable[Kept] = Tellable[i]
 			Kept++
 		} else {
 			close Subscribers[i]
 		}
 	}
 	Subscribed = Kept
+}
+
+// "tell launcher": to the subscribers that do what they're told (cabbar,
+// which shows its launcher at once: no program started); false if there
+// are none, so it can be done another way
+bool ipc.tell_to_do const str &What {
+	bool Told = false
+	for i in Subscribed {
+		if Tellable[i] && tell(Subscribers[i], "tell " + What) {
+			Told = true
+		}
+	}
+	return Told
 }
 
 static int on_ipc_ready int Fd, unsigned int Mask, address Data {
@@ -62,10 +77,12 @@ static int on_ipc_ready int Fd, unsigned int Mask, address Data {
 	long N = read Client, Buffer, 4095
 	if N > 0 {
 		str Line = addresses.text Buffer
-		if Line.trim == "subscribe" && Subscribed < MOST_SUBSCRIBERS {
-			// kept open, and told of changes from now on
+		str Asked = Line.trim
+		if (Asked == "subscribe" || Asked == "subscribe tells") && Subscribed < MOST_SUBSCRIBERS {
+			// kept open, and told of changes from now on (and, asked, of things to do)
 			fcntl Client, F_SETFL, O_NONBLOCK
 			Subscribers[Subscribed] = Client
+			Tellable[Subscribed] = Asked == "subscribe tells"
 			Subscribed++
 			tell Client, "subscribed"
 			addresses.free Buffer

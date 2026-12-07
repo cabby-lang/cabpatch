@@ -11,8 +11,10 @@
 
 use local cabpatch
 
-const str PROGRAMS = "spawn cabbar menu"
-const str SESSION = "spawn cabbar menu --session"
+// (cabbar, running, shows them at once when told; without it, one
+// starts on its own)
+const str PROGRAMS = "tell menu else spawn cabbar menu"
+const str SESSION = "tell menu-session else spawn cabbar menu --session"
 
 int main {
 	// ---- looks
@@ -38,7 +40,7 @@ int main {
 	cabpatch.bind Mod + "+Shift+e", SESSION
 	cabpatch.bind Mod + "+d", PROGRAMS
 	cabpatch.bind Mod + "+Shift+f", "spawn cabrider"
-	cabpatch.bind Mod + "+Shift+h", "spawn cabbar keys"
+	cabpatch.bind Mod + "+Shift+h", "tell keys else spawn cabbar keys"
 	cabpatch.bind Mod + "+Shift+r", "reload"
 	cabpatch.bind Mod + "+f", "fullscreen"
 	cabpatch.bind Mod + "+Shift+space", "float"
