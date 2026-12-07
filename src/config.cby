@@ -144,7 +144,8 @@ str config.this_computer const str &Style {
 	if Terminal.length == 0 && shell.has("TERMINAL") && installed(shell.get("TERMINAL")) {
 		Terminal = shell.get "TERMINAL"
 	}
-	list str Terminals = {"alacritty", "foot", "kitty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"}
+	// (Cabemu, when it's installed: the terminal in the Cabby look)
+	list str Terminals = {"cabemu", "alacritty", "foot", "kitty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"}
 	for T in Terminals {
 		if Terminal.length == 0 && installed(T) {
 			Terminal = T.copy
