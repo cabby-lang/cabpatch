@@ -18,7 +18,9 @@ int main {
 	// ---- looks (Catppuccin Mocha's colors, as cabbar's)
 	cabpatch.style "cabby"
 	cabpatch.corners 10
-	cabpatch.animations 160
+	cabpatch.animations 160            // (windows slide and fade in; workspaces slide)
+	cabpatch.opacity 0.96              // (a little see-through: 1.0 for solid)
+	cabpatch.unfocused_opacity 0.92
 	cabpatch.gap 10
 	cabpatch.border 3
 	cabpatch.ratio 0.55
