@@ -2233,6 +2233,24 @@ str run_command str Line {
 			S[0].Ratio = R
 			arrange
 		}
+	} else if Verb == "tell" {
+		// tell launcher [else COMMAND]: the programs listening (cabbar,
+		// subscribed with tells) told to do it, at once; if none is, COMMAND
+		// is run instead (spawn cabbar launcher: a launcher of its own)
+		int Else = -1
+		for i in Words.length {
+			if Words[i] == "else" && Else < 0 {
+				Else = (int)i
+			}
+		}
+		if Words.length < 2 || Else == 1 {
+			return "tell WHAT [else COMMAND]\n"
+		}
+		str What = Else > 0 ? Words[1 to Else - 1].join(" ") : Words[1 to].join(" ")
+		if !ipc.tell_to_do(What) && Else > 0 && Else + 1 < (int)Words.length {
+			str Instead = Words[Else + 1 to].join " "
+			return run_command Instead
+		}
 	} else if Verb == "rule" {
 		// rule APP borderless|border|float|tile ...: how its windows are treated, from when they open
 		if Words.length < 3 || !rules.set(Words[1], Words[2 to].join(" ")) {

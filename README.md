@@ -244,7 +244,14 @@ cabpatch msg windows        # one line a window: app, workspace, x y width heigh
 cabpatch msg workspaces     # one line a workspace: 1 HDMI-A-1 focused 2 (its screen, state, windows)
 cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focused
 cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes
+cabpatch msg tell launcher else spawn cabbar launcher
 ```
+
+`tell WHAT` tells the programs that asked to be told things to do
+(`subscribe tells`, as cabbar's bar does) to do WHAT: cabbar shows its
+launcher, its session's choices or the keys at once, with no program
+started for it. If nothing's listening, what's after `else` is done
+instead. It's what Cabby style's Super+d and Super+Shift+e are.
 
 The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `swap next|prev|left|right|up|down` (and `move left|right|up|down`),
@@ -259,7 +266,7 @@ windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, 
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
 window with the mouse), `locked?`,
 `windows`, `layers` (the bars and launchers on show), `workspaces`,
-`screens`, `subscribe`, `version` and `exit`.
+`screens`, `subscribe` (`subscribe tells`), `tell WHAT [else COMMAND]`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
 
 ## Tests

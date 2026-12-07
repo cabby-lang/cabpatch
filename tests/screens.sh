@@ -73,6 +73,28 @@ kill "$TOLD" 2>/dev/null || true
 msg version >/dev/null || fail "Cabpatch carries on after a subscriber goes"
 echo "ok   a subscriber is told of changes, and can go"
 
+# tell: to the programs listening for things to do; else done another way
+msg tell launcher else spawn touch "$XDG_RUNTIME_DIR/instead" >/dev/null
+n=0
+until [ -f "$XDG_RUNTIME_DIR/instead" ]; do
+	[ "$n" -lt 50 ] || fail "tell, with nothing listening: else spawn"
+	sleep 0.1
+	n=$((n + 1))
+done
+"$CABPATCH" msg subscribe tells >"$XDG_RUNTIME_DIR/tells" 2>&1 &
+n=0
+until grep -q subscribed "$XDG_RUNTIME_DIR/tells" 2>/dev/null; do
+	[ "$n" -lt 50 ] || fail "subscribe tells: $(cat "$XDG_RUNTIME_DIR/tells")"
+	sleep 0.1
+	n=$((n + 1))
+done
+rm -f "$XDG_RUNTIME_DIR/instead"
+msg tell launcher else spawn touch "$XDG_RUNTIME_DIR/instead" >/dev/null
+sleep 0.5
+grep -q '^tell launcher$' "$XDG_RUNTIME_DIR/tells" || fail "tell launcher: told ($(cat "$XDG_RUNTIME_DIR/tells"))"
+[ ! -f "$XDG_RUNTIME_DIR/instead" ] || fail "tell, with one listening: nothing else done"
+echo "ok   tell: to the one listening, at once; with none, else is done"
+
 msg exit >/dev/null || true
 n=0
 while kill -0 "$PID" 2>/dev/null; do
