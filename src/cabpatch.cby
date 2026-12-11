@@ -858,13 +858,21 @@ void on_set_title address Listener, address Data {
 }
 
 // a program asks how its title's drawn: by Cabpatch in Cabby style, by
-// itself in the minimal one (once its surface is ready to be told)
+// itself in the minimal one (once its surface is ready to be told). A
+// window a rule makes borderless draws none, and is told so: it draws its
+// own look, as CabRider and Cabemu do. (Told to draw its own, an SDL
+// program drew a title bar with libdecor, as well; on Debian it never
+// drew the rest, so its window never came.) The rule's asked of here, as
+// this comes before the window's shown, when it's applied.
 void decide_decoration address window W {
 	if W[0].Decoration.is_none || !W[0].Toplevel[0].Base[0].Initialized {
 		return
 	}
-	bool Ours = S[0].Style == CABBY && !W[0].Borderless
-	int Mode = Ours ? WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE : WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+	str App = app_id W
+	bool Bare = W[0].Borderless || rules.borderless(App)
+	bool Ours = S[0].Style == CABBY && !Bare
+	bool Theirs = S[0].Style == MINIMAL && !Bare
+	int Mode = Theirs ? WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE : WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
 	wlr_xdg_toplevel_decoration_v1_set_mode W[0].Decoration, Mode
 	if W[0].Decorated != Ours {
 		W[0].Decorated = Ours
