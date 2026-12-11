@@ -170,6 +170,19 @@ void cabpatch.animations int Milliseconds {
 	set "animations " + Milliseconds.text
 }
 
+// accessibility: true starts the screen reader (Orca, if it's installed),
+// asks the programs started after it to be readable, plays a sound once
+// the desktop's ready, and turns animations off. Put it first in
+// config.cby, before the programs it starts (cabbar), so they're readable.
+void cabpatch.accessibility bool On {
+	set "accessibility " + (On ? "on" : "off")
+}
+
+// whether accessibility's on
+bool cabpatch.accessible {
+	return cabpatch.run("accessibility?").trim == "on"
+}
+
 // how opaque windows are: 1.0 solid, 0.95 a little see-through (the
 // wallpaper showing through); and, with `unfocused`, those without the
 // keyboard (cabpatch.opacity 0.97, then cabpatch.unfocused_opacity 0.9).

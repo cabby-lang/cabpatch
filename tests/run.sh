@@ -87,6 +87,23 @@ case $(msg animations soon) in milliseconds*) ;; *) fail "animations soon is ans
 [ -z "$(msg animations 200)" ] || fail "animations 200 is taken"
 echo "ok   unknown commands, and wrong settings"
 
+# accessibility: programs started after it asked to be readable; off again
+case $(msg accessibility loudly) in "accessibility on|off"*) ;; *) fail "accessibility loudly is answered" ;; esac
+[ "$(msg accessibility?)" = off ] || fail "accessibility off at first"
+[ -z "$(msg accessibility on)" ] || fail "accessibility on is taken"
+[ "$(msg accessibility?)" = on ] || fail "accessibility on, asked: $(msg accessibility?)"
+msg spawn "echo \"\$QT_ACCESSIBILITY \$ACCESSIBILITY_ENABLED\" >\"$XDG_RUNTIME_DIR/a11y\"" >/dev/null
+n=0
+until [ -s "$XDG_RUNTIME_DIR/a11y" ]; do
+	[ "$n" -lt 50 ] || fail "a program started with accessibility on: nothing written"
+	sleep 0.1
+	n=$((n + 1))
+done
+[ "$(cat "$XDG_RUNTIME_DIR/a11y")" = "1 1" ] || fail "a program started with accessibility on is asked to be readable: $(cat "$XDG_RUNTIME_DIR/a11y")"
+msg accessibility off >/dev/null
+[ "$(msg accessibility?)" = off ] || fail "accessibility off again"
+echo "ok   accessibility on: programs asked to be readable; and off"
+
 [ -f "$CONFIG/config.cby" ] || fail "a first start writes config.cby"
 [ -f "$CONFIG/cabpatch.cby" ] || fail "cabpatch.cby is written beside it"
 cabby --check "$CONFIG/config.cby" || fail "the config.cby written checks"

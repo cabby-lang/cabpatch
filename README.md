@@ -171,6 +171,26 @@ turns that off; the number is how long it takes, in milliseconds). With
 several screens a workspace slides a little way and fades, so it doesn't
 cross onto the next screen.
 
+**Accessibility.** `cabpatch.accessibility true`, first in your
+config.cby (before the programs it starts, so they're readable):
+
+* starts Orca, the screen reader, if it's installed (`sudo pacman -S
+  orca`, `sudo apt install orca`) and isn't running;
+* asks the programs started after it to be readable: the accessibility
+  bus is told it's on with a screen reader, GTK's and GNOME's setting
+  (`toolkit-accessibility`, which Firefox and Chromium look at) is turned
+  on, and `QT_ACCESSIBILITY=1` and `ACCESSIBILITY_ENABLED=1` (Electron's)
+  are set for them;
+* plays a sound when it's ready (the freedesktop sound theme's, with
+  `pw-play`, `paplay` or `canberra-gtk-play`), so you can hear the
+  desktop's started;
+* turns the animations off: nothing slides or fades.
+
+Cabby's gui windows (CabRider, Texting...) are read with nothing more to
+do. `cabpatch.accessibility false` (or `cabpatch msg accessibility off`)
+turns it off again, and Orca with it; `accessibility?` says which.
+What's still to come is under "Still to come".
+
 Windows can be a little see-through, the wallpaper showing behind them:
 `cabpatch.opacity 0.96` (1.0 is solid), and `cabpatch.unfocused_opacity
 0.92` for those without the keyboard. Cabby style starts with those; a
@@ -260,7 +280,7 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
-`animations MS`, `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile` (how a program's
+`animations MS`, `accessibility on|off` (`accessibility?`), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile` (how a program's
 windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
 `once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
@@ -286,3 +306,11 @@ GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 Screens' sizes and turning from the settings; Sway's splits and tabs, or
 something better; smarter tiling; XWayland, for programs that are only X11.
+
+For accessibility: Orca's own keys (Orca+Space, "stop speaking", reading
+the line...), which need Cabpatch to pass keys to it through the
+`org.freedesktop.a11y.KeyboardMonitor` D-Bus interface (as GNOME 48 does),
+and the mouse's place through `PointerLocator`; cabbar's bar, launcher,
+control centre and notifications read part by part (they're drawn on
+canvases: Cabby needs a way to say what each part of one is); high
+contrast, larger text and cursor, sticky keys, and a magnifier.

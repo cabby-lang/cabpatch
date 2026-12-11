@@ -17,6 +17,11 @@ const str PROGRAMS = "tell launcher else spawn cabbar launcher"
 const str SESSION = "tell session else spawn cabbar session"
 
 int main {
+	// ---- accessibility: a screen reader (Orca), programs readable by it,
+	// a sound when the desktop's ready, nothing moving. First, so what's
+	// started below is readable.
+	cabpatch.accessibility false
+
 	// ---- looks (Catppuccin Mocha's colors, as cabbar's)
 	cabpatch.style "cabby"
 	cabpatch.corners 10
