@@ -1568,12 +1568,26 @@ void on_map address Listener, address Data {
 	wlr_scene_node_set_enabled addresses.of(W[0].Frame[0].Node), !W[0].Borderless
 	int Placement = rules.placement App
 	// a window with a parent (a dialog) floats, in the middle, at its own size; so does one a rule floats
-	bool Floats = Placement == FLOATS || (Placement != TILES && !W[0].Toplevel[0].Parent.is_none)
+	bool Child = !W[0].Toplevel[0].Parent.is_none
+	bool Floats = Placement == FLOATS || (Placement != TILES && Child)
 	if Floats && !W[0].Floating {
 		float_in_middle W
 	}
+	// a rule's workspace: it opens there (a dialog stays with what it's
+	// for, wherever that's been moved); followed, that workspace is shown
+	int Assigned = Child ? 0 : rules.workspace(App)
+	if Assigned > 0 {
+		W[0].Workspace = Assigned
+		if rules.follows(App) && Assigned != current {
+			show_workspace Assigned
+		}
+	}
 	arrange
-	focus W
+	// (one opened on a workspace not shown is left there, the keys staying
+	// where they are)
+	if shown W {
+		focus W
+	}
 }
 
 void on_unmap address Listener, address Data {
@@ -2336,7 +2350,7 @@ str run_command str Line {
 	} else if Verb == "rule" {
 		// rule APP borderless|border|float|tile ...: how its windows are treated, from when they open
 		if Words.length < 3 || !rules.set(Words[1], Words[2 to].join(" ")) {
-			return "rule APP borderless|border|float|tile (as many as it needs)\n"
+			return "rule APP borderless|border|float|tile|workspace N|follow (as many as it needs)\n"
 		}
 	} else if Verb == "rules" {
 		return rules.describe

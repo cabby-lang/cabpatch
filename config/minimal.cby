@@ -74,6 +74,9 @@ int main {
 	cabpatch.rule "cabrider", "borderless"
 	cabpatch.rule "cabemu", "borderless"       // (Cabemu, the terminal: it draws its own cards)
 	cabpatch.rule "floating_terminal", "float"
+	// (a program on a workspace of its own: its windows open there, wherever
+	// you are; "workspace 3 follow" takes you there too)
+	// cabpatch.rule "firefox", "workspace 3"
 
 	// ---- programs started with it (once: not again when it reloads)
 	cabpatch.spawn_once "cabbar minimal"

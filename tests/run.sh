@@ -79,6 +79,30 @@ msg close >/dev/null
 wait_for 1
 echo "ok   rules: three opens floating, with no border"
 
+# a rule's workspace: four opens on 4, workspace 1 staying shown (and the
+# keys where they were); five, following, takes you to 6
+msg rule four workspace 4 >/dev/null
+msg rule five workspace 6 follow >/dev/null
+msg rules | grep -q '^four workspace 4$' || fail "rules, a workspace: $(msg rules)"
+case $(msg rule four workspace 11) in "rule APP"*) ;; *) fail "rule four workspace 11 is answered" ;; esac
+msg rule four workspace 4 >/dev/null
+msg spawn foot --app-id four >/dev/null
+wait_for 1
+msg windows | grep -q '^four 4 ' || fail "a rule's workspace: four on 4: $(msg windows)"
+msg windows | grep -q '^four .*focused' && fail "four, on a workspace not shown, not given the keys: $(msg windows)"
+msg workspaces | grep -q '^1 .* focused' || fail "workspace 1 still shown, four opening on 4: $(msg workspaces)"
+msg spawn foot --app-id five >/dev/null
+wait_for 2
+msg windows | grep -q '^five 6 .*focused' || fail "five, following, on 6 with the keys: $(msg windows)"
+msg workspaces | grep -q '^6 .* focused' || fail "five, following: workspace 6 shown: $(msg workspaces)"
+msg close >/dev/null
+wait_for 1
+msg workspace 4 >/dev/null
+msg close >/dev/null
+wait_for 0
+msg workspace 1 >/dev/null
+echo "ok   rules: four opens on workspace 4 (1 staying shown), five on 6 (followed)"
+
 case $(msg nonsense) in "no such command"*) ;; *) fail "an unknown command is answered" ;; esac
 case $(msg gap wide) in pixels*) ;; *) fail "gap wide is answered" ;; esac
 case $(msg color focused red) in "color background"*) ;; *) fail "color focused red is answered" ;; esac

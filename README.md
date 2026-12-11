@@ -230,6 +230,7 @@ int main {
 	cabpatch.drag "Alt"              // Alt with the mouse moves and resizes windows
 	cabpatch.spawn_once "swayidle -w timeout 300 'swaylock -f'"
 	cabpatch.bind "Super+b", "spawn firefox"
+	cabpatch.rule "firefox", "workspace 3"   // Firefox always opens on 3 ("workspace 3 follow": and takes you there)
 	cabpatch.unbind "Super+space"
 	cabpatch.spawn "waybar"
 	return 0
@@ -280,8 +281,8 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
-`animations MS`, `accessibility on|off` (`accessibility?`), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile` (how a program's
-windows are treated: `rule cabrider borderless`), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
+`animations MS`, `accessibility on|off` (`accessibility?`), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile|workspace N|follow` (how a program's
+windows are treated: `rule cabrider borderless`; `rule firefox workspace 3` opens its windows on workspace 3, wherever you are, and with `follow` takes you there; a dialog stays with its window), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
 `once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
 window with the mouse), `locked?`,
