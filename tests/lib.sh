@@ -22,11 +22,11 @@ export LANG=C.UTF-8
 export CABPATCH_LOG=-
 # a home of its own, so a first config.cby isn't made from this computer's
 # Sway settings, and what a first config starts that may be installed here
-# (cabbar, its wallpaper, swayidle) does nothing: a test sees only what
+# (cabbar, and its wallpaper) does nothing: a test sees only what
 # it starts itself, on any computer, not only in CI
 export HOME=$XDG_RUNTIME_DIR/home
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR/bin"
-for Program in cabbar swayidle swaybg; do
+for Program in cabbar; do
 	printf '#!/bin/sh\nexit 0\n' >"$XDG_RUNTIME_DIR/bin/$Program"
 	chmod +x "$XDG_RUNTIME_DIR/bin/$Program"
 done
