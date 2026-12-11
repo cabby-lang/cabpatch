@@ -1096,6 +1096,12 @@ str title_of address window W {
 // the border's color, with the title and a ✕ that closes it
 void draw_header address window W, int Width, int B {
 	bool Focused = (address char)W == (address char)S[0].Focused
+	// (a window with no width yet, as a program's first is before it's
+	// sized, as Anki's: no header for now. A picture 0 wide was a panic,
+	// and Cabpatch, and everything in it, went)
+	if Width < 1 || S[0].HeaderHigh < 1 {
+		return
+	}
 	if Width == W[0].DrawnWidth && Focused == W[0].DrawnFocused {
 		return
 	}

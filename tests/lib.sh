@@ -20,6 +20,20 @@ export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=${SCREENS:
 export LANG=C.UTF-8
 # (its log where the test can read it, not in a file of its own)
 export CABPATCH_LOG=-
+# a home of its own, so a first config.cby isn't made from this computer's
+# Sway settings, and what a first config starts that may be installed here
+# (cabbar, its wallpaper, swayidle...) does nothing: a test sees only what
+# it starts itself, on any computer, not only in CI
+export HOME=$XDG_RUNTIME_DIR/home
+mkdir -p "$HOME" "$XDG_RUNTIME_DIR/bin"
+for Program in cabbar cabemu cabrider swayidle swaybg; do
+	printf '#!/bin/sh\nexit 0\n' >"$XDG_RUNTIME_DIR/bin/$Program"
+	chmod +x "$XDG_RUNTIME_DIR/bin/$Program"
+done
+export PATH=$XDG_RUNTIME_DIR/bin:$PATH
+# (GTK programs, as Waybar: no portals or gvfs, which mount things here
+# that can't then be taken away)
+export GTK_USE_PORTAL=0 GDK_DEBUG=no-portals GIO_USE_VFS=local
 unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
 
 FAILED=0
@@ -30,7 +44,10 @@ finish() {
 		echo "--- cabpatch's log"
 		cat "$LOG" 2>/dev/null || true
 	fi
-	rm -rf "$XDG_RUNTIME_DIR"
+	for Mount in "$XDG_RUNTIME_DIR/doc" "$XDG_RUNTIME_DIR/gvfs"; do
+		[ -d "$Mount" ] && { fusermount -u "$Mount" 2>/dev/null || fusermount3 -u "$Mount" 2>/dev/null || true; }
+	done
+	rm -rf "$XDG_RUNTIME_DIR" 2>/dev/null || true
 }
 trap finish EXIT
 
