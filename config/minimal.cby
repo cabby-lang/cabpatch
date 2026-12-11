@@ -17,6 +17,11 @@ const str PROGRAMS = "tell menu else spawn cabbar menu"
 const str SESSION = "tell menu-session else spawn cabbar menu --session"
 
 int main {
+	// ---- accessibility: a screen reader (Orca), programs readable by it,
+	// a sound when the desktop's ready, nothing moving. First, so what's
+	// started below is readable.
+	cabpatch.accessibility false
+
 	// ---- looks
 	cabpatch.style "minimal"
 	cabpatch.animations 0

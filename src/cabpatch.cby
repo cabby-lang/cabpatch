@@ -69,6 +69,7 @@ struct server {
 	int Gap
 	int Border
 	int AnimationMs                     // how long windows take to slide and fade in (0: they don't)
+	bool Accessible                     // `accessibility on`: a screen reader, and nothing moving (animations off)
 	float WindowOpacity                 // windows' opacity at rest: 1.0 solid, 0.95 a little see-through
 	float UnfocusedOpacity              // the ones without the keyboard
 	int Style                           // MINIMAL or CABBY: how windows' frames look
@@ -506,7 +507,7 @@ void place address window W, int X, int Y, int Width, int Height {
 	// (a window on show slides from where it is; one just opened, or out of
 	// sight, is put there at once)
 	bool Moved = X != W[0].X || Y != W[0].Y
-	bool Slide = Moved && W[0].Placed && S[0].AnimationMs > 0 && shown(W) && !S[0].Dragging
+	bool Slide = Moved && W[0].Placed && animation_ms > 0 && shown(W) && !S[0].Dragging
 	W[0].X = X
 	W[0].Y = Y
 	W[0].Width = Width
@@ -1163,6 +1164,12 @@ void draw_header address window W, int Width, int B {
 	show_pixels W[0].Header, P
 }
 
+// how long animations take: none with accessibility on (nothing moving
+// for a screen reader's user, or a magnifier's)
+int animation_ms {
+	return S[0].Accessible ? 0 : S[0].AnimationMs
+}
+
 // ---- animations: a window slides to its new place, and fades in when it opens
 
 // now, in milliseconds
@@ -1173,10 +1180,10 @@ long now_ms {
 
 // how far along an animation is: 0 to 1, quick at first, then settling
 double eased long Start, long Now {
-	if S[0].AnimationMs <= 0 {
+	if animation_ms <= 0 {
 		return 1.0
 	}
-	double T = (double)(Now - Start) / (double)S[0].AnimationMs
+	double T = (double)(Now - Start) / (double)animation_ms
 	if T >= 1.0 {
 		return 1.0
 	}
@@ -1275,7 +1282,7 @@ bool animate {
 // left, as pages turn), the bars staying put. With several screens they
 // slide a fifth of the way and fade, so as not to cross onto the next.
 void slide_workspaces address output O, int Old, int New {
-	if S[0].AnimationMs <= 0 || Old == New || O.is_none {
+	if animation_ms <= 0 || Old == New || O.is_none {
 		return
 	}
 	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
@@ -1549,7 +1556,7 @@ void on_map address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, Map)
 	W[0].Mapped = true
 	W[0].Placed = false
-	if S[0].AnimationMs > 0 {
+	if animation_ms > 0 {
 		W[0].FadeStart = now_ms
 		set_opacity W, 0.0
 		more_frames
@@ -1953,6 +1960,67 @@ void on_request_set_selection address Listener, address Data {
 // a program started in the background, through the shell; what it prints
 // goes into Cabpatch's own output (as Sway's do), through Output: a copy of
 // Cabpatch's stderr that the programs it starts are given
+// ---- accessibility: `accessibility on` in config.cby. What it can do on
+// its own, now:
+// - programs started after it asked to be readable by a screen reader
+//   (AT-SPI: QT_ACCESSIBILITY, ACCESSIBILITY_ENABLED for Electron's, and
+//   GNOME's toolkit-accessibility setting, which Chromium's and Firefox's
+//   look at); the accessibility bus told it's on, and a screen reader is
+// - Orca started, if it's installed (and not running)
+// - a sound when it's ready, so the desktop's start can be heard
+// - no animations (windows and workspaces don't slide or fade)
+// Orca's own keys (Orca+Space and the rest) need the compositor to pass
+// keys to it (org.freedesktop.a11y.KeyboardMonitor): still to come.
+void set_accessibility bool On {
+	if On == S[0].Accessible {
+		return                      // (config.cby run again: as it is)
+	}
+	S[0].Accessible = On
+	str Want = On ? "true" : "false"
+	str Bus = "dbus-send --session --type=method_call --dest=org.a11y.Bus /org/a11y/bus org.freedesktop.DBus.Properties.Set string:org.a11y.Status"
+	str Script = Bus + " string:IsEnabled variant:boolean:" + Want + " >/dev/null 2>&1\n"
+	Script = Script + Bus + " string:ScreenReaderEnabled variant:boolean:" + Want + " >/dev/null 2>&1\n"
+	Script = Script + "command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface toolkit-accessibility " + Want + " 2>/dev/null\n"
+	if On {
+		shell.set "QT_ACCESSIBILITY", "1"
+		shell.set "QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1"
+		shell.set "ACCESSIBILITY_ENABLED", "1"
+		shell.set "CABPATCH_ACCESSIBILITY", "1"
+		shell.unset "NO_AT_BRIDGE"
+		if shell.has("GTK_A11Y") && shell.get("GTK_A11Y") == "none" {
+			shell.unset "GTK_A11Y"
+		}
+		Script = Script + "if command -v orca >/dev/null; then\n"
+		// (the one started kept, so `accessibility off` stops that one, not another's)
+		Script = Script + "\tif ! pgrep -x orca >/dev/null; then orca --replace & echo $! >\"$XDG_RUNTIME_DIR/cabpatch-orca.pid\"; fi\n"
+		Script = Script + "else\n"
+		Script = Script + "\techo 'cabpatch: accessibility on, but Orca, the screen reader, is not installed (Arch: pacman -S orca; Debian: apt install orca)'\n"
+		Script = Script + "fi\n"
+		// (a sound once it's all ready: the freedesktop theme's, by whatever plays it)
+		Script = Script + "sleep 1\n"
+		Script = Script + "for Sound in /usr/share/sounds/freedesktop/stereo/service-login.oga /usr/share/sounds/freedesktop/stereo/complete.oga; do\n"
+		Script = Script + "\t[ -f \"$Sound\" ] || continue\n"
+		Script = Script + "\t{ pw-play \"$Sound\" || paplay \"$Sound\" || canberra-gtk-play -f \"$Sound\"; } >/dev/null 2>&1 && break\n"
+		Script = Script + "done\n"
+	} else {
+		shell.unset "QT_ACCESSIBILITY"
+		shell.unset "QT_LINUX_ACCESSIBILITY_ALWAYS_ON"
+		shell.unset "ACCESSIBILITY_ENABLED"
+		shell.unset "CABPATCH_ACCESSIBILITY"
+		Script = Script + "Pid=$(cat \"$XDG_RUNTIME_DIR/cabpatch-orca.pid\" 2>/dev/null) && kill \"$Pid\" 2>/dev/null; rm -f \"$XDG_RUNTIME_DIR/cabpatch-orca.pid\"\n"
+	}
+	println "cabpatch: accessibility " + (On ? "on" : "off")
+	// (its tests: the environment only, the desktop's own settings, bus
+	// and screen reader left as they are)
+	if shell.has "CABPATCH_ACCESSIBILITY_TEST" {
+		return
+	}
+	// (as spawn does, but not said in the log line by line)
+	process P
+	P.detach
+	P.start "{ " + Script + "} >>/dev/fd/" + Output.text + " 2>&1"
+}
+
 void spawn str Command {
 	// (in the log: what was started, and so what it says after is whose)
 	println "cabpatch: starting " + Command
@@ -2278,6 +2346,15 @@ str run_command str Line {
 			return "milliseconds, 0 (none) to 2000\n"
 		}
 		S[0].AnimationMs = Rest.to_int
+	} else if Verb == "accessibility" {
+		// accessibility on: a screen reader (Orca), programs asked to be
+		// readable, and nothing moving; off: as before
+		if Rest != "on" && Rest != "off" {
+			return "accessibility on|off\n"
+		}
+		set_accessibility Rest == "on"
+	} else if Verb == "accessibility?" {
+		return S[0].Accessible ? "on\n" : "off\n"
 	} else if Verb == "opacity" {
 		// opacity 0.95: windows a little see-through (1: solid); opacity unfocused 0.9: those without the keyboard
 		list str Parts = Rest.split " "
@@ -2426,6 +2503,10 @@ str run_command str Line {
 	} else if Verb == "version" {
 		return "cabpatch " + VERSION + "\n"
 	} else if Verb == "exit" {
+		// (the screen reader Cabpatch started goes with it)
+		if S[0].Accessible {
+			set_accessibility false
+		}
 		wl_display_terminate S[0].Display
 	} else {
 		return "no such command: " + Verb + "\n"

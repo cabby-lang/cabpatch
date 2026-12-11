@@ -34,6 +34,8 @@ export PATH=$XDG_RUNTIME_DIR/bin:$PATH
 # (GTK programs, as Waybar: no portals or gvfs, which mount things here
 # that can't then be taken away)
 export GTK_USE_PORTAL=0 GDK_DEBUG=no-portals GIO_USE_VFS=local
+# (accessibility on: the environment only; the desktop's own screen reader and settings left alone)
+export CABPATCH_ACCESSIBILITY_TEST=1
 unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
 
 FAILED=0
