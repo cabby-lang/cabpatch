@@ -15,8 +15,14 @@ SHOTS=${SHOTS:-}
 grep -q 'cabpatch.style "cabby"' "$CONFIG/config.cby" || fail "--style cabby writes the Cabby config: $(head -3 "$CONFIG/config.cby")"
 cabby --check "$CONFIG/config.cby" || fail "the Cabby config checks"
 grep -q "this computer's, worked out by Cabpatch" "$CONFIG/config.cby" || fail "the config has this computer's part"
-grep -q '^	Terminal = "foot"' "$CONFIG/config.cby" || fail "the terminal found: foot ($(grep Terminal "$CONFIG/config.cby"))"
-echo "ok   --style cabby: the first config.cby is Cabby style's, with this computer's part (foot, found)"
+# (the first of Cabpatch's list this computer has: foot here, Cabemu on a
+# computer with it)
+WANT=${TERMINAL:-}
+[ -n "$WANT" ] || for T in cabemu alacritty foot kitty wezterm ghostty gnome-terminal konsole xfce4-terminal xterm; do
+	command -v "$T" >/dev/null && { WANT=$T; break; }
+done
+grep -q "^	Terminal = \"$WANT\"" "$CONFIG/config.cby" || fail "the terminal found: $WANT ($(grep Terminal "$CONFIG/config.cby"))"
+echo "ok   --style cabby: the first config.cby is Cabby style's, with this computer's part ($WANT, found)"
 # a Sway config's keyboard, screens and keys, taken into one
 mkdir -p "$XDG_CONFIG_HOME/sway"
 cat >"$XDG_CONFIG_HOME/sway/config" <<'SWAY'
