@@ -222,6 +222,12 @@ covers the bar, and a launcher (fuzzel, wofi) has the keyboard while it's
 open. Waybar's `sway/…` modules ask Sway itself, so they show nothing here;
 the rest (clock, battery, network, sound, tray) work.
 
+Ctrl+Alt+F1 to F12 change to another virtual terminal, as on any Linux
+desktop: a text console, or another desktop, and back again to Cabpatch's
+(started from tty1, it's Ctrl+Alt+F1). On a laptop whose top row is media
+keys first, that's Ctrl+Alt+Fn+F2 and so on. They can't be bound to
+anything else, and work while the screen's locked too (the lock stays).
+
 ## Settings
 
 Cabpatch's settings are a Cabby program, `~/.config/cabpatch/config.cby`,
@@ -322,7 +328,6 @@ Screens' sizes and turning from the settings; Sway's splits and tabs, or
 something better; smarter tiling; XWayland, for programs that are only X11.
 
 For accessibility: the mouse's place, for a screen reader to read what's
-under it (`org.freedesktop.a11y.PointerLocator`); cabbar's bar, launcher,
-control centre and notifications read part by part (they're drawn on
-canvases: Cabby needs a way to say what each part of one is); high
-contrast, larger text and cursor, sticky keys, and a magnifier.
+under it (`org.freedesktop.a11y.PointerLocator`); high contrast, larger
+text and cursor, sticky keys, and a magnifier. (cabbar's panels are read
+part by part already: Cabby 1.88.0.)
