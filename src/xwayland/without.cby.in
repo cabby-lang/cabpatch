@@ -1,0 +1,90 @@
+// xwayland.cby (made by make from src/xwayland/without.cby.in: wlroots
+// here was built without XWayland, so X11 programs can't be shown). The
+// same functions as with.cby.in, doing nothing.
+
+use addresses
+use local ../bindings/wlroots
+
+bool xwayland.built {
+	return false
+}
+
+address xwayland.start address Display, address wlr_compositor Compositor {
+	return addresses.none
+}
+
+void xwayland.stop address X {
+}
+
+str xwayland.display address X {
+	return ""
+}
+
+void xwayland.set_seat address X, address wlr_seat Seat {
+}
+
+address wl_signal xwayland.signal address X, const str &Name {
+	return addresses.none
+}
+
+address wl_signal xwayland.surface_signal address Xs, const str &Name {
+	return addresses.none
+}
+
+address wlr_surface xwayland.surface address Xs {
+	return addresses.none
+}
+
+address xwayland.from_surface address wlr_surface Surface {
+	return addresses.none
+}
+
+bool xwayland.unmanaged address Xs {
+	return false
+}
+
+wlr_box xwayland.box address Xs {
+	wlr_box B
+	return B
+}
+
+str xwayland.title address Xs {
+	return ""
+}
+
+str xwayland.class address Xs {
+	return ""
+}
+
+bool xwayland.child address Xs {
+	return false
+}
+
+bool xwayland.own_title address Xs {
+	return false
+}
+
+bool xwayland.wants_fullscreen address Xs {
+	return false
+}
+
+void xwayland.configure address Xs, int X, int Y, int Width, int Height {
+}
+
+void xwayland.activate address Xs, bool On {
+}
+
+void xwayland.close address Xs {
+}
+
+void xwayland.set_fullscreen address Xs, bool On {
+}
+
+wlr_box xwayland.asked address Data {
+	wlr_box B
+	return B
+}
+
+unsigned int xwayland.resize_edges address Data {
+	return 0
+}

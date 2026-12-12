@@ -14,7 +14,8 @@
 # Needs Cabby 1.81.0 or newer (cabby bind), clang, pkg-config, and
 # wlroots 0.20, 0.19 or 0.18 with its headers (wlroots0.20 on Arch,
 # libwlroots-0.18-dev on Debian 13), Wayland,
-# wayland-protocols and xkbcommon.
+# wayland-protocols and xkbcommon. X11 programs are shown (XWayland) if
+# wlroots was built with it, and Xwayland is installed when they start.
 
 CABBY   ?= cabby
 PREFIX  ?= /usr/local
@@ -25,6 +26,8 @@ WLROOTS ?= $(firstword $(foreach v,0.20 0.19 0.18,$(shell pkg-config --exists wl
 BUILD   := build
 INCLUDE := $(BUILD)/include
 PROTOCOLS := $(shell pkg-config --variable=pkgdatadir wayland-protocols)
+# XWayland, for X11 programs: if wlroots has it (XWAYLAND=false: built without)
+XWAYLAND ?= $(shell pkg-config --variable=have_xwayland $(WLROOTS))
 SCANNER   := $(shell pkg-config --variable=wayland_scanner wayland-scanner)
 CFLAGS_C  := -I$(INCLUDE) -DWLR_USE_UNSTABLE $(shell pkg-config --cflags $(WLROOTS) wayland-server xkbcommon)
 
@@ -39,8 +42,14 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/interfaces/wlr_buffer.h wlr/types/wlr_xdg_decoration_v1.h wlr/types/wlr_screencopy_v1.h \
 	wlr/types/wlr_session_lock_v1.h wlr/types/wlr_idle_notify_v1.h wlr/types/wlr_idle_inhibit_v1.h \
 	wlr/types/wlr_virtual_keyboard_v1.h
+ifeq ($(XWAYLAND),true)
+HEADERS += wlr/xwayland.h
+XWAYLAND_CODE := src/xwayland/with.cby.in
+else
+XWAYLAND_CODE := src/xwayland/without.cby.in
+endif
 
-SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby $(BUILD)/versions.cby
+SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)/xwayland.cby
 
 all: cabpatch
 
@@ -94,6 +103,11 @@ $(BUILD)/versions.cby: Makefile
 	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	// (wlroots 0.18 does it itself)"; \
 	  else echo "	wlr_buffer_finish Buffer"; fi; echo "}"; } > $@
 
+# Cabpatch's use of XWayland: its own, or the same functions doing nothing
+$(BUILD)/xwayland.cby: $(XWAYLAND_CODE) Makefile
+	mkdir -p $(BUILD)
+	{ echo "// written by make, from $(XWAYLAND_CODE): change that"; echo; cat $(XWAYLAND_CODE); } > $@
+
 bindings: bindings/wlroots.hby
 
 bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h \
@@ -104,7 +118,7 @@ bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
 	clang -c $(BUILD)/check.c -o $(BUILD)/check.o $(CFLAGS_C)
 
-check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby
+check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)/xwayland.cby
 	$(CABBY) --check src/cabpatch.cby
 	cp config/cabpatch.cby config/minimal.cby config/cabby.cby $(BUILD)/
 	$(CABBY) --check $(BUILD)/minimal.cby
@@ -120,6 +134,7 @@ test: cabpatch
 	tests/lock.sh ./cabpatch
 	tests/frames.sh ./cabpatch
 	tests/a11y.sh ./cabpatch
+	tests/xwayland.sh ./cabpatch
 
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch

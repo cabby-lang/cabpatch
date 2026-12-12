@@ -1,0 +1,156 @@
+// xwayland.cby (made by make from src/xwayland/with.cby.in: wlroots here
+// was built with XWayland): Cabpatch's own use of it, through these, so
+// that without it (src/xwayland/without.cby.in) Cabpatch is built the same.
+//
+// XWayland is an X server that's a Wayland program: X11 programs (those
+// not written for Wayland) are its windows, and it shows each as a
+// surface of ours. Started the first time an X program asks for it.
+
+use addresses
+use local ../bindings/wlroots
+
+bool xwayland.built {
+	return true
+}
+
+// XWayland, ready for X programs (it starts when the first one comes), or
+// none (it can't be)
+address xwayland.start address Display, address wlr_compositor Compositor {
+	return (address)wlr_xwayland_create(Display, Compositor, true)
+}
+
+void xwayland.stop address X {
+	wlr_xwayland_destroy (address wlr_xwayland)X
+}
+
+// its DISPLAY (":0", ":1"...)
+str xwayland.display address X {
+	address char Name = ((address wlr_xwayland)X)[0].DisplayName
+	return Name.is_none ? "" : addresses.text(Name)
+}
+
+void xwayland.set_seat address X, address wlr_seat Seat {
+	wlr_xwayland_set_seat (address wlr_xwayland)X, Seat
+}
+
+// its signals: "ready", "new_surface"
+address wl_signal xwayland.signal address X, const str &Name {
+	address wlr_xwayland W = (address wlr_xwayland)X
+	if Name == "ready" {
+		return addresses.of W[0].Events.Ready
+	}
+	return addresses.of W[0].Events.NewSurface
+}
+
+// an X window's signals
+address wl_signal xwayland.surface_signal address Xs, const str &Name {
+	address wlr_xwayland_surface S = (address wlr_xwayland_surface)Xs
+	if Name == "destroy" {
+		return addresses.of S[0].Events.Destroy
+	} else if Name == "associate" {
+		return addresses.of S[0].Events.Associate
+	} else if Name == "dissociate" {
+		return addresses.of S[0].Events.Dissociate
+	} else if Name == "request_configure" {
+		return addresses.of S[0].Events.RequestConfigure
+	} else if Name == "request_activate" {
+		return addresses.of S[0].Events.RequestActivate
+	} else if Name == "request_fullscreen" {
+		return addresses.of S[0].Events.RequestFullscreen
+	} else if Name == "request_move" {
+		return addresses.of S[0].Events.RequestMove
+	} else if Name == "request_resize" {
+		return addresses.of S[0].Events.RequestResize
+	} else if Name == "set_title" {
+		return addresses.of S[0].Events.SetTitle
+	} else if Name == "set_geometry" {
+		return addresses.of S[0].Events.SetGeometry
+	}
+	return addresses.of S[0].Events.SetClass
+}
+
+// its Wayland surface (none: not yet associated)
+address wlr_surface xwayland.surface address Xs {
+	return ((address wlr_xwayland_surface)Xs)[0].Surface
+}
+
+// an X window's, from its surface (none: not an X window's)
+address xwayland.from_surface address wlr_surface Surface {
+	return (address)wlr_xwayland_surface_try_from_wlr_surface(Surface)
+}
+
+// a menu, a tooltip: placed by the program itself, and not a window
+bool xwayland.unmanaged address Xs {
+	return ((address wlr_xwayland_surface)Xs)[0].OverrideRedirect
+}
+
+// where it is and how big, as X has it
+wlr_box xwayland.box address Xs {
+	address wlr_xwayland_surface S = (address wlr_xwayland_surface)Xs
+	wlr_box B
+	B.X = (int)S[0].X
+	B.Y = (int)S[0].Y
+	B.Width = (int)S[0].Width
+	B.Height = (int)S[0].Height
+	return B
+}
+
+str xwayland.title address Xs {
+	address char T = ((address wlr_xwayland_surface)Xs)[0].Title
+	return T.is_none ? "" : addresses.text(T)
+}
+
+// its program (WM_CLASS: "firefox", "Steam")
+str xwayland.class address Xs {
+	address char C = ((address wlr_xwayland_surface)Xs)[0].Class
+	return C.is_none ? "" : addresses.text(C)
+}
+
+// a dialog: it has a parent, or is modal
+bool xwayland.child address Xs {
+	address wlr_xwayland_surface S = (address wlr_xwayland_surface)Xs
+	return !S[0].Parent.is_none || S[0].Modal
+}
+
+// it draws its own title (asked for none of the window manager's)
+bool xwayland.own_title address Xs {
+	return ((address wlr_xwayland_surface)Xs)[0].Decorations != 0
+}
+
+bool xwayland.wants_fullscreen address Xs {
+	return ((address wlr_xwayland_surface)Xs)[0].Fullscreen
+}
+
+void xwayland.configure address Xs, int X, int Y, int Width, int Height {
+	int W = Width < 1 ? 1 : Width
+	int H = Height < 1 ? 1 : Height
+	wlr_xwayland_surface_configure (address wlr_xwayland_surface)Xs, (short)X, (short)Y, (unsigned short)W, (unsigned short)H
+}
+
+void xwayland.activate address Xs, bool On {
+	wlr_xwayland_surface_activate (address wlr_xwayland_surface)Xs, On
+}
+
+void xwayland.close address Xs {
+	wlr_xwayland_surface_close (address wlr_xwayland_surface)Xs
+}
+
+void xwayland.set_fullscreen address Xs, bool On {
+	wlr_xwayland_surface_set_fullscreen (address wlr_xwayland_surface)Xs, On
+}
+
+// what it asked (a configure request): where and how big
+wlr_box xwayland.asked address Data {
+	address wlr_xwayland_surface_configure_event E = (address wlr_xwayland_surface_configure_event)Data
+	wlr_box B
+	B.X = (int)E[0].X
+	B.Y = (int)E[0].Y
+	B.Width = (int)E[0].Width
+	B.Height = (int)E[0].Height
+	return B
+}
+
+// a resize asked for: which edges
+unsigned int xwayland.resize_edges address Data {
+	return ((address wlr_xwayland_resize_event)Data)[0].Edges
+}
