@@ -368,7 +368,7 @@ int a11y.key unsigned int Code, unsigned int Sym, unsigned int Unichar, unsigned
 	if !a11y.listening {
 		return A11Y_PASS
 	}
-	return a11y_key_taken(Code, Sym, Unichar, Mods, Pressed, Time, RepeatDelay)
+	return a11y_key_taken Code, Sym, Unichar, Mods, Pressed, Time, RepeatDelay
 }
 
 static int a11y_key_taken unsigned int Code, unsigned int Sym, unsigned int Unichar, unsigned int Mods, bool Pressed, unsigned int Time, unsigned int RepeatDelay {
