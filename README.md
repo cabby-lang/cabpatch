@@ -174,8 +174,17 @@ cross onto the next screen.
 **Accessibility.** `cabpatch.accessibility true`, first in your
 config.cby (before the programs it starts, so they're readable):
 
+* gives the screen reader its keys: Cabpatch is
+  `org.freedesktop.a11y.Manager` on the session bus, as GNOME, KDE and
+  niri are, so Orca is told of keys as they're pressed (to say what's
+  typed), and the keys it grabs (Orca's own: Insert, or Caps Lock in its
+  laptop layout, with another key) are its alone, kept from the window
+  and from Cabpatch's keys. Its modifier pressed twice quickly is the key
+  itself (Caps Lock twice: capitals). It's told of keys over the bus to
+  it alone, not to anyone listening;
 * starts Orca, the screen reader, if it's installed (`sudo pacman -S
-  orca`, `sudo apt install orca`) and isn't running;
+  orca`, `sudo apt install orca`; it needs `xkbcomp` too: `xorg-xkbcomp`,
+  `x11-xkb-utils`) and isn't running;
 * asks the programs started after it to be readable: the accessibility
   bus is told it's on with a screen reader, GTK's and GNOME's setting
   (`toolkit-accessibility`, which Firefox and Chromium look at) is turned
@@ -188,7 +197,11 @@ config.cby (before the programs it starts, so they're readable):
 
 Cabby's gui windows (CabRider, Texting...) are read with nothing more to
 do. `cabpatch.accessibility false` (or `cabpatch msg accessibility off`)
-turns it off again, and Orca with it; `accessibility?` says which.
+turns it off again, and Orca with it; `accessibility?` says which (and
+how many screen readers are told of keys: `on 1 told of keys`).
+
+Programs can type, too, as on-screen keyboards do (and wtype):
+Cabpatch has `zwp_virtual_keyboard_v1`.
 What's still to come is under "Still to come".
 
 Windows can be a little see-through, the wallpaper showing behind them:
@@ -307,10 +320,8 @@ GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 Screens' sizes and turning from the settings; Sway's splits and tabs, or
 something better; smarter tiling; XWayland, for programs that are only X11.
 
-For accessibility: Orca's own keys (Orca+Space, "stop speaking", reading
-the line...), which need Cabpatch to pass keys to it through the
-`org.freedesktop.a11y.KeyboardMonitor` D-Bus interface (as GNOME 48 does),
-and the mouse's place through `PointerLocator`; cabbar's bar, launcher,
+For accessibility: the mouse's place, for a screen reader to read what's
+under it (`org.freedesktop.a11y.PointerLocator`); cabbar's bar, launcher,
 control centre and notifications read part by part (they're drawn on
 canvases: Cabby needs a way to say what each part of one is); high
 contrast, larger text and cursor, sticky keys, and a magnifier.

@@ -37,7 +37,8 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/types/wlr_cursor.h wlr/types/wlr_xcursor_manager.h wlr/types/wlr_seat.h \
 	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h wlr/types/wlr_xdg_output_v1.h \
 	wlr/interfaces/wlr_buffer.h wlr/types/wlr_xdg_decoration_v1.h wlr/types/wlr_screencopy_v1.h \
-	wlr/types/wlr_session_lock_v1.h wlr/types/wlr_idle_notify_v1.h wlr/types/wlr_idle_inhibit_v1.h
+	wlr/types/wlr_session_lock_v1.h wlr/types/wlr_idle_notify_v1.h wlr/types/wlr_idle_inhibit_v1.h \
+	wlr/types/wlr_virtual_keyboard_v1.h
 
 SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby $(BUILD)/versions.cby
 
@@ -118,6 +119,7 @@ test: cabpatch
 	tests/styles.sh ./cabpatch
 	tests/lock.sh ./cabpatch
 	tests/frames.sh ./cabpatch
+	tests/a11y.sh ./cabpatch
 
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch
