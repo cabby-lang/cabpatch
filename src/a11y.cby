@@ -369,7 +369,7 @@ int a11y.key unsigned int Code, unsigned int Sym, unsigned int Unichar, unsigned
 	if !a11y.listening {
 		return A11Y_PASS
 	}
-	int Taken = a11y_key_taken(Code, Sym, Unichar, Mods, Pressed, Time, RepeatDelay)
+	int Taken = a11y_key_taken Code, Sym, Unichar, Mods, Pressed, Time, RepeatDelay
 	if shell.has "CABPATCH_A11Y_DEBUG" {
 		stderr println "cabpatch: a11y key " + Sym.text + (Pressed ? " pressed: " : " released: ") + Taken.text
 	}

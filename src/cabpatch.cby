@@ -1789,7 +1789,31 @@ void on_keyboard_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(K[0].Key)
 	wayland.unlisten addresses.of(K[0].Destroy)
 	wl_list_remove addresses.of(K[0].Link)
+	// (the seat's keyboard gone, as a program's is when it's done typing:
+	// another, and the keys given again to what has them, or they'd go
+	// nowhere till a window's focused again)
+	address wlr_keyboard Seat = wlr_seat_get_keyboard S[0].Seat
+	bool Was = Seat.is_none || (address char)Seat == (address char)K[0].Wlr
 	addresses.free K
+	if Was {
+		for Other in keyboards {
+			wlr_seat_set_keyboard S[0].Seat, Other[0].Wlr
+			give_keys_again
+			break
+		}
+	}
+}
+
+// the keys given again to what has them (the keyboard's changed)
+void give_keys_again {
+	if S[0].Locked {
+		return
+	}
+	if !S[0].KeyboardLayer.is_none {
+		layer_keyboard S[0].KeyboardLayer
+	} else if !S[0].Focused.is_none {
+		focus S[0].Focused
+	}
 }
 
 // a keyboard's keys, as XKB_DEFAULT_LAYOUT, _VARIANT and _OPTIONS say
@@ -1823,8 +1847,13 @@ void new_keyboard address wlr_input_device Device, bool Virtual {
 	wayland.listen addresses.of(Wlr[0].Events.Modifiers), addresses.of(K[0].Modifiers), on_modifiers
 	wayland.listen addresses.of(Wlr[0].Events.Key), addresses.of(K[0].Key), on_key
 	wayland.listen addresses.of(Device[0].Events.Destroy), addresses.of(K[0].Destroy), on_keyboard_destroy
+	bool HadNone = wlr_seat_get_keyboard(S[0].Seat).is_none
 	wlr_seat_set_keyboard S[0].Seat, Wlr
 	wl_list_insert addresses.of(S[0].Keyboards), addresses.of(K[0].Link)
+	// (the first keyboard there: what has the keys is given them now)
+	if HadNone {
+		give_keys_again
+	}
 }
 
 void on_new_input address Listener, address Data {
