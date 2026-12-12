@@ -9,7 +9,7 @@ bool xwayland.built {
 	return false
 }
 
-address xwayland.start address wl_display Display, address wlr_compositor Compositor {
+address xwayland.start address Display, address wlr_compositor Compositor {
 	return addresses.none
 }
 

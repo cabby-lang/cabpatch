@@ -15,7 +15,7 @@ bool xwayland.built {
 
 // XWayland, ready for X programs (it starts when the first one comes), or
 // none (it can't be)
-address xwayland.start address wl_display Display, address wlr_compositor Compositor {
+address xwayland.start address Display, address wlr_compositor Compositor {
 	return (address)wlr_xwayland_create(Display, Compositor, true)
 }
 
