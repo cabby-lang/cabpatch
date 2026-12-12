@@ -1,6 +1,8 @@
 // rules.cby -- how a program's windows are treated, by its app id:
 // `rule cabrider borderless` (CabRider draws its own cards, so Cabpatch
-// draws no border round it), `rule pavucontrol float`. A rule given again
+// draws no border round it), `rule pavucontrol float`, `rule firefox
+// workspace 3` (its windows open on workspace 3, wherever you are; with
+// `follow`, you're taken there too). A rule given again
 // for the same program takes its place. Kept as plain data (a fixed table),
 // as every global is.
 
@@ -15,6 +17,8 @@ struct rule {
 	char App[64]
 	bool Borderless
 	int Placement
+	int Workspace     // where its windows open (0: the one worked on)
+	bool Follow       // and the workspace shown, when one opens
 }
 
 rule Rules[64]
@@ -41,16 +45,35 @@ int rules.find const str &App {
 	return -1
 }
 
-// a rule for App: its words "borderless", "border", "float", "tile"
-// (false: a word that isn't one, or no room)
+// a rule for App: its words "borderless", "border", "float", "tile",
+// "workspace N" (1 to 10), "follow" (false: a word that isn't one, or no
+// room)
 bool rules.set const str &App, const str &Options {
 	if App.length == 0 || App.length >= APP_ROOM {
 		return false
 	}
 	bool Borderless = false
 	int Placement = AS_IT_ASKS
-	for Word in Options.split " " {
-		if Word == "borderless" {
+	int Workspace = 0
+	bool Follow = false
+	list str Words = Options.split " "
+	long i = 0
+	while i < Words.length {
+		str Word = Words[i].copy
+		i++
+		if Word == "workspace" {
+			// (its number, the next word)
+			if i >= Words.length || !Words[i].is_int {
+				return false
+			}
+			Workspace = Words[i].to_int
+			i++
+			if Workspace < 1 || Workspace > 10 {
+				return false
+			}
+		} else if Word == "follow" {
+			Follow = true
+		} else if Word == "borderless" {
 			Borderless = true
 		} else if Word == "border" {
 			Borderless = false
@@ -75,6 +98,8 @@ bool rules.set const str &App, const str &Options {
 	}
 	Rules[At].Borderless = Borderless
 	Rules[At].Placement = Placement
+	Rules[At].Workspace = Workspace
+	Rules[At].Follow = Follow
 	return true
 }
 
@@ -86,6 +111,18 @@ void rules.clear {
 bool rules.borderless const str &App {
 	int I = rules.find App
 	return I >= 0 && Rules[I].Borderless
+}
+
+// where its windows open (0: the workspace worked on)
+int rules.workspace const str &App {
+	int I = rules.find App
+	return I >= 0 ? Rules[I].Workspace : 0
+}
+
+// whether its workspace is shown when one opens
+bool rules.follows const str &App {
+	int I = rules.find App
+	return I >= 0 && Rules[I].Follow
 }
 
 int rules.placement const str &App {
@@ -105,6 +142,12 @@ str rules.describe {
 			Line = Line + " float"
 		} else if Rules[i].Placement == TILES {
 			Line = Line + " tile"
+		}
+		if Rules[i].Workspace > 0 {
+			Line = Line + " workspace " + Rules[i].Workspace.text
+		}
+		if Rules[i].Follow {
+			Line = Line + " follow"
 		}
 		Out = Out + Line + "\n"
 	}
