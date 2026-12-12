@@ -22,6 +22,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 printf '#!/bin/sh\nread Line\necho "$Line" >"%s/typed"\n' "$XDG_RUNTIME_DIR" >"$XDG_RUNTIME_DIR/read-a-line"
 chmod +x "$XDG_RUNTIME_DIR/read-a-line"
 
+# a keyboard there all along (as there'd be a real one): a window has the
+# keys only if there's a keyboard when it's given them, and each wtype is
+# a keyboard only while it types
+wtype -s 120000 -k Shift_L &
+KEEPER=$!
+sleep 0.5
+
 # a program's keyboard: wtype types into the window with the keys
 msg spawn foot --app-id typed "$XDG_RUNTIME_DIR/read-a-line" >/dev/null
 wait_for 1
@@ -111,5 +118,6 @@ echo "ok   the reader gone: forgotten, and every key the window's"
 
 msg accessibility off >/dev/null
 [ "$(msg accessibility?)" = off ] || fail "accessibility off"
+kill "$KEEPER" 2>/dev/null || true
 msg exit >/dev/null 2>&1 || true
 echo "all passed"
