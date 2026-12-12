@@ -1992,7 +1992,12 @@ void set_accessibility bool On {
 		}
 		Script = Script + "if command -v orca >/dev/null; then\n"
 		// (the one started kept, so `accessibility off` stops that one, not another's)
-		Script = Script + "\tif ! pgrep -x orca >/dev/null; then orca --replace & echo $! >\"$XDG_RUNTIME_DIR/cabpatch-orca.pid\"; fi\n"
+		// (Orca asks X for the keyboard's map, with xkbcomp, to make Caps
+		// Lock or Insert its key, and stops if there's no DISPLAY. There's no
+		// X here: it's given a DISPLAY that isn't one, so xkbcomp finds
+		// nothing and Orca carries on. It needs xkbcomp all the same.)
+		Script = Script + "\tcommand -v xkbcomp >/dev/null || echo 'cabpatch: Orca needs xkbcomp to start (Arch: pacman -S xorg-xkbcomp; Debian: apt install x11-xkb-utils)'\n"
+		Script = Script + "\tif ! pgrep -x orca >/dev/null; then DISPLAY=${DISPLAY:-:999} orca --replace & echo $! >\"$XDG_RUNTIME_DIR/cabpatch-orca.pid\"; fi\n"
 		Script = Script + "else\n"
 		Script = Script + "\techo 'cabpatch: accessibility on, but Orca, the screen reader, is not installed (Arch: pacman -S orca; Debian: apt install orca)'\n"
 		Script = Script + "fi\n"
