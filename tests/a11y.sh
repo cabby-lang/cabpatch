@@ -18,8 +18,12 @@ command -v wtype >/dev/null || { echo "skip a screen reader's keys (no wtype to 
 . "$(dirname "$0")/lib.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
 
+# a window that keeps a line typed into it
+printf '#!/bin/sh\nread Line\necho "$Line" >"%s/typed"\n' "$XDG_RUNTIME_DIR" >"$XDG_RUNTIME_DIR/read-a-line"
+chmod +x "$XDG_RUNTIME_DIR/read-a-line"
+
 # a program's keyboard: wtype types into the window with the keys
-msg spawn foot --app-id typed sh -c "read Line; echo \"\$Line\" >$XDG_RUNTIME_DIR/typed" >/dev/null
+msg spawn foot --app-id typed "$XDG_RUNTIME_DIR/read-a-line" >/dev/null
 wait_for 1
 wait_until windows '^typed .*focused'
 sleep 0.5
@@ -59,7 +63,7 @@ done
 [ "$(msg accessibility?)" = "on 1 told of keys" ] || fail "accessibility?, with a reader: $(msg accessibility?)"
 echo "ok   a screen reader asks for keys (accessibility?: $(msg accessibility?))"
 
-msg spawn foot --app-id typed sh -c "read Line; echo \"\$Line\" >$XDG_RUNTIME_DIR/typed" >/dev/null
+msg spawn foot --app-id typed "$XDG_RUNTIME_DIR/read-a-line" >/dev/null
 wait_for 1
 wait_until windows '^typed .*focused'
 sleep 0.5
@@ -89,7 +93,7 @@ until [ "$(msg accessibility?)" = on ]; do
 	sleep 0.1
 	n=$((n + 1))
 done
-msg spawn foot --app-id typed sh -c "read Line; echo \"\$Line\" >$XDG_RUNTIME_DIR/typed" >/dev/null
+msg spawn foot --app-id typed "$XDG_RUNTIME_DIR/read-a-line" >/dev/null
 wait_for 1
 wait_until windows '^typed .*focused'
 sleep 0.5

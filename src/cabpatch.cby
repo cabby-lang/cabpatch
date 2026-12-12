@@ -2831,6 +2831,7 @@ int main int Argc, str Argv[] {
 	wayland.unlisten addresses.of(S[0].CursorAxis)
 	wayland.unlisten addresses.of(S[0].CursorFrame)
 	wayland.unlisten addresses.of(S[0].NewInput)
+	wayland.unlisten addresses.of(S[0].NewVirtualKeyboard)
 	wayland.unlisten addresses.of(S[0].RequestCursor)
 	wayland.unlisten addresses.of(S[0].RequestSetSelection)
 	wayland.unlisten addresses.of(S[0].NewOutput)
