@@ -15,7 +15,6 @@ if [ -z "${CABPATCH_A11Y_BUS:-}" ]; then
 fi
 command -v wtype >/dev/null || { echo "skip a screen reader's keys (no wtype to type with)"; exit 0; }
 
-export CABPATCH_A11Y_DEBUG=1
 . "$(dirname "$0")/lib.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
 
