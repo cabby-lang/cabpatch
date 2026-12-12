@@ -26,6 +26,7 @@ use addresses
 use dbus
 use json
 use events
+use shell
 
 const int MOST_A11Y_CLIENTS = 8
 const int MOST_A11Y_MODIFIERS = 8
@@ -368,6 +369,14 @@ int a11y.key unsigned int Code, unsigned int Sym, unsigned int Unichar, unsigned
 	if !a11y.listening {
 		return A11Y_PASS
 	}
+	int Taken = a11y_key_taken(Code, Sym, Unichar, Mods, Pressed, Time, RepeatDelay)
+	if shell.has "CABPATCH_A11Y_DEBUG" {
+		println "cabpatch: a11y key " + Sym.text + (Pressed ? " pressed: " : " released: ") + Taken.text
+	}
+	return Taken
+}
+
+static int a11y_key_taken unsigned int Code, unsigned int Sym, unsigned int Unichar, unsigned int Mods, bool Pressed, unsigned int Time, unsigned int RepeatDelay {
 	bool Released = !Pressed
 	for c in MOST_A11Y_CLIENTS {
 		if A11yClients[c].Used && (A11yClients[c].Watched || grabs((int)c, Sym, Mods)) {

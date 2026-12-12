@@ -15,6 +15,7 @@ if [ -z "${CABPATCH_A11Y_BUS:-}" ]; then
 fi
 command -v wtype >/dev/null || { echo "skip a screen reader's keys (no wtype to type with)"; exit 0; }
 
+export CABPATCH_A11Y_DEBUG=1
 . "$(dirname "$0")/lib.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
 
@@ -78,7 +79,7 @@ wtype axb
 wtype -k Return
 n=0
 until [ -s "$XDG_RUNTIME_DIR/typed" ]; do
-	[ "$n" -lt 50 ] || fail "typed with a reader watching: nothing came"
+	[ "$n" -lt 50 ] || fail "typed with a reader watching: nothing came (the reader heard: $(cat "$XDG_RUNTIME_DIR/reader.log"); windows: $(msg windows))"
 	sleep 0.1
 	n=$((n + 1))
 done
