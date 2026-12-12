@@ -28,6 +28,7 @@ use local ipc
 use local keys
 use local config
 use local rules
+use local a11y
 use local ../build/versions
 
 const str VERSION = "0.1.0"
@@ -93,6 +94,8 @@ struct server {
 	// program asks (a film playing)
 	address wlr_idle_notifier_v1 IdleNotifier
 	address wlr_idle_inhibit_manager_v1 IdleInhibit
+	address wlr_virtual_keyboard_manager_v1 VirtualKeyboards   // keyboards a program types with (an on-screen keyboard, wtype)
+	wl_listener NewVirtualKeyboard
 	wl_listener NewInhibitor
 	int Inhibitors
 	// a window dragged with the mouse: moved or resized (floating), or
@@ -195,6 +198,7 @@ struct window {
 struct keyboard {
 	wl_list Link
 	address wlr_keyboard Wlr
+	bool Virtual                        // a program's (its keymap its own)
 	wl_listener Modifiers
 	wl_listener Key
 	wl_listener Destroy
@@ -1755,6 +1759,23 @@ void on_key address Listener, address Data {
 	unsigned int Mods = wlr_keyboard_get_modifiers K[0].Wlr
 	bool Handled = false
 	idle_activity
+	// a screen reader's told of keys first, and those it grabs are its
+	// alone (the keyboard's state here is as it was before this key)
+	if S[0].Accessible && a11y.listening && !K[0].Wlr[0].XkbState.is_none {
+		address State = K[0].Wlr[0].XkbState
+		bool Pressed = Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED
+		unsigned int Sym = xkb_state_key_get_one_sym State, Code
+		unsigned int Unichar = xkb_state_key_get_utf32 State, Code
+		unsigned int Effective = xkb_state_serialize_mods State, XKB_STATE_MODS_EFFECTIVE
+		int Taken = a11y.key Code, Sym, Unichar, Effective, Pressed, Event[0].TimeMsec, (unsigned int)K[0].Wlr[0].RepeatInfo.Delay
+		if Taken == A11Y_MODIFIER {
+			// (its modifier's first press: Caps Lock as Orca's key doesn't lock capitals)
+			Event[0].UpdateState = false
+		}
+		if Taken != A11Y_PASS {
+			return
+		}
+	}
 	if Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED && !S[0].Locked {
 		// its key as unshifted (Super+Shift+1 is 1, not !), matched to a binding
 		int N = xkb_keymap_key_get_syms_by_level K[0].Wlr[0].Keymap, Code, 0, 0, addresses.of(S[0].Syms)
@@ -1779,7 +1800,31 @@ void on_keyboard_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(K[0].Key)
 	wayland.unlisten addresses.of(K[0].Destroy)
 	wl_list_remove addresses.of(K[0].Link)
+	// (the seat's keyboard gone, as a program's is when it's done typing:
+	// another, and the keys given again to what has them, or they'd go
+	// nowhere till a window's focused again)
+	address wlr_keyboard Seat = wlr_seat_get_keyboard S[0].Seat
+	bool Was = Seat.is_none || (address char)Seat == (address char)K[0].Wlr
 	addresses.free K
+	if Was {
+		for Other in keyboards {
+			wlr_seat_set_keyboard S[0].Seat, Other[0].Wlr
+			give_keys_again
+			break
+		}
+	}
+}
+
+// the keys given again to what has them (the keyboard's changed)
+void give_keys_again {
+	if S[0].Locked {
+		return
+	}
+	if !S[0].KeyboardLayer.is_none {
+		layer_keyboard S[0].KeyboardLayer
+	} else if !S[0].Focused.is_none {
+		focus S[0].Focused
+	}
 }
 
 // a keyboard's keys, as XKB_DEFAULT_LAYOUT, _VARIANT and _OPTIONS say
@@ -1800,26 +1845,47 @@ void set_keymap address wlr_keyboard Wlr {
 	xkb_context_unref Context
 }
 
-void new_keyboard address wlr_input_device Device {
+void new_keyboard address wlr_input_device Device, bool Virtual {
 	address wlr_keyboard Wlr = wlr_keyboard_from_input_device Device
-	set_keymap Wlr
-	wlr_keyboard_set_repeat_info Wlr, 25, 600
+	// (a program's keyboard brings its own keymap, and repeats nothing)
+	if !Virtual {
+		set_keymap Wlr
+		wlr_keyboard_set_repeat_info Wlr, 25, 600
+	}
 	address keyboard K = addresses.allocate 1
 	K[0].Wlr = Wlr
+	K[0].Virtual = Virtual
 	wayland.listen addresses.of(Wlr[0].Events.Modifiers), addresses.of(K[0].Modifiers), on_modifiers
 	wayland.listen addresses.of(Wlr[0].Events.Key), addresses.of(K[0].Key), on_key
 	wayland.listen addresses.of(Device[0].Events.Destroy), addresses.of(K[0].Destroy), on_keyboard_destroy
+	bool HadNone = wlr_seat_get_keyboard(S[0].Seat).is_none
 	wlr_seat_set_keyboard S[0].Seat, Wlr
 	wl_list_insert addresses.of(S[0].Keyboards), addresses.of(K[0].Link)
+	// (the first keyboard there: what has the keys is given them now)
+	if HadNone {
+		give_keys_again
+	}
 }
 
 void on_new_input address Listener, address Data {
 	address wlr_input_device Device = (address wlr_input_device)Data
 	if Device[0].Type == WLR_INPUT_DEVICE_KEYBOARD {
-		new_keyboard Device
+		new_keyboard Device, false
 	} else if Device[0].Type == WLR_INPUT_DEVICE_POINTER {
 		wlr_cursor_attach_input_device S[0].Cursor, Device
 	}
+	seat_capabilities
+}
+
+// a keyboard a program types with (zwp_virtual_keyboard_v1: an on-screen
+// keyboard, wtype): as one plugged in
+void on_new_virtual_keyboard address Listener, address Data {
+	address wlr_virtual_keyboard_v1 Keyboard = (address wlr_virtual_keyboard_v1)Data
+	new_keyboard addresses.of(Keyboard[0].Keyboard.Base), true
+	seat_capabilities
+}
+
+void seat_capabilities {
 	unsigned int Caps = WL_SEAT_CAPABILITY_POINTER
 	if wl_list_empty(addresses.of(S[0].Keyboards)) == 0 {
 		Caps = Caps | WL_SEAT_CAPABILITY_KEYBOARD
@@ -1990,6 +2056,14 @@ void set_accessibility bool On {
 		return                      // (config.cby run again: as it is)
 	}
 	S[0].Accessible = On
+	// the screen reader's keys: Cabpatch as org.freedesktop.a11y.Manager
+	// (a11y.cby), before the screen reader starts, so it finds it
+	if On {
+		a11y.start
+		a11y.watch_files S[0].Loop
+	} else {
+		a11y.stop
+	}
 	str Want = On ? "true" : "false"
 	str Bus = "dbus-send --session --type=method_call --dest=org.a11y.Bus /org/a11y/bus org.freedesktop.DBus.Properties.Set string:org.a11y.Status"
 	str Script = Bus + " string:IsEnabled variant:boolean:" + Want + " >/dev/null 2>&1\n"
@@ -2006,7 +2080,13 @@ void set_accessibility bool On {
 		}
 		Script = Script + "if command -v orca >/dev/null; then\n"
 		// (the one started kept, so `accessibility off` stops that one, not another's)
-		Script = Script + "\tif ! pgrep -x orca >/dev/null; then orca --replace & echo $! >\"$XDG_RUNTIME_DIR/cabpatch-orca.pid\"; fi\n"
+		// (Orca asks X for the keyboard's map, with xkbcomp, to make Caps
+		// Lock or Insert its key, and stops if there's no DISPLAY. There's no
+		// X here: it's given a DISPLAY that isn't one, so xkbcomp finds
+		// nothing and Orca carries on. It needs xkbcomp all the same. Its
+		// keys come from Cabpatch, as org.freedesktop.a11y.Manager.)
+		Script = Script + "\tcommand -v xkbcomp >/dev/null || echo 'cabpatch: Orca needs xkbcomp to start (Arch: pacman -S xorg-xkbcomp; Debian: apt install x11-xkb-utils)'\n"
+		Script = Script + "\tif ! pgrep -x orca >/dev/null; then DISPLAY=${DISPLAY:-:999} orca --replace & echo $! >\"$XDG_RUNTIME_DIR/cabpatch-orca.pid\"; fi\n"
 		Script = Script + "else\n"
 		Script = Script + "\techo 'cabpatch: accessibility on, but Orca, the screen reader, is not installed (Arch: pacman -S orca; Debian: apt install orca)'\n"
 		Script = Script + "fi\n"
@@ -2243,6 +2323,9 @@ str run_command str Line {
 			return "no such keyboard layout: " + Rest + "\n"
 		}
 		for K in keyboards {
+			if K[0].Virtual {
+				continue
+			}
 			set_keymap K[0].Wlr
 		}
 	} else if Verb == "output" {
@@ -2368,7 +2451,10 @@ str run_command str Line {
 		}
 		set_accessibility Rest == "on"
 	} else if Verb == "accessibility?" {
-		return S[0].Accessible ? "on\n" : "off\n"
+		// (and how many screen readers are told of keys, if any)
+		int Told = a11y.clients
+		str Readers = Told > 0 ? " " + Told.text + " told of keys" : ""
+		return S[0].Accessible ? "on" + Readers + "\n" : "off\n"
 	} else if Verb == "opacity" {
 		// opacity 0.95: windows a little see-through (1: solid); opacity unfocused 0.9: those without the keyboard
 		list str Parts = Rest.split " "
@@ -2712,6 +2798,8 @@ int main int Argc, str Argv[] {
 	wayland.listen addresses.of(S[0].LockManager[0].Events.NewLock), addresses.of(S[0].NewLock), on_new_lock
 	S[0].IdleNotifier = wlr_idle_notifier_v1_create S[0].Display
 	S[0].IdleInhibit = wlr_idle_inhibit_v1_create S[0].Display
+	S[0].VirtualKeyboards = wlr_virtual_keyboard_manager_v1_create S[0].Display
+	wayland.listen addresses.of(S[0].VirtualKeyboards[0].Events.NewVirtualKeyboard), addresses.of(S[0].NewVirtualKeyboard), on_new_virtual_keyboard
 	wayland.listen addresses.of(S[0].IdleInhibit[0].Events.NewInhibitor), addresses.of(S[0].NewInhibitor), on_new_inhibitor
 	S[0].DragMods = (unsigned int)WLR_MODIFIER_LOGO
 	// (a picture of the screens, for grim)
@@ -2751,6 +2839,10 @@ int main int Argc, str Argv[] {
 	shell.set "WAYLAND_DISPLAY", Name
 	shell.set "XDG_CURRENT_DESKTOP", "cabpatch"
 	ipc.start S[0].Loop, Name
+	// (the session bus, for a screen reader's keys once accessibility's on)
+	a11y_ears Ears
+	Ears.open
+	a11y.watch_files S[0].Loop
 	println "cabpatch: running on WAYLAND_DISPLAY=" + Name
 	Output = dup 2
 	str Said = config.run Output
@@ -2782,6 +2874,7 @@ int main int Argc, str Argv[] {
 	wayland.unlisten addresses.of(S[0].CursorAxis)
 	wayland.unlisten addresses.of(S[0].CursorFrame)
 	wayland.unlisten addresses.of(S[0].NewInput)
+	wayland.unlisten addresses.of(S[0].NewVirtualKeyboard)
 	wayland.unlisten addresses.of(S[0].RequestCursor)
 	wayland.unlisten addresses.of(S[0].RequestSetSelection)
 	wayland.unlisten addresses.of(S[0].NewOutput)

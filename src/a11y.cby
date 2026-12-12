@@ -1,0 +1,460 @@
+// a11y.cby -- the screen reader's keys: Cabpatch as
+// org.freedesktop.a11y.Manager, on the session bus, while accessibility's
+// on, as GNOME, KDE and niri are. A screen reader (Orca, through AT-SPI)
+// asks it for keys there, and it's told of them; keys it grabs (Orca's
+// own: Insert or Caps Lock with another) are its alone, kept from the
+// window with the keyboard and from Cabpatch's own keys.
+//
+// The interface (org.freedesktop.a11y.KeyboardMonitor), as the screen
+// reader calls it:
+//   WatchKeyboard, UnwatchKeyboard   told of every key, which still goes on
+//   GrabKeyboard, UngrabKeyboard     told of every key, which goes no further
+//   SetKeyGrabs au a(uu)             its modifiers (keysyms: every key
+//                                    pressed with one down is its), and
+//                                    keystrokes (a keysym, with an XKB
+//                                    modifier mask), grabbed
+//   KeyEvent (b released, u state, u keysym, u unichar, q keycode)
+//                                    the signal it's told by: to it alone
+// A grabbed modifier pressed twice quickly is the key itself (Caps Lock
+// pressed twice is Caps Lock).
+//
+// Its D-Bus connection's handled from Cabpatch's own loop: the object
+// that hears calls is made in main (a11y_ears), and the rest is here, in
+// plain data, for on_key to ask.
+
+use addresses
+use dbus
+use json
+use events
+
+const int MOST_A11Y_CLIENTS = 8
+const int MOST_A11Y_MODIFIERS = 8
+const int MOST_A11Y_KEYSTROKES = 512
+const str A11Y_NAME = "org.freedesktop.a11y.Manager"
+const str A11Y_PATH = "/org/freedesktop/a11y/Manager"
+const str KEYBOARD_MONITOR = "org.freedesktop.a11y.KeyboardMonitor"
+
+const int A11Y_PASS = 0            // a key goes on, as ever
+const int A11Y_BLOCK = 1           // the screen reader's: no further
+const int A11Y_MODIFIER = 2        // its modifier's first press: no further, and the keyboard's state as it was
+
+struct a11y_client {
+	bool Used
+	char Name[64]                  // its unique name on the bus (":1.42")
+	bool Watched
+	bool Grabbed
+	unsigned int Modifiers[8]
+	int ModifierCount
+	unsigned int Keys[512]
+	unsigned int KeyMods[512]
+	int KeyCount
+}
+
+a11y_client A11yClients[8]
+long A11yBus                       // the session bus (0: none)
+bool A11yServing                   // the name's Cabpatch's
+bool A11yHearsGoing                // (told of names going)
+unsigned int A11ySuppressed[32]    // keys pressed that were kept from programs (their keysyms)
+int A11ySuppressedCount
+unsigned int A11yLastSym[8]        // a grabbed modifier, and when it was last pressed
+unsigned int A11yLastTime[8]
+int A11yLastCount
+
+const str A11Y_XML = "<interface name='org.freedesktop.a11y.KeyboardMonitor'><method name='WatchKeyboard'/><method name='UnwatchKeyboard'/><method name='GrabKeyboard'/><method name='UngrabKeyboard'/><method name='SetKeyGrabs'><arg type='au' direction='in'/><arg type='a(uu)' direction='in'/></method><signal name='KeyEvent'><arg type='b'/><arg type='u'/><arg type='u'/><arg type='u'/><arg type='q'/></signal></interface>"
+
+// what the bus says of the call or signal being handled (dbus.hby's own
+// way: 10 the method, 9 its interface, 7 who called, 5 a signal's name)
+static str bus_text long What {
+	long Length = cby_dbus_text A11yBus, What
+	str Text = " ".repeat Length
+	if Length > 0 {
+		address char Room = addresses.of_text Text
+		cby_dbus_take_text Room
+	}
+	return Text
+}
+
+// ---- the clients, by their names on the bus
+
+static str client_name int I {
+	str Name = ""
+	for c in 64 {
+		if A11yClients[I].Name[c] == '\0' {
+			break
+		}
+		Name = Name + A11yClients[I].Name[c]
+	}
+	return Name
+}
+
+static int client_of const str &Name, bool Make {
+	for i in MOST_A11Y_CLIENTS {
+		if A11yClients[i].Used && client_name(i) == Name {
+			return (int)i
+		}
+	}
+	if !Make || Name.length == 0 || Name.length >= 64 {
+		return -1
+	}
+	for i in MOST_A11Y_CLIENTS {
+		if !A11yClients[i].Used {
+			A11yClients[i].Used = true
+			A11yClients[i].Watched = false
+			A11yClients[i].Grabbed = false
+			A11yClients[i].ModifierCount = 0
+			A11yClients[i].KeyCount = 0
+			for c in Name.length {
+				A11yClients[i].Name[c] = Name[c]
+			}
+			A11yClients[i].Name[Name.length] = '\0'
+			return (int)i
+		}
+	}
+	return -1
+}
+
+static void forget_client int I {
+	A11yClients[I].Used = false
+	A11yClients[I].Name[0] = '\0'
+}
+
+// whether any screen reader's asked for keys (if not, keys aren't looked at)
+bool a11y.listening {
+	if !A11yServing {
+		return false
+	}
+	for i in MOST_A11Y_CLIENTS {
+		if A11yClients[i].Used {
+			return true
+		}
+	}
+	return false
+}
+
+// how many have asked (for `accessibility?`, and the tests)
+int a11y.clients {
+	int N = 0
+	for i in MOST_A11Y_CLIENTS {
+		if A11yClients[i].Used {
+			N++
+		}
+	}
+	return N
+}
+
+// ---- serving, while accessibility's on
+
+// What hears the bus: made in main, as it lives as long as Cabpatch. Its
+// connection's opened at the start (no name taken, nothing listened for,
+// so the bus sends it nothing till accessibility's on).
+object a11y_ears {
+	dbus.bus Bus
+
+	void open {
+		Bus = dbus.try_session
+		if !Bus.is_open {
+			return
+		}
+		Bus.on_call called
+		Bus.on_signal heard
+		a11y.attach Bus.Id
+	}
+
+	void called {
+		a11y.called
+	}
+
+	void heard {
+		a11y.heard
+	}
+}
+
+// the bus the ears in main opened (0: there's none)
+void a11y.attach long Bus {
+	A11yBus = Bus
+}
+
+// the name taken and the object served: true if it's Cabpatch's
+bool a11y.start {
+	if A11yBus == 0 {
+		println "cabpatch: no D-Bus session bus, so a screen reader can't be given its keys"
+		return false
+	}
+	if A11yServing {
+		return true
+	}
+	// (told when a screen reader goes, to forget it)
+	if !A11yHearsGoing {
+		cby_dbus_listen A11yBus, "org.freedesktop.DBus", "NameOwnerChanged"
+		A11yHearsGoing = true
+	}
+	if cby_dbus_own_name(A11yBus, A11Y_NAME) == 0 {
+		println "cabpatch: another program is " + A11Y_NAME + ": the screen reader's keys are its"
+		return false
+	}
+	cby_dbus_describe A11yBus, A11Y_PATH, A11Y_XML
+	A11yServing = true
+	println "cabpatch: " + A11Y_NAME + ", for the screen reader's keys"
+	return true
+}
+
+void a11y.stop {
+	if !A11yServing {
+		return
+	}
+	long Release = cby_dbus_message_new "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName"
+	cby_dbus_add_str Release, A11Y_NAME
+	long Answer = cby_dbus_try_call A11yBus, Release
+	cby_dbus_message_free Release
+	if Answer != 0 {
+		json Done
+		Done.adopt Answer
+	}
+	for i in MOST_A11Y_CLIENTS {
+		forget_client (int)i
+	}
+	A11ySuppressedCount = 0
+	A11yServing = false
+}
+
+// a call to the object (from the ears' on_call)
+void a11y.called {
+	str Method = bus_text 10
+	str Interface = bus_text 9
+	str Sender = bus_text 7
+	if !A11yServing || (Interface.length > 0 && Interface != KEYBOARD_MONITOR) {
+		cby_dbus_fail A11yBus, "org.freedesktop.DBus.Error.UnknownMethod", "Cabpatch has only " + KEYBOARD_MONITOR + " here"
+		return
+	}
+	bool Unwatching = Method == "UnwatchKeyboard" || Method == "UngrabKeyboard"
+	int C = client_of Sender, !Unwatching
+	if C < 0 {
+		if !Unwatching {
+			cby_dbus_fail A11yBus, "org.freedesktop.DBus.Error.LimitsExceeded", "too many screen readers at once"
+		}
+		return
+	}
+	if Method == "WatchKeyboard" {
+		A11yClients[C].Watched = true
+	} else if Method == "UnwatchKeyboard" {
+		A11yClients[C].Watched = false
+	} else if Method == "GrabKeyboard" {
+		A11yClients[C].Grabbed = true
+	} else if Method == "UngrabKeyboard" {
+		A11yClients[C].Grabbed = false
+	} else if Method == "SetKeyGrabs" {
+		json Values
+		Values.adopt cby_dbus_call_args(A11yBus)
+		int M = 0
+		for Sym in Values[0] {
+			if M < MOST_A11Y_MODIFIERS {
+				A11yClients[C].Modifiers[M] = (unsigned int)Sym.long
+				M++
+			}
+		}
+		A11yClients[C].ModifierCount = M
+		int K = 0
+		for Stroke in Values[1] {
+			if K < MOST_A11Y_KEYSTROKES {
+				A11yClients[C].Keys[K] = (unsigned int)Stroke[0].long
+				A11yClients[C].KeyMods[K] = (unsigned int)Stroke[1].long
+				K++
+			}
+		}
+		A11yClients[C].KeyCount = K
+	} else {
+		cby_dbus_fail A11yBus, "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Method + " in " + KEYBOARD_MONITOR
+		return
+	}
+	if Method == "WatchKeyboard" || Method == "GrabKeyboard" {
+		println "cabpatch: a screen reader (" + Sender + ") is told of keys"
+	}
+}
+
+// a signal heard (from the ears' on_signal): a client gone from the bus
+// (NameOwnerChanged, its unique name, no new owner) is forgotten
+void a11y.heard {
+	if bus_text(5) != "NameOwnerChanged" {
+		return
+	}
+	json Values
+	Values.adopt cby_dbus_signal_args(A11yBus)
+	str Name = Values[0].str
+	if Values[2].str.length > 0 || !Name.starts_with(":") {
+		return
+	}
+	int C = client_of Name, false
+	if C >= 0 {
+		forget_client C
+		println "cabpatch: the screen reader " + Name + " has gone"
+	}
+}
+
+// ---- keys
+
+static bool suppressed unsigned int Sym {
+	for i in A11ySuppressedCount {
+		if A11ySuppressed[i] == Sym {
+			return true
+		}
+	}
+	return false
+}
+
+static void unsuppress unsigned int Sym {
+	int Kept = 0
+	for i in A11ySuppressedCount {
+		if A11ySuppressed[i] != Sym {
+			A11ySuppressed[Kept] = A11ySuppressed[i]
+			Kept++
+		}
+	}
+	A11ySuppressedCount = Kept
+}
+
+static bool grabbed_modifier unsigned int Sym {
+	for c in MOST_A11Y_CLIENTS {
+		if A11yClients[c].Used {
+			for m in A11yClients[c].ModifierCount {
+				if A11yClients[c].Modifiers[m] == Sym {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// a client's: the whole keyboard, one of its modifiers (or a key with one
+// down), or one of its keystrokes
+static bool grabs int C, unsigned int Sym, unsigned int Mods {
+	if A11yClients[C].Grabbed {
+		return true
+	}
+	for m in A11yClients[C].ModifierCount {
+		unsigned int Mod = A11yClients[C].Modifiers[m]
+		if Mod == Sym || suppressed(Mod) {
+			return true
+		}
+	}
+	for k in A11yClients[C].KeyCount {
+		if A11yClients[C].Keys[k] == Sym && A11yClients[C].KeyMods[k] == Mods {
+			return true
+		}
+	}
+	return false
+}
+
+// told: the KeyEvent signal, to that client only
+static void tell_reader int C, bool Released, unsigned int Mods, unsigned int Sym, unsigned int Unichar, unsigned int Code {
+	long Signal = cby_dbus_signal_to_new client_name(C), A11Y_PATH, KEYBOARD_MONITOR, "KeyEvent"
+	cby_dbus_add_bool Signal, Released ? 1 : 0
+	cby_dbus_add_uint Signal, (long)Mods
+	cby_dbus_add_uint Signal, (long)Sym
+	cby_dbus_add_uint Signal, (long)Unichar
+	cby_dbus_add_ushort Signal, (long)Code
+	cby_dbus_send A11yBus, Signal
+	cby_dbus_message_free Signal
+}
+
+// A key, before anything else sees it (Code: xkbcommon's; Mods: the XKB
+// modifier mask in effect; Time: milliseconds; RepeatDelay: how soon a
+// second press counts as pressed twice). Clients that want it are told;
+// what comes back says whether it goes on (A11Y_PASS), is the screen
+// reader's (A11Y_BLOCK), or is its modifier, pressed first
+// (A11Y_MODIFIER: the keyboard's state not changed by it, so Caps Lock
+// used as Orca's key doesn't lock capitals).
+int a11y.key unsigned int Code, unsigned int Sym, unsigned int Unichar, unsigned int Mods, bool Pressed, unsigned int Time, unsigned int RepeatDelay {
+	if !a11y.listening {
+		return A11Y_PASS
+	}
+	return a11y_key_taken Code, Sym, Unichar, Mods, Pressed, Time, RepeatDelay
+}
+
+static int a11y_key_taken unsigned int Code, unsigned int Sym, unsigned int Unichar, unsigned int Mods, bool Pressed, unsigned int Time, unsigned int RepeatDelay {
+	bool Released = !Pressed
+	for c in MOST_A11Y_CLIENTS {
+		if A11yClients[c].Used && (A11yClients[c].Watched || grabs((int)c, Sym, Mods)) {
+			tell_reader (int)c, Released, Mods, Sym, Unichar, Code
+		}
+	}
+	bool Modifier = grabbed_modifier Sym
+	// (a grabbed modifier pressed twice quickly: the key itself, as ever)
+	if Modifier {
+		if Released {
+			if !suppressed(Sym) {
+				return A11Y_PASS
+			}
+		} else {
+			int At = -1
+			for i in A11yLastCount {
+				if A11yLastSym[i] == Sym {
+					At = (int)i
+				}
+			}
+			if At < 0 && A11yLastCount < 8 {
+				At = A11yLastCount
+				A11yLastSym[At] = Sym
+				A11yLastTime[At] = 0
+				A11yLastCount++
+			}
+			if At >= 0 {
+				unsigned int Last = A11yLastTime[At]
+				A11yLastTime[At] = Time
+				if Last != 0 && Time - Last <= RepeatDelay {
+					return A11Y_PASS
+				}
+			}
+		}
+	}
+	bool Block = false
+	if Released {
+		if suppressed Sym {
+			unsuppress Sym
+			Block = true
+		}
+	} else if suppressed Sym {
+		Block = true                   // (pressed again, as from another keyboard)
+	} else {
+		for c in MOST_A11Y_CLIENTS {
+			if A11yClients[c].Used && grabs((int)c, Sym, Mods) {
+				Block = true
+			}
+		}
+		if Block && A11ySuppressedCount < 32 {
+			A11ySuppressed[A11ySuppressedCount] = Sym
+			A11ySuppressedCount++
+		}
+	}
+	if !Block {
+		return A11Y_PASS
+	}
+	return Modifier ? A11Y_MODIFIER : A11Y_BLOCK
+}
+
+// ---- Cabby's loop's files, in Cabpatch's (the bus's connection)
+
+int A11yWatched[16]
+int A11yWatchCount
+
+static int on_cabby_ready int Fd, unsigned int Mask, address Data {
+	events.step_now
+	return 0
+}
+
+// what Cabby's loop waits on, waited on in Loop too (each file once)
+void a11y.watch_files address Loop {
+	for Fd in events.fds {
+		bool Known = false
+		for i in A11yWatchCount {
+			if (long)A11yWatched[i] == Fd {
+				Known = true
+			}
+		}
+		if !Known && A11yWatchCount < 16 {
+			wl_event_loop_add_fd Loop, (int)Fd, (unsigned int)WL_EVENT_READABLE, on_cabby_ready, addresses.none
+			A11yWatched[A11yWatchCount] = (int)Fd
+			A11yWatchCount++
+		}
+	}
+}

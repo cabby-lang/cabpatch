@@ -1,0 +1,52 @@
+// a11y_reader.cby -- a stand-in for a screen reader (Orca, through
+// AT-SPI), for tests/a11y.sh: it asks org.freedesktop.a11y.Manager for
+// keys as AT-SPI does (WatchKeyboard; SetKeyGrabs with Insert as its
+// modifier and x as a keystroke of its own), and says each KeyEvent it's
+// told of: "press KEYSYM UNICHAR KEYCODE", "release ...".
+//
+//   cabby tests/a11y_reader.cby
+use dbus
+use events
+
+const str MANAGER = "org.freedesktop.a11y.Manager"
+const str PATH = "/org/freedesktop/a11y/Manager"
+const str MONITOR = "org.freedesktop.a11y.KeyboardMonitor"
+
+object reader {
+	dbus.bus Bus
+
+	void begin {
+		Bus = dbus.session
+		Bus.listen MONITOR, "KeyEvent"
+		Bus.on_signal heard
+		Bus.call dbus.method_call(MANAGER, PATH, MONITOR, "WatchKeyboard")
+		dbus.message Grabs = dbus.method_call(MANAGER, PATH, MONITOR, "SetKeyGrabs")
+		Grabs.begin_list "u"
+		Grabs.add_uint 0xff63            // Insert: Orca's modifier
+		Grabs.end_list
+		Grabs.begin_list "(uu)"
+		Grabs.begin_struct
+		Grabs.add_uint 0x78              // x, with no modifiers: its own
+		Grabs.add_uint 0
+		Grabs.end_struct
+		Grabs.end_list
+		Bus.call Grabs
+		println "ready"
+	}
+
+	void heard {
+		if Bus.signal_name != "KeyEvent" {
+			return
+		}
+		json Values = Bus.signal
+		str What = Values[0].bool ? "release" : "press"
+		println What, Values[2].long, Values[3].long, Values[4].long
+	}
+}
+
+int main {
+	reader R
+	R.begin
+	events.run
+	return 0
+}

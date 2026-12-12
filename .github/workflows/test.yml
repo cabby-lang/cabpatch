@@ -1,5 +1,5 @@
 # Cabpatch's bindings made and checked, Cabpatch built, and its tests run,
-# with Cabby built from its main branch: on Arch (wlroots 0.20), Debian 13
+# with Cabby built from its main branch (or its branch of the same name): on Arch (wlroots 0.20), Debian 13
 # (0.18) and Debian's next (sid: the newest).
 name: test
 
@@ -24,7 +24,10 @@ jobs:
         run: ci/install.sh
       - name: Build Cabby
         run: |
-          git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
+          # (Cabby's branch of the same name as this one, if there is one: a
+          # change to both, tested together; otherwise its main)
+          git clone --depth 1 --branch "${GITHUB_HEAD_REF:-main}" https://github.com/cabby-lang/cabby /opt/cabby \
+            || git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
           make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a \
             lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link
           echo /opt/cabby >> "$GITHUB_PATH"
