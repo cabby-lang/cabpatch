@@ -222,6 +222,16 @@ covers the bar, and a launcher (fuzzel, wofi) has the keyboard while it's
 open. Waybar's `sway/…` modules ask Sway itself, so they show nothing here;
 the rest (clock, battery, network, sound, tray) work.
 
+**X11 programs** (those not written for Wayland: some older programs,
+games, Steam) are shown through XWayland, as in Sway: tiled, focused and
+made fullscreen like any other, their menus where they put them. It starts
+the first time one is opened, so it costs nothing until then; Cabpatch
+sets `DISPLAY` for the programs it starts. It needs Xwayland installed
+(`xorg-xwayland` on Arch, `xwayland` on Debian) and wlroots built with it
+(Arch's and Debian's are); `cabpatch msg xwayland?` says whether it's on.
+In Cabby style an X window gets Cabpatch's header unless it draws its own
+title. Rules match an X program by its class (`rule Steam float`).
+
 Ctrl+Alt+F1 to F12 change to another virtual terminal, as on any Linux
 desktop: a text console, or another desktop, and back again to Cabpatch's
 (started from tty1, it's Ctrl+Alt+F1). On a laptop whose top row is media
@@ -300,7 +310,7 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
-`animations MS`, `accessibility on|off` (`accessibility?`), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile|workspace N|follow` (how a program's
+`animations MS`, `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile|workspace N|follow` (how a program's
 windows are treated: `rule cabrider borderless`; `rule firefox workspace 3` opens its windows on workspace 3, wherever you are, and with `follow` takes you there; a dialog stays with its window), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
 `once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
@@ -325,7 +335,7 @@ GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 ## Still to come
 
 Screens' sizes and turning from the settings; Sway's splits and tabs, or
-something better; smarter tiling; XWayland, for programs that are only X11.
+something better; smarter tiling.
 
 For accessibility: the mouse's place, for a screen reader to read what's
 under it (`org.freedesktop.a11y.PointerLocator`); high contrast, larger

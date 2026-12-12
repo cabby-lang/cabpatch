@@ -15,8 +15,14 @@ void wayland.listen address wl_signal Signal, address wl_listener Listener, wl_n
 }
 
 // and not any more (C's wl_list_remove(&listener->link))
+// (one never listening, or not any more, is left: its link's empty)
 void wayland.unlisten address wl_listener Listener {
+	if Listener[0].Link.Next.is_none {
+		return
+	}
 	wl_list_remove addresses.of(Listener[0].Link)
+	Listener[0].Link.Next = addresses.none
+	Listener[0].Link.Prev = addresses.none
 }
 
 // where the struct a listener (or a list's link) is inside begins: its
