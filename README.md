@@ -328,7 +328,6 @@ Screens' sizes and turning from the settings; Sway's splits and tabs, or
 something better; smarter tiling; XWayland, for programs that are only X11.
 
 For accessibility: the mouse's place, for a screen reader to read what's
-under it (`org.freedesktop.a11y.PointerLocator`); cabbar's bar, launcher,
-control centre and notifications read part by part (they're drawn on
-canvases: Cabby needs a way to say what each part of one is); high
-contrast, larger text and cursor, sticky keys, and a magnifier.
+under it (`org.freedesktop.a11y.PointerLocator`); high contrast, larger
+text and cursor, sticky keys, and a magnifier. (cabbar's panels are read
+part by part already: Cabby 1.88.0.)
