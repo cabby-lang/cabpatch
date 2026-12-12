@@ -30,7 +30,7 @@ CFLAGS_C  := -I$(INCLUDE) -DWLR_USE_UNSTABLE $(shell pkg-config --cflags $(WLROO
 
 # what Cabpatch uses of wlroots (and what they need comes too)
 HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
-	wlr/backend.h wlr/render/allocator.h wlr/render/wlr_renderer.h wlr/util/log.h wlr/util/box.h \
+	wlr/backend.h wlr/backend/session.h wlr/render/allocator.h wlr/render/wlr_renderer.h wlr/util/log.h wlr/util/box.h \
 	wlr/types/wlr_compositor.h wlr/types/wlr_subcompositor.h wlr/types/wlr_data_device.h \
 	wlr/types/wlr_output.h wlr/types/wlr_output_layout.h wlr/types/wlr_scene.h \
 	wlr/types/wlr_input_device.h wlr/types/wlr_keyboard.h wlr/types/wlr_pointer.h \

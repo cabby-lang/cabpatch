@@ -222,6 +222,12 @@ covers the bar, and a launcher (fuzzel, wofi) has the keyboard while it's
 open. Waybar's `sway/…` modules ask Sway itself, so they show nothing here;
 the rest (clock, battery, network, sound, tray) work.
 
+Ctrl+Alt+F1 to F12 change to another virtual terminal, as on any Linux
+desktop: a text console, or another desktop, and back again to Cabpatch's
+(started from tty1, it's Ctrl+Alt+F1). On a laptop whose top row is media
+keys first, that's Ctrl+Alt+Fn+F2 and so on. They can't be bound to
+anything else, and work while the screen's locked too (the lock stays).
+
 ## Settings
 
 Cabpatch's settings are a Cabby program, `~/.config/cabpatch/config.cby`,

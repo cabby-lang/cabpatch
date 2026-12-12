@@ -39,6 +39,7 @@ struct server {
 	address Display
 	address Loop
 	address wlr_backend Backend
+	address wlr_session Session         // the seat's session (none: nested, or headless): Ctrl+Alt+F1... change to another virtual terminal
 	address wlr_renderer Renderer
 	address wlr_allocator Allocator
 	address wlr_scene Scene
@@ -1752,6 +1753,10 @@ void on_modifiers address Listener, address Data {
 	wlr_seat_keyboard_notify_modifiers S[0].Seat, addresses.of(K[0].Wlr[0].Modifiers)
 }
 
+// the keys xkb gives Ctrl+Alt+F1 to F12 (XKB_KEY_XF86Switch_VT_1 to 12)
+const unsigned int XF86_SWITCH_VT_1 = 0x1008FE01
+const unsigned int XF86_SWITCH_VT_12 = 0x1008FE0C
+
 void on_key address Listener, address Data {
 	address keyboard K = keyboard_of Listener, offsetof(keyboard, Key)
 	address wlr_keyboard_key_event Event = (address wlr_keyboard_key_event)Data
@@ -1759,6 +1764,17 @@ void on_key address Listener, address Data {
 	unsigned int Mods = wlr_keyboard_get_modifiers K[0].Wlr
 	bool Handled = false
 	idle_activity
+	// Ctrl+Alt+F1 to F12: to another virtual terminal (a text console, or
+	// another desktop), as on any Linux desktop; even while locked, as
+	// the lock stays when it comes back
+	if Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED && !S[0].Session.is_none && !K[0].Wlr[0].XkbState.is_none {
+		unsigned int Sym = xkb_state_key_get_one_sym K[0].Wlr[0].XkbState, Code
+		if Sym >= XF86_SWITCH_VT_1 && Sym <= XF86_SWITCH_VT_12 {
+			println "cabpatch: to virtual terminal", Sym - XF86_SWITCH_VT_1 + 1
+			wlr_session_change_vt S[0].Session, Sym - XF86_SWITCH_VT_1 + 1
+			return
+		}
+	}
 	// a screen reader's told of keys first, and those it grabs are its
 	// alone (the keyboard's state here is as it was before this key)
 	if S[0].Accessible && a11y.listening && !K[0].Wlr[0].XkbState.is_none {
@@ -2752,7 +2768,7 @@ int main int Argc, str Argv[] {
 
 	S[0].Display = wl_display_create
 	S[0].Loop = wl_display_get_event_loop S[0].Display
-	S[0].Backend = wlr_backend_autocreate S[0].Loop, addresses.none
+	S[0].Backend = wlr_backend_autocreate S[0].Loop, addresses.of(S[0].Session)
 	if S[0].Backend.is_none {
 		fail "can't start wlroots' backend (no screen, or no seat?)"
 	}
