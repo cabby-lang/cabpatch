@@ -1774,6 +1774,9 @@ void on_key address Listener, address Data {
 			}
 		}
 	}
+	if shell.has "CABPATCH_A11Y_DEBUG" {
+		stderr println "cabpatch: key " + Code.text + " to the window: " + (!Handled).text
+	}
 	if !Handled {
 		wlr_seat_set_keyboard S[0].Seat, K[0].Wlr
 		wlr_seat_keyboard_notify_key S[0].Seat, Event[0].TimeMsec, Event[0].Keycode, (unsigned int)Event[0].State
