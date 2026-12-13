@@ -354,6 +354,133 @@ bool config.write_new const str &Style {
 	return true
 }
 
+// ---- settings new since a config was written, added to it
+
+// the setting a line sets: "\tcabpatch.gap 10" is gap ("": none; only a
+// main's own lines, a tab in)
+static str setting_of const str &Line {
+	if !Line.starts_with "\tcabpatch." {
+		return ""
+	}
+	str Rest = Line[10 to]
+	long End = 0
+	while End < Rest.length && (Rest[End] == '_' || (Rest[End] >= 'a' && Rest[End] <= 'z') || (Rest[End] >= '0' && Rest[End] <= '9')) {
+		End++
+	}
+	return End == 0 ? "" : Rest[0 to End - 1]
+}
+
+// whether a config sets it anywhere (cabpatch.gap, not cabpatch.gaps)
+static bool sets const str &Text, const str &Name {
+	str Call = "cabpatch." + Name
+	long From = 0
+	while From < Text.length {
+		long Found = Text[From to].find(Call)
+		if Found < 0 {
+			return false
+		}
+		long After = From + Found + Call.length
+		if After >= Text.length {
+			return true
+		}
+		char C = Text[After]
+		if !(C == '_' || (C >= 'a' && C <= 'z') || (C >= '0' && C <= '9')) {
+			return true
+		}
+		From = After
+	}
+	return false
+}
+
+// settings there can be many of (a key bound, a rule, a program
+// started), not added: yours are yours
+static bool many const str &Name {
+	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "color", "keyboard"}
+	for M in Many {
+		if M == Name {
+			return true
+		}
+	}
+	return false
+}
+
+// (Cabpatch's version, as cabpatch.cby says it: set by main)
+static str config_version {
+	return shell.has("CABPATCH_VERSION") ? shell.get("CABPATCH_VERSION") : "now"
+}
+
+// The settings Cabpatch has now that a config doesn't set, with what's
+// said of each, added at the end of its main (before its `return 0`), set
+// as a new config of its style would set them: so a config written by an
+// older Cabpatch has the new ones to change, and keeps all of its own. The
+// one before kept as config.cby.before-update. Whether any were added.
+bool config.update const str &Path {
+	if !files.exists Path {
+		return false
+	}
+	str Text = files.read Path
+	str Style = Text.contains("cabpatch.style \"cabby\"") ? "cabby" : "minimal"
+	str Template = Style == "cabby" ? embedded.cabby : embedded.minimal
+	str Added = ""
+	list str Said        // (the comment lines just before a setting: what's said of it)
+	list str Names
+	for Line in Template.split "\n" {
+		str T = Line.trim
+		if T.starts_with "//" {
+			Said.add Line.copy
+			continue
+		}
+		str Name = setting_of Line
+		if Name.length > 0 && !many(Name) && !sets(Text, Name) {
+			bool Twice = false
+			for N in Names {
+				Twice = Twice || N == Name
+			}
+			if !Twice {
+				Names.add Name.copy
+				for Comment in Said {
+					// (a section's heading, "// ---- looks", isn't this one's)
+					if !Comment.trim.starts_with "// ----" {
+						Added = Added + Comment + "\n"
+					}
+				}
+				Added = Added + Line + "\n"
+			}
+		}
+		Said.clear
+	}
+	if Names.length == 0 {
+		return false
+	}
+	// (the last `return 0`: main's)
+	long End = -1
+	long From = 0
+	while From < Text.length {
+		long Found = Text[From to].find("\treturn 0")
+		if Found < 0 {
+			break
+		}
+		End = From + Found
+		From = End + 1
+	}
+	if End < 0 {
+		println "cabpatch: settings new in this Cabpatch, not in your config.cby (it has no `return 0` to add them before): " + Names.join(", ")
+		return false
+	}
+	str Heading = "\t// ---- new in Cabpatch " + config_version + ", added to your settings (" + Names.join(", ") + "):\n\t// change them as you like; they won't be added again\n"
+	str Updated = Text[0 to End - 1] + Heading + Added + "\n" + Text[End to]
+	files.write Path + ".before-update", Text else {
+		println "cabpatch: can't keep a copy of config.cby, so it's left as it is"
+		return false
+	}
+	files.write Path, Updated else {
+		println "cabpatch: can't add the new settings to", Path
+		return false
+	}
+	println "cabpatch: new settings added to your config.cby: " + Names.join(", ") + " (the one before kept as config.cby.before-update)"
+	return true
+}
+
 // the config to run: Chosen (cabpatch -c), or the usual one; cabpatch.cby
 // written beside it, and the usual one written if it isn't there yet, in
 // Style ("": asked)
@@ -369,6 +496,9 @@ void config.prepare const str &Chosen, const str &Style {
 	}
 	files.write Folder + "/cabpatch.cby", embedded.helper else {
 		stderr println "cabpatch: can't write", Folder + "/cabpatch.cby"
+	}
+	if files.exists Path {
+		config.update Path
 	}
 	if Chosen.length == 0 && !files.exists(Path) {
 		str Which = config.choose_style Style
