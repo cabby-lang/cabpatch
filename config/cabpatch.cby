@@ -173,6 +173,13 @@ void cabpatch.animations int Milliseconds {
 	set "animations " + Milliseconds.text
 }
 
+// the keys go to the window the pointer moves into (true, as Sway's);
+// false: only to one clicked, or moved to with the keys. Not while
+// accessibility's on.
+void cabpatch.focus_follows_mouse bool On {
+	set "focus_follows_mouse " + (On ? "on" : "off")
+}
+
 // accessibility: true starts the screen reader (Orca, if it's installed),
 // asks the programs started after it to be readable, plays a sound once
 // the desktop's ready, and turns animations off. Put it first in
@@ -183,7 +190,7 @@ void cabpatch.accessibility bool On {
 
 // whether accessibility's on
 bool cabpatch.accessible {
-	return cabpatch.run("accessibility?").trim == "on"
+	return cabpatch.run("accessibility?").starts_with("on")
 }
 
 // how opaque windows are: 1.0 solid, 0.95 a little see-through (the
