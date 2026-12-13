@@ -1765,6 +1765,18 @@ void on_request_fullscreen address Listener, address Data {
 	arrange
 }
 
+// whether the Xwayland program's here (wlroots starts it when an X
+// program first comes: without it, they fail)
+bool xwayland_installed {
+	list str Dirs = (shell.has("PATH") ? shell.get("PATH") : "/usr/bin").split(":")
+	for Dir in Dirs {
+		if Dir.length > 0 && files.exists(Dir + "/Xwayland") {
+			return true
+		}
+	}
+	return files.exists "/usr/bin/Xwayland"
+}
+
 // a window's surface (none: an X window's, not yet come)
 address wlr_surface surface_of address window W {
 	if !W[0].Xw.is_none {
@@ -2766,7 +2778,8 @@ str run_command str Line {
 		if S[0].Xwayland.is_none {
 			return xwayland.built ? "off (can't be started)\n" : "off (wlroots was built without it)\n"
 		}
-		return "on " + xwayland.display(S[0].Xwayland) + "\n"
+		str On = "on " + xwayland.display(S[0].Xwayland)
+		return xwayland_installed ? On + "\n" : On + " (but Xwayland isn't installed: xorg-xwayland on Arch, xwayland on Debian)\n"
 	} else if Verb == "accessibility?" {
 		// (and how many screen readers are told of keys, if any)
 		int Told = a11y.clients
@@ -3150,8 +3163,11 @@ int main int Argc, str Argv[] {
 		wayland.listen xwayland.signal(S[0].Xwayland, "ready"), addresses.of(S[0].XwaylandReady), on_xwayland_ready
 		wayland.listen xwayland.signal(S[0].Xwayland, "new_surface"), addresses.of(S[0].NewXSurface), on_new_xsurface
 		shell.set "DISPLAY", xwayland.display(S[0].Xwayland)
+		if !xwayland_installed {
+			println "cabpatch: Xwayland isn't installed (xorg-xwayland on Arch, xwayland on Debian): X11 programs won't start"
+		}
 	} else if xwayland.built {
-		println "cabpatch: XWayland can't be started (is Xwayland installed?): X11 programs won't show"
+		println "cabpatch: XWayland can't be started: X11 programs won't show"
 	}
 
 	keys.defaults
