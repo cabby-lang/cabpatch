@@ -22,6 +22,9 @@ int main {
 	// started below is readable.
 	cabpatch.accessibility false
 
+	// ---- the keys go to the window the pointer moves into (false: to one clicked)
+	cabpatch.focus_follows_mouse true
+
 	// ---- looks (Catppuccin Mocha's colors, as cabbar's)
 	cabpatch.style "cabby"
 	cabpatch.corners 10
