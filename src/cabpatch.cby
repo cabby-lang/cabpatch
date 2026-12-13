@@ -2887,6 +2887,27 @@ str run_command str Line {
 			}
 		}
 		return Out
+	} else if Verb == "keys?" {
+		// what the keyboard's keys go to now: a window (its program), a
+		// panel (its namespace), the lock, or nothing
+		address wlr_surface Has = S[0].Seat[0].KeyboardState.FocusedSurface
+		if Has.is_none {
+			return "nothing\n"
+		}
+		if S[0].Locked {
+			return "the lock\n"
+		}
+		for L in layers {
+			if (address char)L[0].Wlr[0].Surface == (address char)Has {
+				return "panel " + addresses.text(L[0].Wlr[0].Namespace) + "\n"
+			}
+		}
+		for W in windows {
+			if (address char)surface_of(W) == (address char)Has {
+				return "window " + app_id(W) + "\n"
+			}
+		}
+		return "a surface that's none of these (a popup?)\n"
 	} else if Verb == "layers" {
 		str Out = ""
 		for L in layers {
@@ -3056,6 +3077,7 @@ int main int Argc, str Argv[] {
 		return 2
 	}
 	// (a first config is asked for now, before the screen's taken)
+	shell.set "CABPATCH_VERSION", VERSION
 	config.prepare Config, Style
 	keep_a_log
 

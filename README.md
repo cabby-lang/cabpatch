@@ -232,6 +232,14 @@ sets `DISPLAY` for the programs it starts. It needs Xwayland installed
 In Cabby style an X window gets Cabpatch's header unless it draws its own
 title. Rules match an X program by its class (`rule Steam float`).
 
+**Updating Cabpatch keeps your settings.** When a new Cabpatch has
+settings your config.cby doesn't set yet, it adds them as it starts, at
+the end of your settings (before `return 0`), each as a new config would
+set it with what's said of it, under a line saying what was added; the
+file as it was is kept as config.cby.before-update. Nothing of yours is
+changed, and only settings there's one of are added (not key bindings,
+rules or programs started: yours are yours).
+
 Ctrl+Alt+F1 to F12 change to another virtual terminal, as on any Linux
 desktop: a text console, or another desktop, and back again to Cabpatch's
 (started from tty1, it's Ctrl+Alt+F1). On a laptop whose top row is media
@@ -311,7 +319,7 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
-`animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile|workspace N|follow` (how a program's
+`animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `keys?` (what the keys go to now), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|float|tile|workspace N|follow` (how a program's
 windows are treated: `rule cabrider borderless`; `rule firefox workspace 3` opens its windows on workspace 3, wherever you are, and with `follow` takes you there; a dialog stays with its window), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `reload`,
 `once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
