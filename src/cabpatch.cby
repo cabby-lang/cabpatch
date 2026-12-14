@@ -2430,19 +2430,27 @@ void set_accessibility bool On {
 	P.start "{ " + Script + "} >>/dev/fd/" + Output.text + " 2>&1"
 }
 
-// Started unless it's running: the shell it's run in keeps its process id
-// in a file of this Cabpatch's (by its own id, so another's or one from
-// before isn't taken for it), named for the command, while it runs.
+// Started unless it's running, or has run and done its work: the shell
+// it's run in keeps its process id in a file of this Cabpatch's (by its
+// own id, so another's or one from before isn't taken for it), named for
+// the command, while it runs. Ended within 5 seconds, it did what it's for
+// (a setting made, as gsettings): "done" is kept, and it's not started
+// again. Ended after, it was a program that stays (cabbar, its wallpaper),
+// killed or gone wrong: the file goes, and it's started again when asked
+// (a reload, Mod+Shift+r).
 void spawn_once str Command {
 	long Sum = 7
 	for i in Command.length {
 		Sum = (Sum * 31 + (long)Command[i]) % 1000000007
 	}
 	str Kept = "\"${XDG_RUNTIME_DIR:-/tmp}/cabpatch-once." + os.pid.text + "." + Sum.text + "\""
+	str Check = "if [ -f " + Kept + " ]; then Was=$(cat " + Kept + "); if [ \"$Was\" = done ] || kill -0 \"$Was\" 2>/dev/null; then exit 0; fi; fi\n"
+	str Ran = "Began=$(date +%s)\necho $$ >" + Kept + "\n{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1\n"
+	str After = "if [ $(( $(date +%s) - Began )) -lt 5 ]; then echo done >" + Kept + "; else rm -f " + Kept + "; fi"
 	println "cabpatch: starting " + Command + " (unless it's running)"
 	process P
 	P.detach
-	P.start "if [ -f " + Kept + " ] && kill -0 \"$(cat " + Kept + ")\" 2>/dev/null; then exit 0; fi\necho $$ >" + Kept + "\n{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1\nrm -f " + Kept
+	P.start Check + Ran + After
 }
 
 void spawn str Command {
