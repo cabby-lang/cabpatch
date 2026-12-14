@@ -392,6 +392,42 @@ static bool sets const str &Text, const str &Name {
 	return false
 }
 
+// whether a setting's line gives only what's written in it: numbers, text
+// in quotes, true or false (not a name of the config's own, as Mod, which a
+// config written before might not have)
+static bool literal const str &Line {
+	str Rest = Line.trim
+	long Space = Rest.find " "
+	if Space < 0 {
+		return true
+	}
+	Rest = Rest[Space + 1 to]
+	bool Quoted = false
+	str Word = ""
+	for i in Rest.length {
+		char C = Rest[i]
+		if C == '"' {
+			Quoted = !Quoted
+			continue
+		}
+		if Quoted {
+			continue
+		}
+		if C == '/' && i + 1 < Rest.length && Rest[i + 1] == '/' {
+			break
+		}
+		if C == '_' || (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') {
+			Word = Word + Rest[i to i]
+		} else {
+			if Word.length > 0 && Word != "true" && Word != "false" {
+				return false
+			}
+			Word = ""
+		}
+	}
+	return Word.length == 0 || Word == "true" || Word == "false"
+}
+
 // settings there can be many of (a key bound, a rule, a program
 // started), not added: yours are yours
 static bool many const str &Name {
@@ -431,7 +467,7 @@ bool config.update const str &Path {
 			continue
 		}
 		str Name = setting_of Line
-		if Name.length > 0 && !many(Name) && !sets(Text, Name) {
+		if Name.length > 0 && !many(Name) && !sets(Text, Name) && literal(Line) {
 			bool Twice = false
 			for N in Names {
 				Twice = Twice || N == Name
@@ -497,7 +533,9 @@ void config.prepare const str &Chosen, const str &Style {
 	files.write Folder + "/cabpatch.cby", embedded.helper else {
 		stderr println "cabpatch: can't write", Folder + "/cabpatch.cby"
 	}
-	if files.exists Path {
+	// (yours, the usual one: one given with -c is another program's, as the
+	// login screen's, and left as it is)
+	if Chosen.length == 0 && files.exists(Path) {
 		config.update Path
 	}
 	if Chosen.length == 0 && !files.exists(Path) {
