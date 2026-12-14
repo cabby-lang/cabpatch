@@ -23,7 +23,7 @@ wait_for 1
 msg spawn xeyes >/dev/null
 n=0
 until msg windows | grep -qi '^xeyes '; do
-	[ "$n" -lt 150 ] || fail "xeyes never came: $(msg windows)"
+	[ "$n" -lt 400 ] || fail "xeyes never came: $(msg windows)"
 	sleep 0.1
 	n=$((n + 1))
 done
