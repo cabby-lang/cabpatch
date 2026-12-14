@@ -16,6 +16,7 @@
 use addresses
 use processes
 use shell
+use os
 use files
 use directories
 use math
@@ -2429,6 +2430,21 @@ void set_accessibility bool On {
 	P.start "{ " + Script + "} >>/dev/fd/" + Output.text + " 2>&1"
 }
 
+// Started unless it's running: the shell it's run in keeps its process id
+// in a file of this Cabpatch's (by its own id, so another's or one from
+// before isn't taken for it), named for the command, while it runs.
+void spawn_once str Command {
+	long Sum = 7
+	for i in Command.length {
+		Sum = (Sum * 31 + (long)Command[i]) % 1000000007
+	}
+	str Kept = "\"${XDG_RUNTIME_DIR:-/tmp}/cabpatch-once." + os.pid.text + "." + Sum.text + "\""
+	println "cabpatch: starting " + Command + " (unless it's running)"
+	process P
+	P.detach
+	P.start "if [ -f " + Kept + " ] && kill -0 \"$(cat " + Kept + ")\" 2>/dev/null; then exit 0; fi\necho $$ >" + Kept + "\n{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1\nrm -f " + Kept
+}
+
 void spawn str Command {
 	// (in the log: what was started, and so what it says after is whose)
 	println "cabpatch: starting " + Command
@@ -2567,17 +2583,10 @@ str run_command str Line {
 	if Verb == "spawn" {
 		spawn Rest
 	} else if Verb == "once" {
-		// once COMMAND: spawned the first time it's asked, not on reloads
-		// (as Sway's exec, where spawn is its exec_always); the ones spawned
-		// are kept in the environment, as text can't be a global
-		str Done = shell.has("CABPATCH_ONCE") ? shell.get("CABPATCH_ONCE") : ""
-		for Line in Done.split "\n" {
-			if Line == Rest {
-				return ""
-			}
-		}
-		shell.set "CABPATCH_ONCE", Done + Rest + "\n"
-		spawn Rest
+		// once COMMAND: started unless it's running already: not again on
+		// reloads (as Sway's exec, where spawn is its exec_always), but
+		// again once it's ended, as cabbar killed and Mod+Shift+r
+		spawn_once Rest
 	} else if Verb == "close" {
 		if !F.is_none {
 			close_window F

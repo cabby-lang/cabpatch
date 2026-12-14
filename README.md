@@ -136,6 +136,8 @@ config.cby for the Super key instead):
 | Alt+d | the programs: the launcher (Cabby style), or the menu (minimal) |
 | Alt+Shift+f | CabRider, the file browser |
 | Alt+Shift+h | the keys, in cabbar's help (`cabbar keys`) |
+| Alt+c | cabbar's control centre, with the keys (Tab, the arrows, Enter, Escape) |
+| Alt+n | cabbar's notifications, with the keys |
 | Alt+Shift+q | close the window |
 | Alt+Shift+e | lock, log out, restart or power off |
 | Alt+Left, Right, Up, Down | focus the window that way |
