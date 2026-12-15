@@ -125,6 +125,15 @@ without asking, and `./cabpatch --new-config minimal` (or `cabby`) writes
 the other style's config later, keeping yours as `config.cby.old`. Both
 need [cabbar](https://github.com/cabby-lang/cabbar) installed.
 
+A login screen (Cabgreet, or any that lists `/usr/share/wayland-sessions`)
+offers both: **Cabpatch (Cabby style)** runs `cabpatch --style cabby`, and
+**Cabpatch (minimal)** runs `cabpatch --style minimal`. The style chosen is
+the one you get: if `config.cby` is in the other style, that style has its
+own config beside it, `config-cabby.cby` or `config-minimal.cby`, written
+the first time it's chosen and kept after, so each keeps its settings.
+Cabgreet remembers which you chose last, and has it chosen first next
+time.
+
 ## Keys
 
 The keys a first config binds (Alt with them; `str Mod = "Super"` in

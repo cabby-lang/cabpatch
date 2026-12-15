@@ -520,8 +520,23 @@ bool config.update const str &Path {
 // the config to run: Chosen (cabpatch -c), or the usual one; cabpatch.cby
 // written beside it, and the usual one written if it isn't there yet, in
 // Style ("": asked)
+// the style a config is written in (by its cabpatch.style line)
+str config.style_of const str &Path {
+	return files.read(Path).contains("cabpatch.style \"cabby\"") ? "cabby" : "minimal"
+}
+
+// The config to run, made ready: the usual one (config.cby), updated with
+// the settings new in this Cabpatch, or a first one written. Started with
+// --style (a login screen's two sessions, Cabby style and minimal) and the
+// usual one in the other style, it's that style's own: config-cabby.cby or
+// config-minimal.cby beside it, written the first time. So each style keeps
+// its settings, and the one chosen at login is the one you get.
 void config.prepare const str &Chosen, const str &Style {
 	str Path = Chosen.length > 0 ? Chosen.copy : folder + "/config.cby"
+	if Chosen.length == 0 && Style.length > 0 && files.exists(Path) && config.style_of(Path) != Style {
+		Path = folder + "/config-" + Style + ".cby"
+		println "cabpatch: the " + Style + " style asked for, and config.cby is the other: " + Path
+	}
 	shell.set "CABPATCH_CONFIG", Path
 	str Folder = folder_of Path
 	if !directories.exists(Folder) {

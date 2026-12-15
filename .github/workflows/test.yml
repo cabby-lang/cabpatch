@@ -42,6 +42,7 @@ jobs:
           make install DESTDIR=$PWD/installed
           test -x installed/usr/local/bin/cabpatch
           test -f installed/usr/share/wayland-sessions/cabpatch.desktop
+          test -f installed/usr/share/wayland-sessions/cabpatch-minimal.desktop
       - name: Tiling
         run: cabby tests/tiling.cby | diff -u tests/tiling.expected -
       - name: Run it, with no screen

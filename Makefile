@@ -141,9 +141,10 @@ test: cabpatch
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch
 	install -Dm644 cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch.desktop
+	install -Dm644 cabpatch-minimal.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop
+	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch

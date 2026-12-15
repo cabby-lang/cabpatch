@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Cabpatch (minimal)
+Comment=A tiling Wayland window manager, written in Cabby: as a fresh Sway, square windows whose programs draw their own titles
+Exec=cabpatch --style minimal
+Type=Application
+DesktopNames=cabpatch
