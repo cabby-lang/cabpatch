@@ -25,7 +25,7 @@ cabby -c "$HERE/dnd/source.cby" -o "$XDG_RUNTIME_DIR/source"
 cabby -c "$HERE/dnd/taker.cby" -o "$XDG_RUNTIME_DIR/taker"
 msg spawn "DRAG_FROM=$DRAG_FROM $XDG_RUNTIME_DIR/source 2>$XDG_RUNTIME_DIR/source.log" >/dev/null
 wait_for 1
-msg spawn "$XDG_RUNTIME_DIR/taker 2>$XDG_RUNTIME_DIR/taker.log" >/dev/null
+msg spawn "CABBY_DEBUG=drops $XDG_RUNTIME_DIR/taker 2>$XDG_RUNTIME_DIR/taker.log" >/dev/null
 wait_for 2
 said() {
 	echo "--- windows"; msg windows
