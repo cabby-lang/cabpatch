@@ -138,6 +138,7 @@ test: cabpatch
 	tests/focus_mouse.sh ./cabpatch
 	tests/once.sh ./cabpatch
 	tests/dnd.sh ./cabpatch
+	tests/pass.sh ./cabpatch
 
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch

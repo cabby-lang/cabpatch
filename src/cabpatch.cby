@@ -92,6 +92,7 @@ struct server {
 	wl_listener NewLock
 	address wlr_session_lock_v1 Lock    // the lock program's (none: it's gone, or never was)
 	bool Locked                         // (stays so if the lock program dies: a new one can unlock)
+	long PassUntil                      // (msg pass_next) till then, the next key goes to the window, not to what it's bound to
 	address wlr_scene_tree LockTree
 	address wlr_scene_rect LockCover
 	wl_listener LockNewSurface
@@ -2094,7 +2095,19 @@ void on_key address Listener, address Data {
 			return
 		}
 	}
-	if Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED && !S[0].Locked {
+	// a key asked for by the window (msg pass_next: Cabsettings, waiting for
+	// new keys for something): given to it, even if it's bound; a modifier
+	// on its own doesn't count, as it's held for the key that does
+	bool Pass = false
+	if S[0].PassUntil > 0 && Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED && !K[0].Wlr[0].XkbState.is_none {
+		unsigned int Sym = xkb_state_key_get_one_sym K[0].Wlr[0].XkbState, Code
+		bool Modifier = (Sym >= 0xffe1 && Sym <= 0xffee) || Sym == 0xfe03 || Sym == 0xfe11
+		if !Modifier {
+			Pass = now_ms <= S[0].PassUntil
+			S[0].PassUntil = 0
+		}
+	}
+	if Event[0].State == WL_KEYBOARD_KEY_STATE_PRESSED && !S[0].Locked && !Pass {
 		// its key as unshifted (Super+Shift+1 is 1, not !), matched to a binding
 		int N = xkb_keymap_key_get_syms_by_level K[0].Wlr[0].Keymap, Code, 0, 0, addresses.of(S[0].Syms)
 		address unsigned int Syms = (address unsigned int)S[0].Syms
@@ -2993,6 +3006,10 @@ str run_command str Line {
 		}
 	} else if Verb == "keys" {
 		return keys.describe
+	} else if Verb == "pass_next" {
+		// the next key (within 15 seconds) to the window with the keys,
+		// whatever it's bound to: a settings program asking for new keys
+		S[0].PassUntil = now_ms + 15000
 	} else if Verb == "reload" {
 		keys.clear
 		rules.clear
