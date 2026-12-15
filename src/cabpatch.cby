@@ -132,6 +132,19 @@ struct server {
 	wl_listener CursorFrame
 	wl_listener RequestCursor
 	wl_listener RequestSetSelection
+	// drag and drop between programs: asked for, begun, ended; the icon
+	// dragged (a program's, following the pointer)
+	wl_listener RequestStartDrag
+	wl_listener StartDrag
+	wl_listener DragDestroy
+	address wlr_scene_tree DragIcons
+	address wlr_scene_tree DragIcon
+	// a button held on a window: the pointer stays its (as with every
+	// desktop), wherever the mouse goes, until every button's let go
+	int ButtonsDown
+	bool Holding
+	double HeldX                        // where the pressed surface's top left is, on the screen
+	double HeldY
 	// (for C to write into)
 	timespec Now
 	float Fade
@@ -1776,7 +1789,7 @@ void on_request_fullscreen address Listener, address Data {
 // whether the Xwayland program's here (wlroots starts it when an X
 // program first comes: without it, they fail)
 bool xwayland_installed {
-	list str Dirs = (shell.has("PATH") ? shell.get("PATH") : "/usr/bin").split(":")
+	list str Dirs = (shell.has("PATH") ? shell.get("PATH") : "/usr/bin").split ":"
 	for Dir in Dirs {
 		if Dir.length > 0 && files.exists(Dir + "/Xwayland") {
 			return true
@@ -2233,15 +2246,26 @@ void pointer_moved unsigned int Time {
 		grab_moved
 		return
 	}
+	place_drag_icon
+	// (a button held on a window: still its, out past its edges too, where
+	// a program sees a drag go out of it)
+	if S[0].Holding && !dragging_between {
+		wlr_seat_pointer_notify_motion S[0].Seat, Time, S[0].Cursor[0].X - S[0].HeldX, S[0].Cursor[0].Y - S[0].HeldY
+		return
+	}
 	address wlr_surface Surface
 	address window W = under Surface
 	if (address char)W != (address char)S[0].Hovered {
 		S[0].Hovered = W
-		follow_mouse W
+		// (not while something's dragged over windows: the keys stay)
+		if !dragging_between {
+			follow_mouse W
+		}
 	}
 	if Surface.is_none {
 		wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, "default"
-		wlr_seat_pointer_clear_focus S[0].Seat
+		// (through the seat's grab: a drag is told it's over nothing)
+		wlr_seat_pointer_notify_clear_focus S[0].Seat
 		return
 	}
 	wlr_seat_pointer_notify_enter S[0].Seat, Surface, S[0].Sx, S[0].Sy
@@ -2275,8 +2299,13 @@ void on_cursor_motion_absolute address Listener, address Data {
 
 void on_cursor_button address Listener, address Data {
 	address wlr_pointer_button_event Event = (address wlr_pointer_button_event)Data
+	button_event Event[0].TimeMsec, Event[0].Button, (int)Event[0].State
+}
+
+// a button pressed or let go (a mouse's, or `msg button`'s, for tests)
+void button_event unsigned int Time, unsigned int Button, int State {
 	idle_activity
-	bool Pressed = Event[0].State == WL_POINTER_BUTTON_STATE_PRESSED
+	bool Pressed = State == (int)WL_POINTER_BUTTON_STATE_PRESSED
 	// a drag let go of (the program never saw it begin)
 	if !Pressed && S[0].Grab != NO_GRAB {
 		end_grab
@@ -2284,15 +2313,30 @@ void on_cursor_button address Listener, address Data {
 	}
 	// the drag modifier held (Alt): the window under the pointer moved
 	// (the left button) or resized (the right), not clicked
-	if Pressed && !S[0].Locked && drag_held && (Event[0].Button == LEFT_BUTTON || Event[0].Button == RIGHT_BUTTON) {
+	if Pressed && !S[0].Locked && drag_held && (Button == LEFT_BUTTON || Button == RIGHT_BUTTON) {
 		address wlr_surface Surface
 		address window W = under Surface
 		if !W.is_none {
-			begin_grab W, Event[0].Button == LEFT_BUTTON ? MOVING : RESIZING, 0
+			begin_grab W, Button == LEFT_BUTTON ? MOVING : RESIZING, 0
 			return
 		}
 	}
-	wlr_seat_pointer_notify_button S[0].Seat, Event[0].TimeMsec, Event[0].Button, Event[0].State
+	wlr_seat_pointer_notify_button S[0].Seat, Time, Button, State
+	// (held: the surface pressed keeps the pointer till they're all let go)
+	if Pressed {
+		if S[0].ButtonsDown == 0 && !S[0].Seat[0].PointerState.FocusedSurface.is_none {
+			S[0].Holding = true
+			S[0].HeldX = S[0].Cursor[0].X - S[0].Seat[0].PointerState.Sx
+			S[0].HeldY = S[0].Cursor[0].Y - S[0].Seat[0].PointerState.Sy
+		}
+		S[0].ButtonsDown++
+	} else if S[0].ButtonsDown > 0 {
+		S[0].ButtonsDown--
+		if S[0].ButtonsDown == 0 && S[0].Holding {
+			S[0].Holding = false
+			pointer_moved Time
+		}
+	}
 	if S[0].Locked {
 		return
 	}
@@ -2306,7 +2350,7 @@ void on_cursor_button address Listener, address Data {
 			focus W
 			if Close {
 				close_window W
-			} else if Event[0].Button == LEFT_BUTTON {
+			} else if Button == LEFT_BUTTON {
 				// (a header held: the window dragged by it)
 				begin_grab W, MOVING, 0
 			}
@@ -2354,6 +2398,58 @@ void on_request_cursor address Listener, address Data {
 void on_request_set_selection address Listener, address Data {
 	address wlr_seat_request_set_selection_event Event = (address wlr_seat_request_set_selection_event)Data
 	wlr_seat_set_selection S[0].Seat, Event[0].Source, Event[0].Serial
+}
+
+// ---- drag and drop between programs (files from CabRider to Firefox): a
+// program asks to begin a drag, for a press of the mouse's it was given
+// (its serial says which). Begun, wlroots' drag has the pointer: the
+// program under it is told what's offered, and given it when the button's
+// let go. The icon the program gives follows the pointer.
+
+void on_request_start_drag address Listener, address Data {
+	address wlr_seat_request_start_drag_event Event = (address wlr_seat_request_start_drag_event)Data
+	if wlr_seat_validate_pointer_grab_serial S[0].Seat, Event[0].Origin, Event[0].Serial {
+		wlr_seat_start_pointer_drag S[0].Seat, Event[0].Drag, Event[0].Serial
+		return
+	}
+	// (not for a press it had: no drag)
+	println "cabpatch: a drag asked for, not for a press of the mouse's: not begun"
+	if !Event[0].Drag[0].Source.is_none {
+		wlr_data_source_destroy Event[0].Drag[0].Source
+	}
+}
+
+void on_start_drag address Listener, address Data {
+	address wlr_drag Drag = (address wlr_drag)Data
+	S[0].DragIcon = addresses.none
+	if !Drag[0].Icon.is_none {
+		S[0].DragIcon = wlr_scene_drag_icon_create S[0].DragIcons, Drag[0].Icon
+		place_drag_icon
+	}
+	wayland.listen addresses.of(Drag[0].Events.Destroy), addresses.of(S[0].DragDestroy), on_drag_destroy
+}
+
+// the drag over (dropped, or let go of where nothing takes it): its icon's
+// gone with it, and the pointer's given back to what's under it
+void on_drag_destroy address Listener, address Data {
+	wayland.unlisten addresses.of(S[0].DragDestroy)
+	S[0].DragIcon = addresses.none
+	// (the drag had the button: let go now, the pointer's no one's)
+	S[0].ButtonsDown = 0
+	S[0].Holding = false
+	pointer_moved 0
+}
+
+// the dragged icon, where the pointer is
+void place_drag_icon {
+	if !S[0].DragIcon.is_none {
+		wlr_scene_node_set_position addresses.of(S[0].DragIcon[0].Node), (int)S[0].Cursor[0].X, (int)S[0].Cursor[0].Y
+	}
+}
+
+// whether something's being dragged between programs now
+bool dragging_between {
+	return !S[0].Seat[0].Drag.is_none
 }
 
 // ---- commands: from keys, and from cabpatch msg (ipc.cby). What each
@@ -2780,10 +2876,17 @@ str run_command str Line {
 			return "milliseconds, 0 (none) to 2000\n"
 		}
 		S[0].AnimationMs = Rest.to_int
+	} else if Verb == "button" && Words.length == 2 && (Words[1] == "down" || Words[1] == "up") {
+		// button down|up: the left button pressed or let go, as the mouse's
+		// would be (for tests and scripts: a drag between programs)
+		button_event (unsigned int)now_ms, LEFT_BUTTON, Words[1] == "down" ? (int)WL_POINTER_BUTTON_STATE_PRESSED : 0
+		wlr_seat_pointer_notify_frame S[0].Seat
 	} else if Verb == "pointer" && Words.length == 3 && Words[1].is_int && Words[2].is_int {
 		// pointer X Y: the pointer moved there (as the mouse would: for tests and scripts)
 		wlr_cursor_warp S[0].Cursor, addresses.none, Words[1].to_int, Words[2].to_int
-		pointer_moved 0
+		pointer_moved (unsigned int)now_ms
+		// (a frame, as a mouse sends: a program may wait for one to act)
+		wlr_seat_pointer_notify_frame S[0].Seat
 	} else if Verb == "focus_follows_mouse" {
 		// focus_follows_mouse on: the keys go to the window the pointer moves into
 		if Rest != "on" && Rest != "off" {
@@ -3159,6 +3262,8 @@ int main int Argc, str Argv[] {
 	S[0].LayerTop = wlr_scene_tree_create Root
 	S[0].LayerOverlay = wlr_scene_tree_create Root
 	S[0].Popups = wlr_scene_tree_create Root
+	// (what's dragged between programs: over the windows and their menus)
+	S[0].DragIcons = wlr_scene_tree_create Root
 	// (over everything: the lock, and a black cover under it)
 	S[0].LockTree = wlr_scene_tree_create Root
 	float Black[4] = { 0.0, 0.0, 0.0, 1.0 }
@@ -3199,9 +3304,15 @@ int main int Argc, str Argv[] {
 
 	wayland.listen addresses.of(S[0].Backend[0].Events.NewInput), addresses.of(S[0].NewInput), on_new_input
 	S[0].Seat = wlr_seat_create S[0].Display, "seat0"
+	// (a pointer from the start, as every desktop has, mouse or not: with no
+	// input device yet, as headless, the seat said it had nothing, and
+	// programs never asked for a pointer, nor heard one)
+	seat_capabilities
 	wayland.listen addresses.of(S[0].Seat[0].Events.RequestSetCursor), addresses.of(S[0].RequestCursor), on_request_cursor
 	address wl_signal Selection = addresses.of S[0].Seat[0].Events.RequestSetSelection
 	wayland.listen Selection, addresses.of(S[0].RequestSetSelection), on_request_set_selection
+	wayland.listen addresses.of(S[0].Seat[0].Events.RequestStartDrag), addresses.of(S[0].RequestStartDrag), on_request_start_drag
+	wayland.listen addresses.of(S[0].Seat[0].Events.StartDrag), addresses.of(S[0].StartDrag), on_start_drag
 
 	// XWayland, for X11 programs: started when the first one comes
 	S[0].Xwayland = xwayland.start S[0].Display, S[0].Compositor
@@ -3272,6 +3383,8 @@ int main int Argc, str Argv[] {
 	wayland.unlisten addresses.of(S[0].NewVirtualKeyboard)
 	wayland.unlisten addresses.of(S[0].RequestCursor)
 	wayland.unlisten addresses.of(S[0].RequestSetSelection)
+	wayland.unlisten addresses.of(S[0].RequestStartDrag)
+	wayland.unlisten addresses.of(S[0].StartDrag)
 	wayland.unlisten addresses.of(S[0].NewOutput)
 	wlr_scene_node_destroy addresses.of(S[0].Scene[0].Tree.Node)
 	wlr_xcursor_manager_destroy S[0].CursorManager

@@ -137,6 +137,7 @@ test: cabpatch
 	tests/xwayland.sh ./cabpatch
 	tests/focus_mouse.sh ./cabpatch
 	tests/once.sh ./cabpatch
+	tests/dnd.sh ./cabpatch
 
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch

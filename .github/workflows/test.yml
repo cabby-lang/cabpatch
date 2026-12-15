@@ -29,7 +29,8 @@ jobs:
           git clone --depth 1 --branch "${GITHUB_HEAD_REF:-main}" https://github.com/cabby-lang/cabby /opt/cabby \
             || git clone --depth 1 https://github.com/cabby-lang/cabby /opt/cabby
           make -C /opt/cabby -j"$(nproc)" cabby lib/libcabbyrt.a \
-            lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link
+            lib/libcabbyprocesses.a lib/libcabbyprocesses.so lib/processes.link \
+            lib/libcabbygui.a lib/libcabbygui.so lib/gui.link
           echo /opt/cabby >> "$GITHUB_PATH"
       - name: Bindings
         run: make bindings
