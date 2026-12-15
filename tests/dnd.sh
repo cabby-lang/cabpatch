@@ -13,6 +13,9 @@ set -eu
 	echo "skip dnd (no Cabby gui library)"
 	exit 0
 }
+# (Cabby style: Cabpatch draws the titles; in the minimal one an SDL window
+# is told to draw its own, and with libdecor it may never come)
+STYLE=cabby
 . "$(dirname "$0")/lib.sh"
 HERE=$(cd "$(dirname "$0")" && pwd)
 export DRAG_FROM=$XDG_RUNTIME_DIR/files SDL_VIDEO_DRIVER=wayland LIBGL_ALWAYS_SOFTWARE=1
@@ -25,6 +28,7 @@ wait_for 1
 msg spawn "$XDG_RUNTIME_DIR/taker 2>$XDG_RUNTIME_DIR/taker.log" >/dev/null
 wait_for 2
 said() {
+	echo "--- windows"; msg windows
 	echo "--- source"; cat "$XDG_RUNTIME_DIR/source.log" 2>/dev/null
 	echo "--- taker"; cat "$XDG_RUNTIME_DIR/taker.log" 2>/dev/null
 }
