@@ -92,10 +92,11 @@ void cabpatch.bind const str &Keys, const str &Command {
 	set "bind " + Keys + " " + Command
 }
 
-// how a program's windows are treated, by its app id: "borderless" (it
-// draws its own edges: CabRider), "float", "tile", "workspace N" (they
+// how a program's windows are treated, by its app id: "borderless" (no
+// border, nor its lit edge), "headerless" (no header, nor is it asked to
+// draw its own: CabRider draws its own cards, so it's both), "float", "tile", "workspace N" (they
 // open on workspace N, wherever you are), "follow" (and you're taken
-// there), as many as it needs: cabpatch.rule "cabrider", "borderless";
+// there), as many as it needs: cabpatch.rule "cabrider", "borderless headerless";
 // cabpatch.rule "firefox", "workspace 3" (`cabpatch msg windows` says
 // each window's app id: a Flatpak's is longer, org.mozilla.firefox). A
 // program's rules add up: "borderless" in one and "workspace 1" in

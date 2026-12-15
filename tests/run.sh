@@ -90,6 +90,13 @@ msg rule five borderless >/dev/null
 msg rules | grep -q '^five borderless workspace 6 follow$' || fail "rules add up: $(msg rules)"
 msg rule five border >/dev/null
 msg rules | grep -q '^five workspace 6 follow$' || fail "border undoes borderless, the rest kept: $(msg rules)"
+# headerless on its own (a title, no border; no title, a border)
+msg rule six headerless >/dev/null
+msg rule seven borderless >/dev/null
+msg rules | grep -q '^six headerless$' || fail "headerless, on its own: $(msg rules)"
+msg rules | grep -q '^seven borderless$' || fail "borderless, on its own: $(msg rules)"
+msg rule six header >/dev/null
+msg rules | grep -q '^six$' || fail "header undoes headerless: $(msg rules)"
 msg rule four workspace 4 >/dev/null
 Before=$(msg workspaces | awk '$3 == "focused" { print $1 }')
 msg spawn foot --app-id four >/dev/null

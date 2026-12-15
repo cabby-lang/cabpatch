@@ -81,9 +81,9 @@ int main {
 	cabpatch.bind Mod + "+Shift+comma", "move screen prev"
 
 	// ---- programs' windows
-	cabpatch.rule "cabrider", "borderless"
-	cabpatch.rule "cabemu", "borderless"       // (Cabemu, the terminal: it draws its own cards)
-	cabpatch.rule "cabview", "borderless"      // (Cabview, the photo viewer: the picture to the edges)
+	cabpatch.rule "cabrider", "borderless headerless"
+	cabpatch.rule "cabemu", "borderless headerless"      // (Cabemu, the terminal: it draws its own cards)
+	cabpatch.rule "cabview", "borderless headerless"     // (Cabview, the photo viewer: the picture to the edges)
 	cabpatch.rule "floating_terminal", "float"
 	// (a program on a workspace of its own: its windows open there, wherever
 	// you are; "workspace 3 follow" takes you there too)
