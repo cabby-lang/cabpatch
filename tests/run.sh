@@ -85,6 +85,11 @@ msg rule four workspace 4 >/dev/null
 msg rule five workspace 6 follow >/dev/null
 msg rules | grep -q '^four workspace 4$' || fail "rules, a workspace: $(msg rules)"
 case $(msg rule four workspace 11) in "rule APP"*) ;; *) fail "rule four workspace 11 is answered" ;; esac
+# rules for the same program add up (as a config's borderless, then its workspace)
+msg rule five borderless >/dev/null
+msg rules | grep -q '^five borderless workspace 6 follow$' || fail "rules add up: $(msg rules)"
+msg rule five border >/dev/null
+msg rules | grep -q '^five workspace 6 follow$' || fail "border undoes borderless, the rest kept: $(msg rules)"
 msg rule four workspace 4 >/dev/null
 Before=$(msg workspaces | awk '$3 == "focused" { print $1 }')
 msg spawn foot --app-id four >/dev/null

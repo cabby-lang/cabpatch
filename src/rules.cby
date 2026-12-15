@@ -2,8 +2,10 @@
 // `rule cabrider borderless` (CabRider draws its own cards, so Cabpatch
 // draws no border round it), `rule pavucontrol float`, `rule firefox
 // workspace 3` (its windows open on workspace 3, wherever you are; with
-// `follow`, you're taken there too). A rule given again
-// for the same program takes its place. Kept as plain data (a fixed table),
+// `follow`, you're taken there too). Rules for the same program add up:
+// `rule cabrider borderless` and then `rule cabrider workspace 1 follow`
+// give it both (a later one changes only what it says: "border" undoes
+// "borderless", "tile" undoes "float"). Kept as plain data (a fixed table),
 // as every global is.
 
 const int MOST_RULES = 64
@@ -46,16 +48,18 @@ int rules.find const str &App {
 }
 
 // a rule for App: its words "borderless", "border", "float", "tile",
-// "workspace N" (1 to 10), "follow" (false: a word that isn't one, or no
-// room)
+// "workspace N" (1 to 10), "follow", added to what its rules said before
+// (false: a word that isn't one, or no room)
 bool rules.set const str &App, const str &Options {
 	if App.length == 0 || App.length >= APP_ROOM {
 		return false
 	}
-	bool Borderless = false
-	int Placement = AS_IT_ASKS
-	int Workspace = 0
-	bool Follow = false
+	// (what it had, changed only by what's said here)
+	int Had = rules.find App
+	bool Borderless = Had >= 0 && Rules[Had].Borderless
+	int Placement = Had >= 0 ? Rules[Had].Placement : AS_IT_ASKS
+	int Workspace = Had >= 0 ? Rules[Had].Workspace : 0
+	bool Follow = Had >= 0 && Rules[Had].Follow
 	list str Words = Options.split " "
 	long i = 0
 	while i < Words.length {

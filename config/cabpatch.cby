@@ -97,7 +97,9 @@ void cabpatch.bind const str &Keys, const str &Command {
 // open on workspace N, wherever you are), "follow" (and you're taken
 // there), as many as it needs: cabpatch.rule "cabrider", "borderless";
 // cabpatch.rule "firefox", "workspace 3" (`cabpatch msg windows` says
-// each window's app id: a Flatpak's is longer, org.mozilla.firefox)
+// each window's app id: a Flatpak's is longer, org.mozilla.firefox). A
+// program's rules add up: "borderless" in one and "workspace 1" in
+// another, and it has both
 void cabpatch.rule const str &App, const str &Options {
 	set "rule " + App + " " + Options
 }
