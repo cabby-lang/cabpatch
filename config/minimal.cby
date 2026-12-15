@@ -75,6 +75,7 @@ int main {
 
 	// ---- programs' windows
 	cabpatch.rule "cabrider", "borderless headerless"
+	cabpatch.rule "cabsettings", "borderless headerless"   // (Cabsettings, these settings: it draws its own cards)
 	cabpatch.rule "cabemu", "borderless headerless"      // (Cabemu, the terminal: it draws its own cards)
 	cabpatch.rule "cabview", "borderless headerless"     // (Cabview, the photo viewer: the picture to the edges)
 	cabpatch.rule "floating_terminal", "float"
