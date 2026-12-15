@@ -38,17 +38,18 @@ middle() {
 sleep 1
 msg pointer $(middle source) >/dev/null
 sleep 0.2
-msg button down >/dev/null
+echo "(button down: $(msg button down))"
 sleep 0.2
 # (from its middle to the other's, a quarter at a time: out past its edge,
 # where it's still told, the button held)
 set -- $(middle source) $(middle taker)
+echo "(from $1 $2 to $3 $4)"
 for Part in 1 2 3 4; do
-	msg pointer $(($1 + ($3 - $1) * Part / 4)) $(($2 + ($4 - $2) * Part / 4)) >/dev/null
+	echo "(pointer $(($1 + ($3 - $1) * Part / 4)) $(($2 + ($4 - $2) * Part / 4)): $(msg pointer $(($1 + ($3 - $1) * Part / 4)) $(($2 + ($4 - $2) * Part / 4))))"
 	sleep 0.25
 done
 sleep 0.3
-msg button up >/dev/null
+echo "(button up: $(msg button up))"
 n=0
 until grep -q "dropped:" "$XDG_RUNTIME_DIR/taker.log" 2>/dev/null; do
 	[ "$n" -lt 50 ] || { said; fail "the drop never came"; }
