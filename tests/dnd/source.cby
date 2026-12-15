@@ -11,7 +11,6 @@ object source : gui.window {
 		C = add_canvas 0, 0
 		C.on_draw draw
 		C.on_mouse_move moved
-		C.on_click pressed
 		C.on_dragged_out done
 	}
 
@@ -19,12 +18,7 @@ object source : gui.window {
 		C.fill_with "#1e1e2e"
 	}
 
-	void pressed {
-		stderr println "pressed at", C.mouse_x, C.mouse_y, "held:", gui.mouse_held
-	}
-
 	void moved {
-		stderr println "moved to", C.mouse_x, C.mouse_y, "held:", gui.mouse_held
 		if gui.mouse_held && !Gone && (C.mouse_x < 0 || C.mouse_x >= C.width) {
 			list str Paths = {shell.get("DRAG_FROM") + "/hello.txt", shell.get("DRAG_FROM") + "/b c.txt"}
 			Gone = C.drag_out Paths

@@ -3304,6 +3304,10 @@ int main int Argc, str Argv[] {
 
 	wayland.listen addresses.of(S[0].Backend[0].Events.NewInput), addresses.of(S[0].NewInput), on_new_input
 	S[0].Seat = wlr_seat_create S[0].Display, "seat0"
+	// (a pointer from the start, as every desktop has, mouse or not: with no
+	// input device yet, as headless, the seat said it had nothing, and
+	// programs never asked for a pointer, nor heard one)
+	seat_capabilities
 	wayland.listen addresses.of(S[0].Seat[0].Events.RequestSetCursor), addresses.of(S[0].RequestCursor), on_request_cursor
 	address wl_signal Selection = addresses.of S[0].Seat[0].Events.RequestSetSelection
 	wayland.listen Selection, addresses.of(S[0].RequestSetSelection), on_request_set_selection
