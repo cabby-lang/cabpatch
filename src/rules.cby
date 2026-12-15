@@ -1,11 +1,12 @@
 // rules.cby -- how a program's windows are treated, by its app id:
-// `rule cabrider borderless` (CabRider draws its own cards, so Cabpatch
-// draws no border round it), `rule pavucontrol float`, `rule firefox
+// `rule cabrider borderless headerless` (CabRider draws its own cards, so
+// Cabpatch draws no border round it, and no header: "borderless" takes away
+// the border and its lit edge, "headerless" the header, each on its own), `rule pavucontrol float`, `rule firefox
 // workspace 3` (its windows open on workspace 3, wherever you are; with
 // `follow`, you're taken there too). Rules for the same program add up:
 // `rule cabrider borderless` and then `rule cabrider workspace 1 follow`
 // give it both (a later one changes only what it says: "border" undoes
-// "borderless", "tile" undoes "float"). Kept as plain data (a fixed table),
+// "borderless", "header" undoes "headerless", "tile" undoes "float"). Kept as plain data (a fixed table),
 // as every global is.
 
 const int MOST_RULES = 64
@@ -18,6 +19,7 @@ const int TILES = 2
 struct rule {
 	char App[64]
 	bool Borderless
+	bool Headerless
 	int Placement
 	int Workspace     // where its windows open (0: the one worked on)
 	bool Follow       // and the workspace shown, when one opens
@@ -47,7 +49,8 @@ int rules.find const str &App {
 	return -1
 }
 
-// a rule for App: its words "borderless", "border", "float", "tile",
+// a rule for App: its words "borderless", "border", "headerless",
+// "header", "float", "tile",
 // "workspace N" (1 to 10), "follow", added to what its rules said before
 // (false: a word that isn't one, or no room)
 bool rules.set const str &App, const str &Options {
@@ -57,6 +60,7 @@ bool rules.set const str &App, const str &Options {
 	// (what it had, changed only by what's said here)
 	int Had = rules.find App
 	bool Borderless = Had >= 0 && Rules[Had].Borderless
+	bool Headerless = Had >= 0 && Rules[Had].Headerless
 	int Placement = Had >= 0 ? Rules[Had].Placement : AS_IT_ASKS
 	int Workspace = Had >= 0 ? Rules[Had].Workspace : 0
 	bool Follow = Had >= 0 && Rules[Had].Follow
@@ -81,6 +85,10 @@ bool rules.set const str &App, const str &Options {
 			Borderless = true
 		} else if Word == "border" {
 			Borderless = false
+		} else if Word == "headerless" {
+			Headerless = true
+		} else if Word == "header" {
+			Headerless = false
 		} else if Word == "float" {
 			Placement = FLOATS
 		} else if Word == "tile" {
@@ -101,6 +109,7 @@ bool rules.set const str &App, const str &Options {
 		Rules[At].App[c] = c < App.length ? App[c] : '\0'
 	}
 	Rules[At].Borderless = Borderless
+	Rules[At].Headerless = Headerless
 	Rules[At].Placement = Placement
 	Rules[At].Workspace = Workspace
 	Rules[At].Follow = Follow
@@ -115,6 +124,13 @@ void rules.clear {
 bool rules.borderless const str &App {
 	int I = rules.find App
 	return I >= 0 && Rules[I].Borderless
+}
+
+// whether a program's windows have no header of Cabpatch's (nor are asked
+// to draw their own)
+bool rules.headerless const str &App {
+	int I = rules.find App
+	return I >= 0 && Rules[I].Headerless
 }
 
 // where its windows open (0: the workspace worked on)
@@ -141,6 +157,9 @@ str rules.describe {
 		str Line = app_of i
 		if Rules[i].Borderless {
 			Line = Line + " borderless"
+		}
+		if Rules[i].Headerless {
+			Line = Line + " headerless"
 		}
 		if Rules[i].Placement == FLOATS {
 			Line = Line + " float"

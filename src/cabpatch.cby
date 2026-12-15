@@ -184,7 +184,8 @@ struct window {
 	bool Mapped
 	bool Floating
 	bool Fullscreen
-	bool Borderless                      // (a rule's: it draws its own edges)
+	bool Borderless                      // (a rule's: no border, nor its lit edge)
+	bool Headerless                      // (a rule's: no header)
 	int X                                // where it is now, and how big
 	int Y
 	int Width
@@ -906,7 +907,7 @@ void on_set_title address Listener, address Data {
 
 // a program asks how its title's drawn: by Cabpatch in Cabby style, by
 // itself in the minimal one (once its surface is ready to be told). A
-// window a rule makes borderless draws none, and is told so: it draws its
+// window a rule makes headerless draws none, and is told so: it draws its
 // own look, as CabRider and Cabemu do. (Told to draw its own, an SDL
 // program drew a title bar with libdecor, as well; on Debian it never
 // drew the rest, so its window never came.) The rule's asked of here, as
@@ -915,7 +916,7 @@ void decide_decoration address window W {
 	if !W[0].Xw.is_none {
 		// (an X window: a title of Cabpatch's in Cabby style, unless it
 		// draws its own, as Steam and Chrome do)
-		bool Ours = S[0].Style == CABBY && !W[0].Borderless && !rules.borderless(app_id(W)) && !xwayland.own_title(W[0].Xw)
+		bool Ours = S[0].Style == CABBY && !W[0].Headerless && !rules.headerless(app_id(W)) && !xwayland.own_title(W[0].Xw)
 		if W[0].Decorated != Ours {
 			W[0].Decorated = Ours
 			W[0].DrawnWidth = -1
@@ -926,7 +927,7 @@ void decide_decoration address window W {
 		return
 	}
 	str App = app_id W
-	bool Bare = W[0].Borderless || rules.borderless(App)
+	bool Bare = W[0].Headerless || rules.headerless(App)
 	bool Ours = S[0].Style == CABBY && !Bare
 	bool Theirs = S[0].Style == MINIMAL && !Bare
 	int Mode = Theirs ? WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE : WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
@@ -974,8 +975,11 @@ void on_new_decoration address Listener, address Data {
 // how far in from its top the window's own surface starts: a header's
 // height (Cabby style, and the program let Cabpatch draw its title), or
 // the border's width
+// where a window's own pixels start, down from its frame's top: below its
+// header, if it has one (with a border or without: borderless and
+// headerless are each their own), else its border
 int top_of address window W, int B {
-	return B > 0 && W[0].Decorated && S[0].HeaderHigh > 0 ? S[0].HeaderHigh : B
+	return !W[0].Fullscreen && W[0].Decorated && S[0].HeaderHigh > 0 ? S[0].HeaderHigh : B
 }
 
 // the frame, for a window Width by Height with a border B wide: its edges,
@@ -1646,7 +1650,10 @@ void on_map address Listener, address Data {
 	// a rule for the program: no border of Cabpatch's, floating, or tiled
 	str App = app_id W
 	W[0].Borderless = rules.borderless App
-	wlr_scene_node_set_enabled addresses.of(W[0].Frame[0].Node), !W[0].Borderless
+	W[0].Headerless = rules.headerless App
+	// (the frame: its border, unless it's borderless, and its header, unless
+	// it's headerless; with neither, nothing of it is drawn)
+	wlr_scene_node_set_enabled addresses.of(W[0].Frame[0].Node), true
 	int Placement = rules.placement App
 	// a window with a parent (a dialog) floats, in the middle, at its own size; so does one a rule floats
 	bool Child = W[0].Xw.is_none ? !W[0].Toplevel[0].Parent.is_none : xwayland.child(W[0].Xw)
@@ -2761,9 +2768,9 @@ str run_command str Line {
 			return run_command Instead
 		}
 	} else if Verb == "rule" {
-		// rule APP borderless|border|float|tile ...: how its windows are treated, from when they open
+		// rule APP borderless|border|headerless|header|float|tile ...: how its windows are treated, from when they open
 		if Words.length < 3 || !rules.set(Words[1], Words[2 to].join(" ")) {
-			return "rule APP borderless|border|float|tile|workspace N|follow (as many as it needs)\n"
+			return "rule APP borderless|border|headerless|header|float|tile|workspace N|follow (as many as it needs)\n"
 		}
 	} else if Verb == "rules" {
 		return rules.describe
@@ -2899,7 +2906,7 @@ str run_command str Line {
 			if W[0].Mapped {
 				str Where = W[0].X.text + " " + W[0].Y.text + " " + W[0].Width.text + " " + W[0].Height.text
 				str How = ((address char)W == (address char)F ? " focused" : "") + (W[0].Floating ? " floating" : "")
-				How = How + (W[0].Fullscreen ? " fullscreen" : "") + (W[0].Borderless ? " borderless" : "")
+				How = How + (W[0].Fullscreen ? " fullscreen" : "") + (W[0].Borderless ? " borderless" : "") + (W[0].Headerless ? " headerless" : "")
 				Out = Out + app_id(W) + " " + W[0].Workspace.text + " " + Where + How + "\n"
 			}
 		}
