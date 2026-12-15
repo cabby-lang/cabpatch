@@ -157,6 +157,7 @@ config.cby for the Super key instead):
 | Alt+Shift+space | floating, or tiled again |
 | Alt+space | focus from a floating window to a tiled one, or the other way |
 | Alt+1 … Alt+9, Alt+0 | go to a workspace (1 to 10) |
+| Alt+Tab | the workspaces side by side, a picture of each (cabbar's carousel: the arrows, Enter) |
 | Alt+Shift+1 … 0 | move the window there |
 | Alt+period, Alt+comma | work on the next screen, the one before |
 | Alt+Shift+period, Alt+Shift+comma | move the window to the next screen, the one before |
