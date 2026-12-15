@@ -2884,7 +2884,9 @@ str run_command str Line {
 	} else if Verb == "pointer" && Words.length == 3 && Words[1].is_int && Words[2].is_int {
 		// pointer X Y: the pointer moved there (as the mouse would: for tests and scripts)
 		wlr_cursor_warp S[0].Cursor, addresses.none, Words[1].to_int, Words[2].to_int
-		pointer_moved 0
+		pointer_moved (unsigned int)now_ms
+		// (a frame, as a mouse sends: a program may wait for one to act)
+		wlr_seat_pointer_notify_frame S[0].Seat
 	} else if Verb == "focus_follows_mouse" {
 		// focus_follows_mouse on: the keys go to the window the pointer moves into
 		if Rest != "on" && Rest != "off" {
