@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=Cabpatch
-Comment=A tiling Wayland window manager, written in Cabby
-Exec=cabpatch
+Name=Cabpatch (Cabby style)
+Comment=A tiling Wayland window manager, written in Cabby: cabbar, round windows with titles in its look, animations
+Exec=cabpatch --style cabby
 Type=Application
 DesktopNames=cabpatch

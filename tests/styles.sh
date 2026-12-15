@@ -172,4 +172,23 @@ cabby --check "$CONFIG/config.cby" || fail "the minimal config checks"
 echo "ok   --new-config minimal (the Cabby one kept as config.cby.old)"
 
 msg exit >/dev/null || true
+wait "$PID" 2>/dev/null || true
+
+# a login screen's other style (config.cby is minimal now): the Cabby
+# style's own config, written beside it the first time, and run; the
+# minimal one left as it is
+${WRAP:-} "$CABPATCH" --style cabby >"$LOG" 2>&1 &
+PID=$!
+n=0
+until msg version >/dev/null 2>&1; do
+	kill -0 "$PID" 2>/dev/null || fail "cabpatch --style cabby, with a minimal config.cby, stopped as it started"
+	[ "$n" -lt 50 ] || fail "cabpatch's socket never came (--style cabby, the second time)"
+	sleep 0.1
+	n=$((n + 1))
+done
+grep -q 'cabpatch.style "cabby"' "$CONFIG/config-cabby.cby" || fail "--style cabby with a minimal config.cby: config-cabby.cby written"
+grep -q 'cabpatch.style "minimal"' "$CONFIG/config.cby" || fail "config.cby left as it was"
+wait_until "style?" '^cabby '
+echo "ok   --style cabby with a minimal config.cby: config-cabby.cby, written and run"
+msg exit >/dev/null || true
 echo "all passed"
