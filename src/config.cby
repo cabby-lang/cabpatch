@@ -375,7 +375,7 @@ static bool sets const str &Text, const str &Name {
 	str Call = "cabpatch." + Name
 	long From = 0
 	while From < Text.length {
-		long Found = Text[From to].find(Call)
+		long Found = Text[From to].find Call
 		if Found < 0 {
 			return false
 		}
@@ -492,7 +492,7 @@ bool config.update const str &Path {
 	long End = -1
 	long From = 0
 	while From < Text.length {
-		long Found = Text[From to].find("\treturn 0")
+		long Found = Text[From to].find "\treturn 0"
 		if Found < 0 {
 			break
 		}
