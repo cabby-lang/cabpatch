@@ -30,6 +30,7 @@ use local keys
 use local config
 use local rules
 use local a11y
+use local look
 use local ../build/versions
 use local ../build/xwayland
 
@@ -2970,6 +2971,8 @@ str run_command str Line {
 		S[0].Style = Rest == "cabby" ? CABBY : MINIMAL
 		S[0].Radius = Rest == "cabby" ? 10 : 0
 		S[0].HeaderHigh = Rest == "cabby" ? 30 : 0
+		// (Cabby programs drawn in the style too)
+		look.write_for S[0].Style
 		for W in windows {
 			decide_decoration W
 		}
@@ -3010,9 +3013,17 @@ str run_command str Line {
 		// the next key (within 15 seconds) to the window with the keys,
 		// whatever it's bound to: a settings program asking for new keys
 		S[0].PassUntil = now_ms + 15000
+	} else if Verb == "look" {
+		// look NAME VALUE: the look Cabby programs are drawn with (written
+		// to ~/.config/cabby/look), changed from the style's
+		if Words.length != 3 || !look.own(Words[1], Words[2]) {
+			return "look background|card|field|border|button|track|text|subtext|faint|accent|on_accent|good|needs_you|danger|warm|radius|card_radius|gap|cards|see_through|animations VALUE\n"
+		}
+		look.write_for S[0].Style
 	} else if Verb == "reload" {
 		keys.clear
 		rules.clear
+		look.forget
 		keys.defaults
 		return config.run Output
 	} else if Verb == "bind" {
@@ -3363,6 +3374,8 @@ int main int Argc, str Argv[] {
 	a11y.watch_files S[0].Loop
 	println "cabpatch: running on WAYLAND_DISPLAY=" + Name
 	Output = dup 2
+	// (the look for Cabby programs, as the style is till config.cby says)
+	look.write_for S[0].Style
 	str Said = config.run Output
 	if Said.length > 0 {
 		print "cabpatch: " + Said

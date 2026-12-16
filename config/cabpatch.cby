@@ -220,6 +220,15 @@ void cabpatch.color const str &Part, const str &Color {
 	set "color " + Part + " " + Color
 }
 
+// the look every Cabby program here is drawn with (CabRider, Cabemu,
+// cabbar, ...), changed from the style's: "accent", "#f5c2e7"; "cards",
+// "no"; "card_radius", "6". Its names: background, card, field, border,
+// button, track, text, subtext, faint, accent, on_accent, good, needs_you,
+// danger, warm, radius, card_radius, gap, cards, see_through, animations
+void cabpatch.look const str &Name, const str &Value {
+	set "look " + Name + " " + Value
+}
+
 void cabpatch.workspace int Number {
 	set "workspace " + Number.text
 }

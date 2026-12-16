@@ -139,6 +139,7 @@ test: cabpatch
 	tests/once.sh ./cabpatch
 	tests/dnd.sh ./cabpatch
 	tests/pass.sh ./cabpatch
+	tests/look.sh ./cabpatch
 
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch
