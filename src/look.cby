@@ -107,14 +107,14 @@ str look.preset int Style {
 // Preset, with each of Own's lines ("accent #ff0000") in place of its own
 str look.with const str &Preset, const str &Own {
 	list str Lines = Preset.split "\n"
-	for O in Own.split("\n") {
+	for O in Own.split "\n" {
 		list str Words = O.split " "
 		if Words.length < 2 {
 			continue
 		}
 		bool Found = false
 		for i in Lines.length {
-			if Lines[i].starts_with(Words[0] + " ") {
+			if Lines[i].starts_with Words[0] + " " {
 				Lines[i] = O.copy
 				Found = true
 			}

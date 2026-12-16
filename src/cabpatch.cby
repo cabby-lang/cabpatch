@@ -598,7 +598,7 @@ list int mode_of const str &Text {
 	}
 	int Hz = 0
 	if At.length == 2 {
-		str R = At[1].replace("Hz", "")
+		str R = At[1].replace "Hz", ""
 		list str Parts = R.split "."
 		if Parts.length > 2 || !Parts[0].is_int || (Parts.length == 2 && !Parts[1].is_int) {
 			return None
@@ -619,11 +619,11 @@ list int mode_of const str &Text {
 // none at all); its scale
 void sized address wlr_output_state State, address wlr_output Wlr {
 	str Name = addresses.text Wlr[0].Name
-	list int Want = mode_of(screen_said("MODE", Name))
+	list int Want = mode_of screen_said("MODE", Name)
 	if Want.length == 3 {
 		address wlr_output_mode Best = addresses.none
 		int Off = 0
-		for M in modes_of(Wlr) {
+		for M in modes_of Wlr {
 			if M[0].Width != Want[0] || M[0].Height != Want[1] {
 				continue
 			}
@@ -652,7 +652,7 @@ void resize_screen address output O {
 	address wlr_output_state State = addresses.allocate 1
 	wlr_output_state_init State
 	sized State, O[0].Wlr
-	bool Done = wlr_output_commit_state(O[0].Wlr, State)
+	bool Done = wlr_output_commit_state O[0].Wlr, State
 	wlr_output_state_finish State
 	addresses.free State
 	if !Done {
@@ -660,6 +660,50 @@ void resize_screen address output O {
 	}
 	arrange_layers
 	arrange
+}
+
+// a line for each screen, for a settings program (msg outputs): its name,
+// x y width height (as laid out: scaled), its scale, its mode now, the
+// modes it has (",", "-" for none), and its make and model
+str outputs_said {
+	str Out = ""
+	for O in outputs {
+		address wlr_output Wlr = O[0].Wlr
+		wlr_output_layout_get_box S[0].OutputLayout, Wlr, addresses.of(S[0].Box)
+		wlr_box B = S[0].Box
+		str Now = Wlr[0].Width.text + "x" + Wlr[0].Height.text + "@" + hz_text(Wlr[0].Refresh)
+		list str Modes
+		for M in modes_of Wlr {
+			str Mode = M[0].Width.text + "x" + M[0].Height.text + "@" + hz_text(M[0].Refresh)
+			if !Modes.contains(Mode) {
+				Modes.add Mode
+			}
+		}
+		str Has = Modes.length > 0 ? Modes.join(",") : "-"
+		str Make = Wlr[0].Make.is_none ? "" : addresses.text(Wlr[0].Make)
+		str Model = Wlr[0].Model.is_none ? "" : addresses.text(Wlr[0].Model)
+		Out = Out + screen_name(O) + " " + B.X.text + " " + B.Y.text + " " + B.Width.text + " " + B.Height.text + " " + scale_text(Wlr[0].Scale) + " " + Now + " " + Has + " " + (Make + " " + Model).trim + "\n"
+	}
+	return Out
+}
+
+// output NAME mode 1920x1080@60 (a screen's size and refresh), or output
+// NAME scale 1.5 (how much bigger everything's drawn on it): kept for it,
+// and it's given it if it's there now; what's wrong with it ("" for nothing)
+str output_sized const str &Name, const str &What, const str &Value {
+	if What == "mode" && mode_of(Value).length != 3 {
+		return "output NAME mode WIDTHxHEIGHT@HZ: output HDMI-A-1 mode 2560x1440@144\n"
+	}
+	if What == "scale" && (Value.to_double < 0.5 || Value.to_double > 4.0) {
+		return "output NAME scale SCALE (0.5 to 4): output eDP-1 scale 1.5\n"
+	}
+	shell.set "CABPATCH_" + What.upper + "_" + Name.replace("-", "_"), Value
+	for O in outputs {
+		if screen_name(O) == Name {
+			resize_screen O
+		}
+	}
+	return ""
 }
 
 // the scale as people write it: 1, 1.25, 2
@@ -2900,29 +2944,9 @@ str run_command str Line {
 			}
 			set_keymap K[0].Wlr
 		}
-	} else if Verb == "output" && Words.length == 4 && Words[2] == "mode" {
-		// output NAME mode 1920x1080@60: a screen's size and refresh
-		if mode_of(Words[3]).length != 3 {
-			return "output NAME mode WIDTHxHEIGHT@HZ: output HDMI-A-1 mode 2560x1440@144\n"
-		}
-		shell.set "CABPATCH_MODE_" + Words[1].replace("-", "_"), Words[3]
-		for O in outputs {
-			if screen_name(O) == Words[1] {
-				resize_screen O
-			}
-		}
-	} else if Verb == "output" && Words.length == 4 && Words[2] == "scale" {
-		// output NAME scale 1.5: how much bigger everything's drawn on it
-		double Scale = Words[3].to_double
-		if Scale < 0.5 || Scale > 4.0 {
-			return "output NAME scale SCALE (0.5 to 4): output eDP-1 scale 1.5\n"
-		}
-		shell.set "CABPATCH_SCALE_" + Words[1].replace("-", "_"), Words[3]
-		for O in outputs {
-			if screen_name(O) == Words[1] {
-				resize_screen O
-			}
-		}
+	} else if Verb == "output" && Words.length == 4 && (Words[2] == "mode" || Words[2] == "scale") {
+		// output NAME mode 1920x1080@60, output NAME scale 1.5
+		return output_sized Words[1], Words[2], Words[3]
 	} else if Verb == "output" {
 		// output NAME X Y: where a screen is, among the others
 		if Words.length != 4 || !Words[2].is_int || !Words[3].is_int {
@@ -3254,28 +3278,7 @@ str run_command str Line {
 		}
 		return Out
 	} else if Verb == "outputs" {
-		// a line for each screen, for a settings program: its name, x y
-		// width height (as laid out: scaled), its scale, its mode now, the
-		// modes it has (",", "-" for none), and its make and model
-		str Out = ""
-		for O in outputs {
-			address wlr_output Wlr = O[0].Wlr
-			wlr_output_layout_get_box S[0].OutputLayout, Wlr, addresses.of(S[0].Box)
-			wlr_box B = S[0].Box
-			str Now = Wlr[0].Width.text + "x" + Wlr[0].Height.text + "@" + hz_text(Wlr[0].Refresh)
-			list str Modes
-			for M in modes_of(Wlr) {
-				str Mode = M[0].Width.text + "x" + M[0].Height.text + "@" + hz_text(M[0].Refresh)
-				if !Modes.contains(Mode) {
-					Modes.add Mode
-				}
-			}
-			str Has = Modes.length > 0 ? Modes.join(",") : "-"
-			str Make = Wlr[0].Make.is_none ? "" : addresses.text(Wlr[0].Make)
-			str Model = Wlr[0].Model.is_none ? "" : addresses.text(Wlr[0].Model)
-			Out = Out + screen_name(O) + " " + B.X.text + " " + B.Y.text + " " + B.Width.text + " " + B.Height.text + " " + scale_text(Wlr[0].Scale) + " " + Now + " " + Has + " " + (Make + " " + Model).trim + "\n"
-		}
-		return Out
+		return outputs_said
 	} else if Verb == "version" {
 		return "cabpatch " + VERSION + "\n"
 	} else if Verb == "exit" {

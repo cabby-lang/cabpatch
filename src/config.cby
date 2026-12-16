@@ -200,11 +200,11 @@ str config.this_computer const str &Style {
 				Out.add "\tcabpatch.output " + quoted(W[1]) + ", " + W[i + 1] + ", " + W[i + 2]
 				i += 3
 			} else if What == "mode" || What == "resolution" || What == "res" {
-				str Mode = W[i + 1].replace("Hz", "")
+				str Mode = W[i + 1].replace "Hz", ""
 				if Mode.starts_with("--") && i + 2 < W.length {
 					// (--custom: its mode's the next word)
 					i++
-					Mode = W[i + 1].replace("Hz", "")
+					Mode = W[i + 1].replace "Hz", ""
 				}
 				Out.add "\tcabpatch.output_mode " + quoted(W[1]) + ", " + quoted(Mode)
 				i += 2
