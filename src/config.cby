@@ -187,11 +187,33 @@ str config.this_computer const str &Style {
 	if Layout.length > 0 && !(Layout == "us" && Variant.length == 0 && Options.length == 0) {
 		Out.add "\tcabpatch.keyboard " + quoted(Layout) + ", " + quoted(Variant) + ", " + quoted(Options)
 	}
-	// the screens: Sway's output NAME pos X Y
+	// the screens: Sway's output NAME pos X Y, mode WxH@RHz, scale S
 	for Line in Sway {
 		list str W = words_of Line
-		if W.length >= 5 && W[0] == "output" && W[1] != "*" && (W[2] == "pos" || W[2] == "position") && W[3].is_int && W[4].is_int {
-			Out.add "\tcabpatch.output " + quoted(W[1]) + ", " + W[3] + ", " + W[4]
+		if W.length < 4 || W[0] != "output" || W[1] == "*" {
+			continue
+		}
+		long i = 2
+		while i + 1 < W.length {
+			str What = W[i].copy
+			if (What == "pos" || What == "position") && i + 2 < W.length && W[i + 1].is_int && W[i + 2].is_int {
+				Out.add "\tcabpatch.output " + quoted(W[1]) + ", " + W[i + 1] + ", " + W[i + 2]
+				i += 3
+			} else if What == "mode" || What == "resolution" || What == "res" {
+				str Mode = W[i + 1].replace("Hz", "")
+				if Mode.starts_with("--") && i + 2 < W.length {
+					// (--custom: its mode's the next word)
+					i++
+					Mode = W[i + 1].replace("Hz", "")
+				}
+				Out.add "\tcabpatch.output_mode " + quoted(W[1]) + ", " + quoted(Mode)
+				i += 2
+			} else if What == "scale" {
+				Out.add "\tcabpatch.output_scale " + quoted(W[1]) + ", " + W[i + 1]
+				i += 2
+			} else {
+				i++
+			}
 		}
 	}
 	// the hardware's keys: Sway's bindsym XF86... exec lines, as they are
@@ -431,7 +453,7 @@ static bool literal const str &Line {
 // settings there can be many of (a key bound, a rule, a program
 // started), not added: yours are yours
 static bool many const str &Name {
-	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "color", "keyboard"}
+	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "color", "keyboard"}
 	for M in Many {
 		if M == Name {
 			return true

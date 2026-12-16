@@ -34,11 +34,13 @@ input "type:keyboard" {
     xkb_options "grp:ctrl_space_toggle"
 }
 output HDMI-1 pos 1920 0
+output eDP-1 mode 1920x1080@60.000Hz scale 1.5
 bindsym XF86AudioRaiseVolume exec $vol +10%
 SWAY
 PRINTED=$("$CABPATCH" --print-config minimal)
 echo "$PRINTED" | grep -q 'cabpatch.keyboard "us,gr", ",polytonic", "grp:ctrl_space_toggle"' || fail "Sway's keyboard taken: $(echo "$PRINTED" | grep keyboard)"
 echo "$PRINTED" | grep -q 'cabpatch.output "HDMI-1", 1920, 0' || fail "Sway's screens taken"
+echo "$PRINTED" | grep -q 'cabpatch.output_mode "eDP-1", "1920x1080@60.000"' && echo "$PRINTED" | grep -q 'cabpatch.output_scale "eDP-1", 1.5' || fail "Sway's screens' modes and scales taken: $(echo "$PRINTED" | grep output)"
 echo "$PRINTED" | grep -q 'cabpatch.bind "XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +10%"' || fail "Sway's sound key taken, its \$variable filled in: $(echo "$PRINTED" | grep XF86)"
 echo "ok   --print-config: a Sway config's keyboard, screens and keys taken in"
 

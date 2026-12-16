@@ -149,6 +149,17 @@ void cabpatch.output const str &Name, int X, int Y {
 	set "output " + Name + " " + X.text + " " + Y.text
 }
 
+// a screen's size and refresh, by its name: "HDMI-A-1", "2560x1440@144"
+// ("2560x1440": its fastest; cabpatch msg outputs says each one's modes)
+void cabpatch.output_mode const str &Name, const str &Mode {
+	set "output " + Name + " mode " + Mode
+}
+
+// how much bigger everything's drawn on a screen: "eDP-1", 1.5 (1: as it is)
+void cabpatch.output_scale const str &Name, double Scale {
+	set "output " + Name + " scale " + Scale.text
+}
+
 // a program started the first time the config runs, not each time it's
 // run again (a bar, swayidle: as Sway's exec, where spawn is exec_always)
 void cabpatch.spawn_once const str &Command {

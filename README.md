@@ -108,7 +108,7 @@ there's no one to ask, it's the minimal one):
 Either config is written for the computer it's on. Cabpatch works out,
 as it writes it: the terminal (your Sway config's `$term`, or one that's
 installed); the keyboard's layout (Sway's `xkb_` lines, or Debian's
-`/etc/default/keyboard`); where the screens are (Sway's `output ... pos`);
+`/etc/default/keyboard`); where the screens are, their modes and scales (Sway's `output ... pos`, `mode`, `scale`);
 the sound keys (Sway's `bindsym XF86...` lines as they are, or else for
 whichever of wpctl, pactl or amixer is installed); the brightness keys (a
 laptop's backlight, with brightnessctl); the media keys (playerctl); Print
@@ -226,7 +226,10 @@ shows 1, the next 2, and so on. The keys work on the screen you're on:
 `Super+3` shows workspace 3 there, or, if another screen is showing it
 already, takes you to that screen. Clicking a screen, or a window on it,
 works on that screen; `Super+period` and `Super+comma` go to the next one
-and the one before. Each screen has its own bars.
+and the one before. Each screen has its own bars. Where each is, its
+mode and its scale are config.cby's (`cabpatch.output "HDMI-A-1", 1920, 0`,
+`cabpatch.output_mode "HDMI-A-1", "2560x1440@144"`,
+`cabpatch.output_scale "eDP-1", 1.5`), or Cabsettings' Screens page's.
 
 Bars, launchers and backgrounds work as in Sway (layer-shell): Waybar keeps
 its room at the edge and windows tile in the rest, a fullscreen window
@@ -325,6 +328,7 @@ cabpatch msg bind Super+b spawn firefox
 cabpatch msg windows        # one line a window: app, workspace, x y width height
 cabpatch msg workspaces     # one line a workspace: 1 HDMI-A-1 focused 2 (its screen, state, windows)
 cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focused
+cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A-1 0 0 1920 1080 1 1920x1080@60 1920x1080@60,1280x720@60 Dell U2419H
 cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes
 cabpatch msg tell launcher else spawn cabbar launcher
 ```
@@ -341,14 +345,14 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `move screen next|prev|NAME`, `fullscreen`, `float`, `ratio N` or
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
-(`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y`,
+(`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y` (`output NAME mode 1920x1080@60`, `output NAME scale 1.5`),
 `animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `button down|up` (the left button pressed or let go, as the mouse's would be), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `keys?` (what the keys go to now), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|headerless|header|float|tile|workspace N|follow` (how a program's
 windows are treated, a program's rules adding up: `borderless` takes away the border and its lit edge, `headerless` the header, each on its own: `rule cabrider borderless headerless`; `rule firefox workspace 3` opens its windows on workspace 3, wherever you are, and with `follow` takes you there; a dialog stays with its window), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `pass_next` (the next key, within 15 seconds, goes to the window with the keys even if it's bound: Cabsettings asking for new keys), `reload`,
 `once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
 window with the mouse), `locked?`,
 `windows`, `layers` (the bars and launchers on show), `workspaces`,
-`screens`, `subscribe` (`subscribe tells`), `tell WHAT [else COMMAND]`, `version` and `exit`.
+`screens`, `outputs`, `subscribe` (`subscribe tells`), `tell WHAT [else COMMAND]`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
 
 ## Tests
