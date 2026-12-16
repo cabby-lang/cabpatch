@@ -287,6 +287,17 @@ int main {
 }
 ```
 
+**The look of Cabby programs.** CabRider, Cabemu, Cabview, Cabsettings,
+cabbar and every other Cabby program (Cabby 1.93 or newer) are drawn with
+one look, which Cabpatch writes for them to `~/.config/cabby/look`: the
+Cabby style's (cards apart, round, Catppuccin's colors, the desktop through
+the gaps) or the minimal style's (one window, square, solid, i3's colors).
+`cabpatch.look "accent", "#f5c2e7"` changes one of it (its names:
+background, card, field, border, button, track, text, subtext, faint,
+accent, on_accent, good, needs_you, danger, warm, radius, card_radius, gap,
+cards, see_through, animations); programs see a change within a couple of
+seconds, as they're running.
+
 Alt+Shift+r (or `cabpatch msg reload`) runs it again: Cabpatch's own keys
 come back first, then yours (a first config unbinds Cabpatch's own, with
 `cabpatch.unbind_all`, and binds its own). Because it's a program, a setting can depend on

@@ -38,6 +38,9 @@ int main {
 	cabpatch.color "border", "#313244"
 	cabpatch.color "focused", "#89b4fa"
 	cabpatch.color "header", "#1e1e2e"
+	// the look CabRider, Cabemu and the other Cabby programs are drawn with is
+	// this style's; a line like this changes it (see cabpatch.cby's cabpatch.look)
+	// cabpatch.look "accent", "#f5c2e7"
 
 	str Terminal = "foot"         // (the one found on this computer, below)
 	// @THIS COMPUTER@

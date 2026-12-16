@@ -1,0 +1,159 @@
+// look.cby -- the look every Cabby program on this desktop is drawn with
+// (Cabby 1.93's): written for them to ~/.config/cabby/look, as the style
+// says (Cabby's cards and Catppuccin colors, or minimal's flat and plain),
+// with what config.cby changes in it (cabpatch.look "accent", "#ff0000").
+// CabRider, Cabemu, Cabview, Cabsettings, cabbar and any other Cabby
+// program read it as they start, and again when it changes.
+
+use files
+use shell
+use directories
+
+// ---- config.cby's changes to the style's look (look NAME VALUE): kept as
+// plain data, a fixed table, as every global is
+
+struct look_own {
+	char Name[24]
+	char Value[40]
+}
+
+look_own LookOwns[32]
+int LookOwned
+
+static str look.name_of int I {
+	str Out = ""
+	for c in 24 {
+		if LookOwns[I].Name[c] == '\0' {
+			break
+		}
+		Out = Out + LookOwns[I].Name[c]
+	}
+	return Out
+}
+
+static str look.value_of int I {
+	str Out = ""
+	for c in 40 {
+		if LookOwns[I].Value[c] == '\0' {
+			break
+		}
+		Out = Out + LookOwns[I].Value[c]
+	}
+	return Out
+}
+
+// forgotten, as config.cby's read again
+void look.forget {
+	LookOwned = 0
+}
+
+// Name changed to Value (a name it doesn't know, or too long a value: no)
+bool look.own const str &Name, const str &Value {
+	if !look.names.contains(Name) || Name.length >= 24 || Value.length >= 40 {
+		return false
+	}
+	int At = -1
+	for i in LookOwned {
+		if look.name_of((int)i) == Name {
+			At = (int)i
+		}
+	}
+	if At < 0 {
+		if LookOwned >= 32 {
+			return false
+		}
+		At = LookOwned
+		LookOwned++
+	}
+	for c in 24 {
+		LookOwns[At].Name[c] = c < Name.length ? Name[c] : '\0'
+	}
+	for c in 40 {
+		LookOwns[At].Value[c] = c < Value.length ? Value[c] : '\0'
+	}
+	return true
+}
+
+// config.cby's changes, a line each: "accent #ff0000"
+str look.owns {
+	str Out = ""
+	for i in LookOwned {
+		Out += look.name_of((int)i) + " " + look.value_of((int)i) + "\n"
+	}
+	return Out
+}
+
+// the look for Style, with config.cby's changes, written
+void look.write_for int Style {
+	look.write look.with(look.preset(Style), look.owns)
+}
+
+// a look's names, as Cabby takes them
+list str look.names {
+	list str Out = {"background", "card", "field", "border", "button", "track", "text", "subtext", "faint", "accent", "on_accent", "good", "needs_you", "danger", "warm", "radius", "card_radius", "gap", "cards", "see_through", "animations"}
+	return Out
+}
+
+// a style's own: Cabby's (Style 1) or minimal's (0)
+str look.preset int Style {
+	if Style == 1 {
+		// cards, apart, round, the desktop through the gaps; Catppuccin Mocha
+		return "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af\nradius 8\ncard_radius 12\ngap 10\ncards yes\nsee_through 0\nanimations yes\n"
+	}
+	// one window, square, solid, nothing moving; i3's colors
+	return "background #222222\ncard #222222\nfield #1a1a1a\nborder #3a3a3a\nbutton #333333\ntrack #444444\ntext #dddddd\nsubtext #999999\nfaint #666666\naccent #4c7899\non_accent #ffffff\ngood #5faf5f\nneeds_you #d7875f\ndanger #d75f5f\nwarm #d7af5f\nradius 0\ncard_radius 0\ngap 0\ncards no\nsee_through 1\nanimations no\n"
+}
+
+// Preset, with each of Own's lines ("accent #ff0000") in place of its own
+str look.with const str &Preset, const str &Own {
+	list str Lines = Preset.split "\n"
+	for O in Own.split("\n") {
+		list str Words = O.split " "
+		if Words.length < 2 {
+			continue
+		}
+		bool Found = false
+		for i in Lines.length {
+			if Lines[i].starts_with(Words[0] + " ") {
+				Lines[i] = O.copy
+				Found = true
+			}
+		}
+		if !Found {
+			Lines.add O.copy
+		}
+	}
+	str Out = ""
+	for L in Lines {
+		if L.length > 0 {
+			Out += L + "\n"
+		}
+	}
+	return Out
+}
+
+// where it's written: ~/.config/cabby/look (under $XDG_CONFIG_HOME, if it's set)
+str look.path {
+	str Base = shell.has("XDG_CONFIG_HOME") && shell.get("XDG_CONFIG_HOME").length > 0 ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	return Base + "/cabby/look"
+}
+
+// written, if it's changed (programs look at the file's time: an unchanged
+// look isn't written again)
+void look.write const str &Text {
+	str Path = look.path
+	str All = "# The look every Cabby program here is drawn with, written by Cabpatch\n# from its style and config.cby's cabpatch.look lines: change it there.\n" + Text
+	if files.exists(Path) && files.read(Path) == All {
+		return
+	}
+	str Folder = Path[0 to Path.length - 6]
+	if !directories.exists(Folder) {
+		directories.make Folder else {
+			return
+		}
+	}
+	files.write Path + ".new", All else {
+		return
+	}
+	files.rename Path + ".new", Path
+}
