@@ -1,0 +1,22 @@
+
+// ---- what an X window says it is (_NET_WM_WINDOW_TYPE): wlroots 0.19 and
+// newer tell it (made into xwayland.cby after with.cby.in by make;
+// without them, types-none.cby.in's say nothing)
+
+// a window not to tile: a splash screen (LibreOffice's, GIMP's), or one
+// that says it's a dialog, a tool palette or a toolbar
+bool xwayland.floats address Xs {
+	address wlr_xwayland_surface S = (address wlr_xwayland_surface)Xs
+	list int Kinds = {WLR_XWAYLAND_NET_WM_WINDOW_TYPE_SPLASH, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_DIALOG, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_UTILITY, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_TOOLBAR}
+	for K in Kinds {
+		if wlr_xwayland_surface_has_window_type(S, K) {
+			return true
+		}
+	}
+	return false
+}
+
+// a splash screen: shown while a program starts, with no frame
+bool xwayland.splash address Xs {
+	return wlr_xwayland_surface_has_window_type((address wlr_xwayland_surface)Xs, WLR_XWAYLAND_NET_WM_WINDOW_TYPE_SPLASH)
+}

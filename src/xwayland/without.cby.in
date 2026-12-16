@@ -60,14 +60,6 @@ bool xwayland.child address Xs {
 	return false
 }
 
-bool xwayland.floats address Xs {
-	return false
-}
-
-bool xwayland.splash address Xs {
-	return false
-}
-
 bool xwayland.own_title address Xs {
 	return false
 }

@@ -1,0 +1,11 @@
+
+// ---- what an X window says it is: wlroots 0.18 doesn't tell it (or
+// there's no XWayland), so it's none of these
+
+bool xwayland.floats address Xs {
+	return false
+}
+
+bool xwayland.splash address Xs {
+	return false
+}
