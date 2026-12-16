@@ -511,6 +511,8 @@ void on_new_output address Listener, address Data {
 	if !Mode.is_none {
 		wlr_output_state_set_mode State, Mode
 	}
+	// (or as an `output NAME mode` or `scale` said)
+	sized State, Wlr
 	wlr_output_commit_state Wlr, State
 	wlr_output_state_finish State
 	addresses.free State
@@ -551,6 +553,172 @@ void on_new_output address Listener, address Data {
 str placed_at const str &Name {
 	str Key = "CABPATCH_OUTPUT_" + Name.replace("-", "_")
 	return shell.has(Key) ? shell.get(Key) : ""
+}
+
+// what an `output NAME mode` or `scale` command said of a screen ("": nothing)
+str screen_said const str &What, const str &Name {
+	str Key = "CABPATCH_" + What + "_" + Name.replace("-", "_")
+	return shell.has(Key) ? shell.get(Key) : ""
+}
+
+// a screen's modes (C's wl_list_for_each over its Modes)
+list address wlr_output_mode modes_of address wlr_output Wlr {
+	list address wlr_output_mode All
+	address wl_list Head = addresses.of Wlr[0].Modes
+	address wl_list At = Head[0].Next
+	while (address char)At != (address char)Head {
+		All.add (address wlr_output_mode)wayland.owner((address)At, offsetof(wlr_output_mode, Link))
+		At = At[0].Next
+	}
+	return All
+}
+
+// a refresh rate in mHz, as people write it in Hz: 60, 59.951
+str hz_text int Refresh {
+	str Out = (Refresh / 1000).text
+	int Part = Refresh % 1000
+	if Part == 0 {
+		return Out
+	}
+	str Digits = Part < 10 ? "00" + Part.text : Part < 100 ? "0" + Part.text : Part.text
+	while Digits.ends_with "0" {
+		Digits = Digits[0 to Digits.length - 2]
+	}
+	return Out + "." + Digits
+}
+
+// a mode as `output NAME mode` takes it: "1920x1080" or "1920x1080@60" (or
+// @59.951): its width, height and refresh in mHz (0: any); none if it isn't one
+list int mode_of const str &Text {
+	list int None
+	list str At = Text.split "@"
+	list str Sides = At[0].split "x"
+	if At.length > 2 || Sides.length != 2 || !Sides[0].is_int || !Sides[1].is_int {
+		return None
+	}
+	int Hz = 0
+	if At.length == 2 {
+		str R = At[1].replace "Hz", ""
+		list str Parts = R.split "."
+		if Parts.length > 2 || !Parts[0].is_int || (Parts.length == 2 && !Parts[1].is_int) {
+			return None
+		}
+		Hz = Parts[0].to_int * 1000
+		if Parts.length == 2 {
+			str Thousandths = (Parts[1] + "000")[0 to 2]
+			Hz += Thousandths.to_int
+		}
+	}
+	list int Out = {Sides[0].to_int, Sides[1].to_int, Hz}
+	return Out
+}
+
+// a screen's state given what `output NAME mode` and `scale` said of it: its
+// mode one of its own (the fastest of that size, or the nearest to the
+// refresh asked), or made for it if it has none (a screen in a window, or
+// none at all); its scale
+void sized address wlr_output_state State, address wlr_output Wlr {
+	str Name = addresses.text Wlr[0].Name
+	list int Want = mode_of screen_said("MODE", Name)
+	if Want.length == 3 {
+		address wlr_output_mode Best = addresses.none
+		int Off = 0
+		for M in modes_of Wlr {
+			if M[0].Width != Want[0] || M[0].Height != Want[1] {
+				continue
+			}
+			int By = Want[2] == 0 ? 1000000 - M[0].Refresh : (M[0].Refresh > Want[2] ? M[0].Refresh - Want[2] : Want[2] - M[0].Refresh)
+			if Best.is_none || By < Off {
+				Best = M
+				Off = By
+			}
+		}
+		if !Best.is_none {
+			wlr_output_state_set_mode State, Best
+		} else if modes_of(Wlr).length == 0 {
+			wlr_output_state_set_custom_mode State, Want[0], Want[1], Want[2]
+		} else {
+			println "cabpatch: " + Name + " has no mode " + screen_said("MODE", Name)
+		}
+	}
+	str Scale = screen_said "SCALE", Name
+	if Scale.length > 0 {
+		wlr_output_state_set_scale State, (float)Scale.to_double
+	}
+}
+
+// a screen given what `output NAME mode` and `scale` said of it, now
+void resize_screen address output O {
+	address wlr_output_state State = addresses.allocate 1
+	wlr_output_state_init State
+	sized State, O[0].Wlr
+	bool Done = wlr_output_commit_state O[0].Wlr, State
+	wlr_output_state_finish State
+	addresses.free State
+	if !Done {
+		println "cabpatch: " + screen_name(O) + " couldn't be given that mode or scale"
+	}
+	arrange_layers
+	arrange
+}
+
+// a line for each screen, for a settings program (msg outputs): its name,
+// x y width height (as laid out: scaled), its scale, its mode now, the
+// modes it has (",", "-" for none), and its make and model
+str outputs_said {
+	str Out = ""
+	for O in outputs {
+		address wlr_output Wlr = O[0].Wlr
+		wlr_output_layout_get_box S[0].OutputLayout, Wlr, addresses.of(S[0].Box)
+		wlr_box B = S[0].Box
+		str Now = Wlr[0].Width.text + "x" + Wlr[0].Height.text + "@" + hz_text(Wlr[0].Refresh)
+		list str Modes
+		for M in modes_of Wlr {
+			str Mode = M[0].Width.text + "x" + M[0].Height.text + "@" + hz_text(M[0].Refresh)
+			if !Modes.contains(Mode) {
+				Modes.add Mode
+			}
+		}
+		str Has = Modes.length > 0 ? Modes.join(",") : "-"
+		str Make = Wlr[0].Make.is_none ? "" : addresses.text(Wlr[0].Make)
+		str Model = Wlr[0].Model.is_none ? "" : addresses.text(Wlr[0].Model)
+		Out = Out + screen_name(O) + " " + B.X.text + " " + B.Y.text + " " + B.Width.text + " " + B.Height.text + " " + scale_text(Wlr[0].Scale) + " " + Now + " " + Has + " " + (Make + " " + Model).trim + "\n"
+	}
+	return Out
+}
+
+// output NAME mode 1920x1080@60 (a screen's size and refresh), or output
+// NAME scale 1.5 (how much bigger everything's drawn on it): kept for it,
+// and it's given it if it's there now; what's wrong with it ("" for nothing)
+str output_sized const str &Name, const str &What, const str &Value {
+	if What == "mode" && mode_of(Value).length != 3 {
+		return "output NAME mode WIDTHxHEIGHT@HZ: output HDMI-A-1 mode 2560x1440@144\n"
+	}
+	if What == "scale" && (Value.to_double < 0.5 || Value.to_double > 4.0) {
+		return "output NAME scale SCALE (0.5 to 4): output eDP-1 scale 1.5\n"
+	}
+	shell.set "CABPATCH_" + What.upper + "_" + Name.replace("-", "_"), Value
+	for O in outputs {
+		if screen_name(O) == Name {
+			resize_screen O
+		}
+	}
+	return ""
+}
+
+// the scale as people write it: 1, 1.25, 2
+str scale_text float Scale {
+	int Hundredths = (int)(Scale * 100.0 + 0.5)
+	str Out = (Hundredths / 100).text
+	int Part = Hundredths % 100
+	if Part == 0 {
+		return Out
+	}
+	str Digits = Part < 10 ? "0" + Part.text : Part.text
+	if Digits.ends_with "0" {
+		Digits = Digits[0 to 0]
+	}
+	return Out + "." + Digits
 }
 
 // ---- tiling: where each window on the workspace shown goes
@@ -2776,10 +2944,13 @@ str run_command str Line {
 			}
 			set_keymap K[0].Wlr
 		}
+	} else if Verb == "output" && Words.length == 4 && (Words[2] == "mode" || Words[2] == "scale") {
+		// output NAME mode 1920x1080@60, output NAME scale 1.5
+		return output_sized Words[1], Words[2], Words[3]
 	} else if Verb == "output" {
 		// output NAME X Y: where a screen is, among the others
 		if Words.length != 4 || !Words[2].is_int || !Words[3].is_int {
-			return "output NAME X Y: output HDMI-A-1 1920 0\n"
+			return "output NAME X Y: output HDMI-A-1 1920 0 (or output NAME mode 1920x1080@60, output NAME scale 1.5)\n"
 		}
 		shell.set "CABPATCH_OUTPUT_" + Words[1].replace("-", "_"), Words[2] + " " + Words[3]
 		for O in outputs {
@@ -3106,6 +3277,8 @@ str run_command str Line {
 			Out = Out + screen_name(O) + " " + Where + " " + O[0].Workspace.text + (Worked ? " focused" : "") + "\n"
 		}
 		return Out
+	} else if Verb == "outputs" {
+		return outputs_said
 	} else if Verb == "version" {
 		return "cabpatch " + VERSION + "\n"
 	} else if Verb == "exit" {

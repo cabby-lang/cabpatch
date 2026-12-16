@@ -95,6 +95,19 @@ grep -q '^tell launcher$' "$XDG_RUNTIME_DIR/tells" || fail "tell launcher: told 
 [ ! -f "$XDG_RUNTIME_DIR/instead" ] || fail "tell, with one listening: nothing else done"
 echo "ok   tell: to the one listening, at once; with none, else is done"
 
+# a screen's mode and scale, and what a settings program's told of them
+msg outputs | grep -q "^$FIRST 0 0 [0-9]* [0-9]* 1 [0-9]*x[0-9]*@[0-9.]* - " || fail "outputs: $(msg outputs)"
+msg output "$FIRST" mode 1280x720@60 >/dev/null
+msg outputs | grep -q "^$FIRST 0 0 1280 720 1 1280x720@60 " || fail "output NAME mode: $(msg outputs)"
+msg output "$FIRST" scale 2 >/dev/null
+msg screens | grep -q "^$FIRST 0 0 640 360 " || fail "output NAME scale 2: laid out at half its size: $(msg screens)"
+msg outputs | grep -q "^$FIRST 0 0 640 360 2 1280x720@60 " || fail "outputs, scaled: $(msg outputs)"
+msg output "$FIRST" scale 1.25 >/dev/null
+msg outputs | grep -q "^$FIRST 0 0 1024 576 1.25 " || fail "output NAME scale 1.25: $(msg outputs)"
+case $(msg output "$FIRST" mode big) in "output NAME mode"*) ;; *) fail "a mode that isn't one is answered" ;; esac
+case $(msg output "$FIRST" scale 9) in "output NAME scale"*) ;; *) fail "a scale too big is answered" ;; esac
+echo "ok   a screen's mode and scale (output NAME mode, scale), and msg outputs"
+
 msg exit >/dev/null || true
 n=0
 while kill -0 "$PID" 2>/dev/null; do
