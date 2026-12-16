@@ -176,7 +176,9 @@ own keys are Super with j, k, h, l and the rest (`cabpatch msg keys` lists
 what's bound).
 
 New windows open as the master, on the left; the rest stack on the right.
-Windows that ask to float (dialogs) float. A window slides to its new place
+Windows that ask to float float: dialogs, splash screens (LibreOffice's,
+with no frame round them), tool palettes, and a Wayland window that can
+only be one size. A window slides to its new place
 and fades in when it opens, and changing workspace slides the windows
 across, the bars staying put (`cabpatch.animations 0` in your settings
 turns that off; the number is how long it takes, in milliseconds). With

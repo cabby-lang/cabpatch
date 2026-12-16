@@ -104,9 +104,16 @@ $(BUILD)/versions.cby: Makefile
 	  else echo "	wlr_buffer_finish Buffer"; fi; echo "}"; } > $@
 
 # Cabpatch's use of XWayland: its own, or the same functions doing nothing
-$(BUILD)/xwayland.cby: $(XWAYLAND_CODE) Makefile
+# (and what an X window says it is, which wlroots 0.19 and newer tell)
+XWAYLAND_TYPES := src/xwayland/types-none.cby.in
+ifeq ($(XWAYLAND),true)
+ifneq ($(WLROOTS),wlroots-0.18)
+XWAYLAND_TYPES := src/xwayland/types.cby.in
+endif
+endif
+$(BUILD)/xwayland.cby: $(XWAYLAND_CODE) $(XWAYLAND_TYPES) Makefile
 	mkdir -p $(BUILD)
-	{ echo "// written by make, from $(XWAYLAND_CODE): change that"; echo; cat $(XWAYLAND_CODE); } > $@
+	{ echo "// written by make, from $(XWAYLAND_CODE) and $(XWAYLAND_TYPES): change those"; echo; cat $(XWAYLAND_CODE) $(XWAYLAND_TYPES); } > $@
 
 bindings: bindings/wlroots.hby
 

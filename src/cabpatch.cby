@@ -1790,6 +1790,12 @@ void focus_shown {
 
 // ---- windows (xdg-shell toplevels)
 
+// a Wayland window that can only be one size: its smallest its biggest
+bool fixed_size address window W {
+	wlr_xdg_toplevel_state St = W[0].Toplevel[0].Current
+	return St.MaxWidth > 0 && St.MaxHeight > 0 && St.MinWidth == St.MaxWidth && St.MinHeight == St.MaxHeight
+}
+
 // a window floating in the middle of the screen, at its own size
 void float_in_middle address window W {
 	W[0].Floating = true
@@ -1840,18 +1846,27 @@ void on_map address Listener, address Data {
 	int Placement = rules.placement App
 	// a window with a parent (a dialog) floats, in the middle, at its own size; so does one a rule floats
 	bool Child = W[0].Xw.is_none ? !W[0].Toplevel[0].Parent.is_none : xwayland.child(W[0].Xw)
+	// and one that isn't to be tiled: an X window that says it's a splash
+	// screen, a dialog or a tool palette; a Wayland one that can only be
+	// one size (a splash screen, as LibreOffice's is)
+	bool Apart = W[0].Xw.is_none ? fixed_size(W) : xwayland.floats(W[0].Xw)
+	if !W[0].Xw.is_none && xwayland.splash(W[0].Xw) {
+		// (a splash screen: no frame of Cabpatch's round it)
+		W[0].Borderless = true
+		W[0].Headerless = true
+	}
 	if !W[0].Xw.is_none {
 		// (an X window: who draws its title decided now, and fullscreen if it asked first)
 		decide_decoration W
 		W[0].Fullscreen = xwayland.wants_fullscreen W[0].Xw
 	}
-	bool Floats = Placement == FLOATS || (Placement != TILES && Child)
+	bool Floats = Placement == FLOATS || (Placement != TILES && (Child || Apart))
 	if Floats && !W[0].Floating {
 		float_in_middle W
 	}
 	// a rule's workspace: it opens there (a dialog stays with what it's
 	// for, wherever that's been moved); followed, that workspace is shown
-	int Assigned = Child ? 0 : rules.workspace(App)
+	int Assigned = Child || Apart ? 0 : rules.workspace(App)
 	if Assigned > 0 {
 		W[0].Workspace = Assigned
 		if rules.follows(App) && Assigned != current {
