@@ -215,6 +215,7 @@ struct window {
 	address Xw                            // an X program's (XWayland's wlr_xwayland_surface; none: a Wayland program's)
 	wl_listener Associate                 // (an X window's: its surface comes, and goes)
 	wl_listener Dissociate
+	wl_listener SurfaceGone               // (its surface's tree destroyed: by wlroots, as the surface goes)
 	wl_listener RequestConfigure
 	wl_listener RequestActivate
 	address wlr_scene_tree Tree           // the window, and its frame
@@ -271,6 +272,7 @@ struct window {
 struct unmanaged {
 	address Xs
 	address wlr_scene_tree Tree           // (none: not shown)
+	wl_listener TreeGone                  // (that tree destroyed: by wlroots, as the surface goes)
 	wl_listener Associate
 	wl_listener Dissociate
 	wl_listener Map
@@ -2301,6 +2303,7 @@ void on_window_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(W[0].SetTitle)
 	wayland.unlisten addresses.of(W[0].Associate)
 	wayland.unlisten addresses.of(W[0].Dissociate)
+	wayland.unlisten addresses.of(W[0].SurfaceGone)
 	wayland.unlisten addresses.of(W[0].RequestConfigure)
 	wayland.unlisten addresses.of(W[0].RequestActivate)
 	forget_decoration W
@@ -2459,9 +2462,19 @@ void on_x_associate address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, Associate)
 	address wlr_surface Surface = xwayland.surface W[0].Xw
 	W[0].Surface = wlr_scene_subsurface_tree_create W[0].Tree, Surface
+	// (wlroots destroys that tree itself when the surface goes, sometimes
+	// before it says it's dissociated: newer wlroots, as Debian sid's. Told
+	// so, it's forgotten, not destroyed again)
+	wayland.listen addresses.of(W[0].Surface[0].Node.Events.Destroy), addresses.of(W[0].SurfaceGone), on_x_surface_gone
 	wayland.listen addresses.of(Surface[0].Events.Map), addresses.of(W[0].Map), on_map
 	wayland.listen addresses.of(Surface[0].Events.Unmap), addresses.of(W[0].Unmap), on_unmap
 	wayland.listen addresses.of(Surface[0].Events.Commit), addresses.of(W[0].Commit), on_commit
+}
+
+void on_x_surface_gone address Listener, address Data {
+	address window W = window_of Listener, offsetof(window, SurfaceGone)
+	wayland.unlisten addresses.of(W[0].SurfaceGone)
+	W[0].Surface = addresses.none
 }
 
 void on_x_dissociate address Listener, address Data {
@@ -2532,8 +2545,15 @@ void on_unmanaged_dissociate address Listener, address Data {
 void on_unmanaged_map address Listener, address Data {
 	address unmanaged U = unmanaged_of Listener, offsetof(unmanaged, Map)
 	U[0].Tree = wlr_scene_subsurface_tree_create S[0].Popups, xwayland.surface(U[0].Xs)
+	wayland.listen addresses.of(U[0].Tree[0].Node.Events.Destroy), addresses.of(U[0].TreeGone), on_unmanaged_tree_gone
 	wlr_box At = xwayland.box U[0].Xs
 	wlr_scene_node_set_position addresses.of(U[0].Tree[0].Node), At.X, At.Y
+}
+
+void on_unmanaged_tree_gone address Listener, address Data {
+	address unmanaged U = unmanaged_of Listener, offsetof(unmanaged, TreeGone)
+	wayland.unlisten addresses.of(U[0].TreeGone)
+	U[0].Tree = addresses.none
 }
 
 void on_unmanaged_unmap address Listener, address Data {
@@ -2567,6 +2587,7 @@ void on_unmanaged_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(U[0].RequestConfigure)
 	wayland.unlisten addresses.of(U[0].SetGeometry)
 	wayland.unlisten addresses.of(U[0].Destroy)
+	wayland.unlisten addresses.of(U[0].TreeGone)
 	if !U[0].Tree.is_none {
 		wlr_scene_node_destroy addresses.of(U[0].Tree[0].Node)
 	}
