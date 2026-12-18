@@ -9,6 +9,8 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 
 echo "ok   $(msg version)"
+# (master and stack: the new window on the left; tests/smart.sh has the smart layout)
+msg layout master >/dev/null
 
 msg workspaces | grep -q '^1 HEADLESS-1 focused 0$' || fail "starts on workspace 1: $(msg workspaces)"
 echo "ok   starts on workspace 1"

@@ -64,15 +64,15 @@ msg spawn "foot --app-id two --title 'Two: another'" >/dev/null
 wait_for 2
 shot cabby-style
 
-# by direction: two side by side, the master on the left
-LEFT=$(msg windows | sed -n 1p | cut -d' ' -f1)
-RIGHT=$(msg windows | sed -n 2p | cut -d' ' -f1)
+# by direction: two side by side (which is on the left, by where they are)
+x_of() { msg windows | grep "^$1 " | cut -d' ' -f3; }
+if [ "$(x_of one)" -lt "$(x_of two)" ]; then LEFT=one RIGHT=two; else LEFT=two RIGHT=one; fi
 msg focus right >/dev/null
 msg windows | grep -q "^$RIGHT .* focused" || fail "focus right: $(msg windows)"
 msg focus left >/dev/null
 msg windows | grep -q "^$LEFT .* focused" || fail "focus left: $(msg windows)"
 msg move right >/dev/null
-[ "$(msg windows | sed -n 2p | cut -d' ' -f1)" = "$LEFT" ] || fail "move right: $(msg windows)"
+[ "$(x_of "$LEFT")" -gt "$(x_of "$RIGHT")" ] || fail "move right: $(msg windows)"
 echo "ok   focus left and right, move right"
 
 msg float >/dev/null

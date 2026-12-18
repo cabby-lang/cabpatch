@@ -40,7 +40,9 @@ int main {
 	cabpatch.menu_fade 0.3             // (windows faded while a menu's open, so it stands out: 1.0 for not)
 	cabpatch.gap 10
 	cabpatch.border 3
-	cabpatch.ratio 0.55
+	cabpatch.layout "smart"            // (each new window splits the focused one; "master" for one big on the left)
+	cabpatch.smart_gaps true           // (a window alone: no gaps, nor a border)
+	cabpatch.ratio 0.55             // (master's share, for "master")
 	cabpatch.color "background", "#11111b"
 	cabpatch.color "border", "#313244"
 	cabpatch.color "focused", "#89b4fa"
@@ -78,9 +80,14 @@ int main {
 		cabpatch.bind Mod + "+" + Way, "focus " + Way.lower
 		cabpatch.bind Mod + "+Shift+" + Way, "move " + Way.lower
 	}
-	// (Ctrl with the arrows: the master narrower or wider)
+	// (Ctrl with the arrows: the focused window narrower or wider)
 	cabpatch.bind Mod + "+Ctrl+Left", "ratio -0.05"
 	cabpatch.bind Mod + "+Ctrl+Right", "ratio +0.05"
+	// (where the next window opens, as Sway's splith and splitv: beside the
+	// focused one, or below it; again to leave it to the layout)
+	cabpatch.bind Mod + "+b", "next right"
+	cabpatch.bind Mod + "+v", "next down"
+	cabpatch.bind Mod + "+e", "layout toggle"
 	for N in 1 to 10 {
 		str Key = N == 10 ? "0" : N.text
 		cabpatch.bind Mod + "+" + Key, "workspace " + N.text

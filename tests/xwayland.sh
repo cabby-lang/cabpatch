@@ -10,6 +10,8 @@ command -v Xwayland >/dev/null || { echo "skip xwayland (no Xwayland)"; exit 0; 
 command -v xeyes >/dev/null || { echo "skip xwayland (no xeyes)"; exit 0; }
 STYLE=cabby
 . "$(dirname "$0")/lib.sh"
+# (master and stack: the new window on the left; tests/smart.sh has the smart layout)
+msg layout master >/dev/null
 
 State=$(msg "xwayland?")
 case $State in

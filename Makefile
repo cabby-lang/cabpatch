@@ -166,6 +166,7 @@ test: cabpatch
 	tests/idle.sh ./cabpatch
 	tests/pass.sh ./cabpatch
 	tests/look.sh ./cabpatch
+	tests/smart.sh ./cabpatch
 
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch

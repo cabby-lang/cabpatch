@@ -1,9 +1,11 @@
 // tiling.cby -- where tiled windows go: nothing of Wayland's here, so it's
 // tested on its own (tests/tiling.cby).
 //
-// Master and stack: the first window (the master) on the left, Ratio of
-// the width; the rest stacked down the right, sharing its height. One
-// window has it all. Gap pixels between them, and round the edge.
+// Two layouts. Master and stack: the first window (the master) on the
+// left, Ratio of the width; the rest stacked down the right, sharing its
+// height. Smart (below): each new window splits one there, along its
+// longest side. One window has it all. Gap pixels between them, and round
+// the edge.
 
 struct tile {
 	int X
@@ -45,4 +47,276 @@ list tile tiling.master_stack int Count, tile Area, double Ratio, int Gap {
 		Tiles.add T
 	}
 	return Tiles
+}
+
+// ---- smart tiling: each workspace's windows as a tree of splits. A new
+// window splits one already there (the focused one, as Cabpatch chooses)
+// in two: side by side if that window is wider than it's tall, one above
+// the other if it's taller (its longest side), so windows spiral inwards.
+// A split can be told its way instead (Across, Down), and which side the
+// new window takes (Before: left or above). A window gone, its split goes
+// with it: the other side has the room.
+//
+// Plain data, as Cabby's globals are: a pool of nodes, each a window (a
+// leaf) or a split of two. Indexes are one more than the node's place, so
+// 0 is none; windows are Cabpatch's ids, 1 and up.
+
+const int TREE_NODES = 1024
+const int TREE_SPACES = 16
+const int AUTO = 0         // a split's way: as its room's longest side
+const int ACROSS = 1       // side by side: A on the left, B on the right
+const int DOWN = 2         // A above, B below
+
+struct split_node {
+	bool Used
+	int Window      // a leaf's window (0: a split)
+	int A           // a split's two sides
+	int B
+	int Parent
+	int Way
+	double Share    // A's share of the room (0.1 to 0.9)
+}
+
+split_node Nodes[1024]
+int Roots[16]
+
+int tiling.new_node {
+	for i in TREE_NODES {
+		if !Nodes[i].Used {
+			Nodes[i].Used = true
+			Nodes[i].Window = 0
+			Nodes[i].A = 0
+			Nodes[i].B = 0
+			Nodes[i].Parent = 0
+			Nodes[i].Way = AUTO
+			Nodes[i].Share = 0.5
+			return (int)i + 1
+		}
+	}
+	return 0
+}
+
+bool tiling.space_ok int Space {
+	return Space >= 0 && Space < TREE_SPACES
+}
+
+// the leaf a window's in, on a workspace (0: it isn't)
+int tiling.leaf_of int Space, int Window {
+	if !tiling.space_ok(Space) || Window <= 0 {
+		return 0
+	}
+	return tiling.find_in Roots[Space], Window
+}
+
+int tiling.find_in int N, int Window {
+	if N == 0 {
+		return 0
+	}
+	if Nodes[N - 1].Window == Window {
+		return N
+	}
+	if Nodes[N - 1].Window != 0 {
+		return 0
+	}
+	int Found = tiling.find_in Nodes[N - 1].A, Window
+	return Found != 0 ? Found : tiling.find_in(Nodes[N - 1].B, Window)
+}
+
+bool tiling.has int Space, int Window {
+	return tiling.leaf_of(Space, Window) != 0
+}
+
+// a workspace's windows, as they're placed: left before right, above before below
+list int tiling.windows int Space {
+	list int Out
+	if tiling.space_ok Space {
+		tiling.collect Roots[Space], Out
+	}
+	return Out
+}
+
+void tiling.collect int N, list int &Out {
+	if N == 0 {
+		return
+	}
+	if Nodes[N - 1].Window != 0 {
+		Out.add Nodes[N - 1].Window
+		return
+	}
+	tiling.collect Nodes[N - 1].A, Out
+	tiling.collect Nodes[N - 1].B, Out
+}
+
+// the last window in a workspace's tree: the innermost, where the spiral's got to
+int tiling.last int Space {
+	list int All = tiling.windows Space
+	return All.length > 0 ? All[All.length - 1] : 0
+}
+
+int tiling.first int Space {
+	list int All = tiling.windows Space
+	return All.length > 0 ? All[0] : 0
+}
+
+// where one node is among its parent's (or the workspace's root) put another
+void tiling.replace int Space, int Old, int New {
+	int P = Nodes[Old - 1].Parent
+	if New != 0 {
+		Nodes[New - 1].Parent = P
+	}
+	if P == 0 {
+		Roots[Space] = New
+	} else if Nodes[P - 1].A == Old {
+		Nodes[P - 1].A = New
+	} else {
+		Nodes[P - 1].B = New
+	}
+}
+
+// a window added: Beside's room split (0, or one not there: the last
+// window's), Way AUTO, ACROSS or DOWN, the new one first (Before) or second
+bool tiling.add int Space, int Window, int Beside, int Way, bool Before {
+	if !tiling.space_ok(Space) || Window <= 0 || tiling.has(Space, Window) {
+		return false
+	}
+	int Leaf = tiling.new_node
+	if Leaf == 0 {
+		return false
+	}
+	Nodes[Leaf - 1].Window = Window
+	if Roots[Space] == 0 {
+		Roots[Space] = Leaf
+		return true
+	}
+	int Target = tiling.leaf_of Space, Beside
+	if Target == 0 {
+		Target = tiling.leaf_of Space, tiling.last(Space)
+	}
+	int Split = tiling.new_node
+	if Split == 0 {
+		Nodes[Leaf - 1].Used = false
+		return false
+	}
+	tiling.replace Space, Target, Split
+	Nodes[Split - 1].Way = Way
+	Nodes[Split - 1].A = Before ? Leaf : Target
+	Nodes[Split - 1].B = Before ? Target : Leaf
+	Nodes[Leaf - 1].Parent = Split
+	Nodes[Target - 1].Parent = Split
+	return true
+}
+
+// a window gone from a workspace: its split's other side has the room
+void tiling.remove int Space, int Window {
+	int Leaf = tiling.leaf_of Space, Window
+	if Leaf == 0 {
+		return
+	}
+	int P = Nodes[Leaf - 1].Parent
+	if P == 0 {
+		Roots[Space] = 0
+	} else {
+		int Other = Nodes[P - 1].A == Leaf ? Nodes[P - 1].B : Nodes[P - 1].A
+		tiling.replace Space, P, Other
+		Nodes[P - 1].Used = false
+	}
+	Nodes[Leaf - 1].Used = false
+}
+
+// gone from every workspace (closed)
+void tiling.forget int Window {
+	for Space in TREE_SPACES {
+		tiling.remove (int)Space, Window
+	}
+}
+
+// two windows' places swapped (on the same workspace)
+void tiling.swap int Space, int One, int Two {
+	int L1 = tiling.leaf_of Space, One
+	int L2 = tiling.leaf_of Space, Two
+	if L1 == 0 || L2 == 0 {
+		return
+	}
+	Nodes[L1 - 1].Window = Two
+	Nodes[L2 - 1].Window = One
+}
+
+// a window's share of the split it's in: bigger (By more than 0) or smaller
+void tiling.grow int Space, int Window, double By {
+	int Leaf = tiling.leaf_of Space, Window
+	if Leaf == 0 || Nodes[Leaf - 1].Parent == 0 {
+		return
+	}
+	int P = Nodes[Leaf - 1].Parent
+	double Share = Nodes[P - 1].Share + (Nodes[P - 1].A == Leaf ? By : -By)
+	Nodes[P - 1].Share = Share < 0.1 ? 0.1 : Share > 0.9 ? 0.9 : Share
+}
+
+// a window's share of its split, set (0.1 to 0.9)
+void tiling.set_share int Space, int Window, double Share {
+	int Leaf = tiling.leaf_of Space, Window
+	if Leaf == 0 || Nodes[Leaf - 1].Parent == 0 || Share < 0.1 || Share > 0.9 {
+		return
+	}
+	int P = Nodes[Leaf - 1].Parent
+	Nodes[P - 1].Share = Nodes[P - 1].A == Leaf ? Share : 1.0 - Share
+}
+
+// every workspace empty (for the tests)
+void tiling.clear {
+	for i in TREE_NODES {
+		Nodes[i].Used = false
+	}
+	for s in TREE_SPACES {
+		Roots[s] = 0
+	}
+}
+
+// where a workspace's windows go, in Area with Gap pixels between them
+// and round the edge: as tiling.windows has them
+list tile tiling.smart int Space, tile Area, int Gap {
+	list tile Tiles
+	if !tiling.space_ok(Space) || Roots[Space] == 0 {
+		return Tiles
+	}
+	tile Inside
+	Inside.X = Area.X + Gap
+	Inside.Y = Area.Y + Gap
+	Inside.Width = Area.Width - 2 * Gap
+	Inside.Height = Area.Height - 2 * Gap
+	tiling.lay Roots[Space], Inside, Gap, Tiles
+	return Tiles
+}
+
+// a split's way in a room: its own, or the room's longest side
+int tiling.way_in int N, tile Room {
+	int Way = Nodes[N - 1].Way
+	if Way == AUTO {
+		return Room.Width >= Room.Height ? ACROSS : DOWN
+	}
+	return Way
+}
+
+void tiling.lay int N, tile Room, int Gap, list tile &Tiles {
+	if N == 0 {
+		return
+	}
+	if Nodes[N - 1].Window != 0 {
+		Tiles.add Room
+		return
+	}
+	tile First = Room
+	tile Second = Room
+	double Share = Nodes[N - 1].Share
+	if tiling.way_in(N, Room) == ACROSS {
+		First.Width = (int)((double)(Room.Width - Gap) * Share)
+		Second.X = Room.X + First.Width + Gap
+		Second.Width = Room.X + Room.Width - Second.X
+	} else {
+		First.Height = (int)((double)(Room.Height - Gap) * Share)
+		Second.Y = Room.Y + First.Height + Gap
+		Second.Height = Room.Y + Room.Height - Second.Y
+	}
+	tiling.lay Nodes[N - 1].A, First, Gap, Tiles
+	tiling.lay Nodes[N - 1].B, Second, Gap, Tiles
 }
