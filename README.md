@@ -252,7 +252,8 @@ has it as "Windows behind a menu".
 **Cabby's keyboards.** Besides every layout XKB has, Cabpatch brings four
 of its own, the layout `cabby` with a variant each: `greek` (polytonic:
 the breathings, accents and iota subscript on dead keys, as XKB's
-polytonic Greek has them), `latin` (US keys; AltGr with a vowel gives it
+polytonic Greek has them; θ on q, ψ on y, υ on u, and ; on c; whole in
+itself, so a keyboard file of your own for XKB's Greek doesn't change it), `latin` (US keys; AltGr with a vowel gives it
 with a macron, ā, and with Shift, Ā), `german` (QWERTZ, as Germany's
 standard is) and `oldenglish` (US keys; AltGr gives the macrons, and q æ,
 z ǣ, t þ, d ð, w ƿ, c ċ, g ġ, n ⁊). On Latin and Old English AltGr+minus

@@ -8,11 +8,74 @@
 // a vowel gives it with a macron (AltGr+a: ā; with Shift: Ā), AltGr+minus
 // is a macron for any letter after it, and AltGr+period a dot above.
 
-// Polytonic Greek: the standard one, its dead keys for the breathings,
-// the accents and the iota subscript, as it is
+// Polytonic Greek: whole here, not XKB's gr (which a keyboard file of
+// your own, ~/.config/xkb/symbols/gr, would change): its dead keys for
+// the breathings, accents, diaeresis, macron and iota subscript as XKB's
+// polytonic has them (; ´ and ¨ with Shift, ' ` and the rough breathing,
+// [ ~ (the circumflex), ] ͺ). The letters: θ on q, ψ on y, υ on u (by
+// their Latin letters), and the Greek question mark (;) on c; archaic
+// letters on AltGr (ϝ on f, ϙ on w, ϛ on s, ϡ on b).
 xkb_symbols "greek" {
-    include "gr(polytonic)"
     name[Group1] = "Greek (polytonic, Cabby)";
+
+    key.type[Group1] = "FOUR_LEVEL";
+    key <TLDE> {[ grave,          asciitilde,     U2015,          none ]};      // ―
+    key <AE01> {[ 1,              exclam,         U2022,          onesuperior ]};
+    key <AE02> {[ 2,              at,             onehalf,        twosuperior ]};
+    key <AE03> {[ 3,              numbersign,     sterling,       threesuperior ]};
+    key <AE04> {[ 4,              dollar,         onequarter,     threequarters ]};
+    key <AE05> {[ 5,              percent,        EuroSign,       permille ]};
+    key <AE06> {[ 6,              asciicircum,    U03F0,          none ]};      // ϰ
+    key <AE07> {[ 7,              ampersand,      U03D7,          U03CF ]};     // ϗ Ϗ
+    key <AE08> {[ 8,              asterisk,       U20AF,          none ]};      // ₯
+    key <AE09> {[ 9,              parenleft,      none,           none ]};
+    key <AE10> {[ 0,              parenright,     degree,         none ]};
+    key <AE11> {[ minus,          underscore,     plusminus,      none ]};
+    key <AE12> {[ equal,          plus,           none,           none ]};
+
+    key <AD01> {[ Greek_theta,    Greek_THETA,    periodcentered, U03F4 ]};     // θ Θ · ϴ
+    key <AD02> {[ Greek_finalsmallsigma, Greek_SIGMA, U03D9,      U03D8 ]};     // ς Σ ϙ Ϙ
+    key <AD03> {[ Greek_epsilon,  Greek_EPSILON,  EuroSign,       none ]};
+    key <AD04> {[ Greek_rho,      Greek_RHO,      registered,     U03F1 ]};     // ρ Ρ ® ϱ
+    key <AD05> {[ Greek_tau,      Greek_TAU,      none,           none ]};
+    key <AD06> {[ Greek_psi,      Greek_PSI,      none,           none ]};      // ψ Ψ
+    key <AD07> {[ Greek_upsilon,  Greek_UPSILON,  U03D2,          U03D2 ]};     // υ Υ ϒ
+    key <AD08> {[ Greek_iota,     Greek_IOTA,     U037B,          U03FD ]};     // ι Ι ͻ Ͻ
+    key <AD09> {[ Greek_omicron,  Greek_OMICRON,  U03D9,          U03D8 ]};     // ο Ο ϙ Ϙ
+    key <AD10> {[ Greek_pi,       Greek_PI,       U03D6,          U03D5 ]};     // π Π ϖ ϕ
+    key.type[Group1] = "THREE_LEVEL";
+    key <AD11> {[ dead_tilde,     dead_diaeresis, dead_macron ]};               // ~ ¨ ¯
+    key <AD12> {[ dead_iota,      none,           dead_breve ]};                // ͺ   ˘
+
+    key.type[Group1] = "FOUR_LEVEL";
+    key <AC01> {[ Greek_alpha,    Greek_ALPHA,    none,           none ]};
+    key <AC02> {[ Greek_sigma,    Greek_SIGMA,    U03DB,          U03DA ]};     // σ Σ ϛ Ϛ
+    key <AC03> {[ Greek_delta,    Greek_DELTA,    downarrow,      uparrow ]};
+    key <AC04> {[ Greek_phi,      Greek_PHI,      U03DD,          U03DC ]};     // φ Φ ϝ Ϝ
+    key <AC05> {[ Greek_gamma,    Greek_GAMMA,    U03DD,          U03DC ]};     // γ Γ ϝ Ϝ
+    key <AC06> {[ Greek_eta,      Greek_ETA,      U03F3,          U037F ]};     // η Η ϳ Ϳ
+    key <AC07> {[ Greek_xi,       Greek_XI,       U037C,          U03FE ]};     // ξ Ξ ͼ Ͼ
+    key <AC08> {[ Greek_kappa,    Greek_KAPPA,    U03D7,          U03CF ]};     // κ Κ ϗ Ϗ
+    key <AC09> {[ Greek_lamda,    Greek_LAMDA,    U03F2,          U03F9 ]};     // λ Λ ϲ Ϲ
+    key.type[Group1] = "THREE_LEVEL";
+    key <AC10> {[ dead_acute,     dead_diaeresis, dead_psili ]};                // ´ ¨ ᾿
+    key.type[Group1] = "FOUR_LEVEL";
+    key <AC11> {[ dead_grave,     dead_dasia,     apostrophe,     quotedbl ]};  // ` ῾ ' "
+    key <BKSL> {[ backslash,      bar,            none,           none ]};
+    key <LSGT> {[ guillemotleft,  guillemotright, none,           none ]};
+
+    key <AB01> {[ Greek_zeta,     Greek_ZETA,     U037D,          U03FF ]};     // ζ Ζ ͽ Ͽ
+    key <AB02> {[ Greek_chi,      Greek_CHI,      rightarrow,     leftarrow ]};
+    key <AB03> {[ semicolon,      colon,          copyright,      none ]};      // ; (the Greek question mark) :
+    key <AB04> {[ Greek_omega,    Greek_OMEGA,    U03D6,          none ]};
+    key <AB05> {[ Greek_beta,     Greek_BETA,     U03E1,          U03E0 ]};     // β Β ϡ Ϡ
+    key <AB06> {[ Greek_nu,       Greek_NU,       U0374,          U0375 ]};     // ν Ν ʹ ͵
+    key <AB07> {[ Greek_mu,       Greek_MU,       U03FB,          U03FA ]};     // μ Μ ϻ Ϻ
+    key <AB08> {[ comma,          less,           guillemotleft,  ellipsis ]};
+    key <AB09> {[ period,         greater,        guillemotright, periodcentered ]};
+    key <AB10> {[ slash,          question,       none,           none ]};
+
+    include "level3(ralt_switch)"
 };
 
 // Latin: US keys, with long vowels on AltGr
