@@ -17,6 +17,14 @@ done
 STYLE=${STYLE:-minimal}
 . "$(dirname "$0")/lib.sh"
 export SDL_VIDEO_DRIVER=wayland LIBGL_ALWAYS_SOFTWARE=1
+# (BARE=1: a config without the rules for the Cabby programs, as one
+# written before they were there)
+if [ "${BARE:-}" = 1 ]; then
+	sed -i '/cabpatch.rule/d' "$CONFIG/config.cby"
+	msg reload >/dev/null
+	sleep 2
+	msg rules
+fi
 
 for P in $Have; do
 	msg spawn "$P >$XDG_RUNTIME_DIR/$P.log 2>&1" >/dev/null
@@ -32,11 +40,11 @@ for P in $Have; do
 		n=$((n + 1))
 	done
 	set -- $(msg windows | grep "^$P ")
-	echo "ok   $P's window, in the $STYLE style: $3 $4 $5 $6"
+	echo "ok   $P's window, in the $STYLE style${BARE:+ (no rules)}: $3 $4 $5 $6"
 	# (a picture of it, to see it's drawn: SHOTS)
 	if [ -n "${SHOTS:-}" ] && command -v grim >/dev/null; then
 		sleep 1.5
-		grim "$SHOTS/suite-$STYLE-$P.png" 2>/dev/null || true
+		grim "$SHOTS/suite-$STYLE${BARE:+-bare}-$P.png" 2>/dev/null || true
 	fi
 	msg close >/dev/null
 	wait_for 0
