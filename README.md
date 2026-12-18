@@ -240,6 +240,12 @@ Windows can be a little see-through, the wallpaper showing behind them:
 0.92` for those without the keyboard. Cabby style starts with those; a
 full-screen window is always solid.
 
+While a menu's open (cabbar's launcher, control centre or notifications,
+or fuzzel: anything above the windows that takes the keyboard) the
+windows fade, so it stands out: `cabpatch.menu_fade 0.3`, Cabby style's,
+is mostly see-through, and 1.0 doesn't fade them. Cabsettings' Looks page
+has it as "Windows behind a menu".
+
 **Several screens.** Each screen shows a workspace of its own: the first
 shows 1, the next 2, and so on. The keys work on the screen you're on:
 `Super+3` shows workspace 3 there, or, if another screen is showing it
@@ -310,7 +316,7 @@ int main {
 	cabpatch.ratio 0.55
 	cabpatch.color "focused", "#5c9eeb"
 	cabpatch.style "cabby"           // or "minimal"
-	cabpatch.corners 10              // how round (0: square)
+	cabpatch.corners 6               // how round (0: square)
 	cabpatch.keyboard "us,gr", ",polytonic", "grp:ctrl_space_toggle"
 	cabpatch.output "HDMI-A-1", 1920, 0
 	cabpatch.drag "Alt"              // Alt with the mouse moves and resizes windows
@@ -386,7 +392,7 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y` (`output NAME mode 1920x1080@60`, `output NAME scale 1.5`),
-`animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `button down|up` (the left button pressed or let go, as the mouse's would be), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `keys?` (what the keys go to now), `opacity N` (`opacity unfocused N`), `rule APP borderless|border|headerless|header|float|tile|workspace N|follow` (how a program's
+`animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `button down|up` (the left button pressed or let go, as the mouse's would be), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `keys?` (what the keys go to now), `opacity N` (`opacity unfocused N`), `menu_fade N` (`menu_fade` alone: as set, and as faded now), `rule APP borderless|border|headerless|header|float|tile|workspace N|follow` (how a program's
 windows are treated, a program's rules adding up: `borderless` takes away the border and its lit edge, `headerless` the header, each on its own: `rule cabrider borderless headerless`; `rule firefox workspace 3` opens its windows on workspace 3, wherever you are, and with `follow` takes you there; a dialog stays with its window), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `pass_next` (the next key, within 15 seconds, goes to the window with the keys even if it's bound: Cabsettings asking for new keys), `reload`,
 `once COMMAND` (spawned the first time only: Sway's `exec`, where `spawn`
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a

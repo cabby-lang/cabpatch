@@ -110,6 +110,12 @@ struct server {
 	bool Accessible                     // `accessibility on`: a screen reader, and nothing moving (animations off)
 	float WindowOpacity                 // windows' opacity at rest: 1.0 solid, 0.95 a little see-through
 	float UnfocusedOpacity              // the ones without the keyboard
+	float MenuFade                      // windows' opacity, times, while a menu's open (a launcher): 1.0 not faded
+	float MenuDim                       // as they're faded now (1.0: not), going from MenuDimFrom to MenuDimTo
+	float MenuDimFrom
+	float MenuDimTo
+	long MenuDimStart                   // (0: not fading)
+	bool RebaseSoon                     // the pointer's surface to be looked at again, once idle
 	int Style                           // MINIMAL or CABBY: how windows' frames look
 	int Radius                          // their corners (0: square)
 	int HeaderHigh                      // a title header's height (Cabby style)
@@ -1720,9 +1726,42 @@ void apply_opacity address window W, float Opacity {
 // one's, or the rest's)
 float resting address window W {
 	if W[0].Fullscreen {
-		return 1.0
+		return S[0].MenuDim
 	}
-	return (address char)W == (address char)S[0].Focused ? S[0].WindowOpacity : S[0].UnfocusedOpacity
+	float Own = (address char)W == (address char)S[0].Focused ? S[0].WindowOpacity : S[0].UnfocusedOpacity
+	return Own * S[0].MenuDim
+}
+
+// ---- windows faded behind a menu (cabbar's launcher, control centre,
+// notifications; fuzzel): a layer surface above them, on show, that takes
+// the keyboard (a bar, a notification's popup or the wallpaper doesn't)
+
+bool menu_open {
+	for L in layers {
+		if L[0].Mapped && L[0].Layer >= 2 && L[0].Wlr[0].Current.KeyboardInteractive != KEYBOARD_NONE {
+			return true
+		}
+	}
+	return false
+}
+
+// faded, or not, as a menu's open or not: gently, with animations
+void menu_check {
+	pointer_rebase
+	float To = menu_open ? S[0].MenuFade : (float)1.0
+	if To == S[0].MenuDimTo {
+		return
+	}
+	S[0].MenuDimFrom = S[0].MenuDim
+	S[0].MenuDimTo = To
+	if animation_ms <= 0 {
+		S[0].MenuDim = To
+		S[0].MenuDimStart = 0
+		show_focus
+		return
+	}
+	S[0].MenuDimStart = now_ms
+	more_frames
 }
 
 bool moving_opacity address window W {
@@ -1734,6 +1773,17 @@ bool moving_opacity address window W {
 bool animate {
 	long Now = now_ms
 	bool More = false
+	if S[0].MenuDimStart != 0 {
+		double E = eased S[0].MenuDimStart, Now
+		S[0].MenuDim = S[0].MenuDimFrom + (float)((double)(S[0].MenuDimTo - S[0].MenuDimFrom) * E)
+		if E >= 1.0 {
+			S[0].MenuDim = S[0].MenuDimTo
+			S[0].MenuDimStart = 0
+		} else {
+			More = true
+		}
+		show_focus
+	}
 	for W in windows {
 		if W[0].MoveStart != 0 {
 			double E = eased W[0].MoveStart, Now
@@ -1904,6 +1954,7 @@ void on_layer_map address Listener, address Data {
 	println "cabpatch: a layer surface,", addresses.text(L[0].Wlr[0].Namespace)
 	arrange_layers
 	layer_keyboard_check
+	menu_check
 }
 
 void on_layer_unmap address Listener, address Data {
@@ -1911,6 +1962,7 @@ void on_layer_unmap address Listener, address Data {
 	L[0].Mapped = false
 	arrange_layers
 	layer_keyboard_check
+	menu_check
 }
 
 void on_layer_commit address Listener, address Data {
@@ -1942,6 +1994,7 @@ void on_layer_destroy address Listener, address Data {
 		layer_keyboard addresses.none
 	}
 	arrange_layers
+	menu_check
 }
 
 void on_layer_popup address Listener, address Data {
@@ -3332,6 +3385,38 @@ void pointer_moved unsigned int Time {
 	wlr_seat_pointer_notify_motion S[0].Seat, Time, S[0].Sx, S[0].Sy
 }
 
+// the pointer given to what's under it now, though it hasn't moved: a
+// panel shown or gone under it (the launcher or the control centre closed
+// over the bar, a window opened or closed), so a click goes to what's
+// seen there, not to what was. Not a move: idling isn't put off, and the
+// keys stay where they are.
+void pointer_rebase {
+	// (once the panel's shown or hidden in the scene: wlroots' own listener
+	// may come after this one)
+	if !S[0].RebaseSoon {
+		S[0].RebaseSoon = true
+		wl_event_loop_add_idle S[0].Loop, on_rebase_idle, addresses.none
+	}
+}
+
+void on_rebase_idle address Data {
+	S[0].RebaseSoon = false
+	if S[0].Grab != NO_GRAB || S[0].Holding || S[0].Locked || !S[0].DragIcon.is_none {
+		return
+	}
+	address wlr_surface Surface
+	under Surface
+	if Surface.is_none {
+		wlr_seat_pointer_notify_clear_focus S[0].Seat
+		return
+	}
+	if (address char)S[0].Seat[0].PointerState.FocusedSurface == (address char)Surface {
+		return
+	}
+	wlr_seat_pointer_notify_enter S[0].Seat, Surface, S[0].Sx, S[0].Sy
+	wlr_seat_pointer_notify_frame S[0].Seat
+}
+
 // the pointer moved into another window: with focus_follows_mouse, the
 // keys go to it (not when a panel or the lock has them, nor with a
 // screen reader, where a nudge of the mouse would read another window)
@@ -4027,6 +4112,17 @@ str run_command str Line {
 		}
 		S[0].UnfocusedOpacity = (float)V
 		show_focus
+	} else if Verb == "menu_fade" && Rest.length == 0 {
+		// as set, and as faded now: "0.3 1.0" (no menu open), "0.3 0.3" (one is)
+		return S[0].MenuFade.text + " " + S[0].MenuDim.text + "\n"
+	} else if Verb == "menu_fade" {
+		// menu_fade 0.3: windows that opaque while a menu's open (1: not faded)
+		if !Rest.is_number || Rest.to_double < 0.0 || Rest.to_double > 1.0 {
+			return "menu_fade 0 to 1: windows' opacity while a menu's open (1: not faded)\n"
+		}
+		S[0].MenuFade = (float)Rest.to_double
+		S[0].MenuDimTo = -1.0
+		menu_check
 	} else if Verb == "gap" || Verb == "border" {
 		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 200 {
 			return "pixels, 0 to 200\n"
@@ -4341,6 +4437,9 @@ int main int Argc, str Argv[] {
 	S[0].FocusFollowsMouse = true
 	S[0].WindowOpacity = 1.0
 	S[0].UnfocusedOpacity = 1.0
+	S[0].MenuFade = 1.0
+	S[0].MenuDim = 1.0
+	S[0].MenuDimTo = 1.0
 	wl_list_init addresses.of(S[0].Outputs)
 	wl_list_init addresses.of(S[0].Windows)
 	wl_list_init addresses.of(S[0].Keyboards)

@@ -221,6 +221,7 @@ fi
 
 # a launcher has the keyboard while it's open
 if command -v fuzzel >/dev/null; then
+	msg menu_fade 0.3 >/dev/null
 	msg spawn fuzzel >/dev/null
 	n=0
 	until msg layers | grep -q '^launcher .* keyboard$'; do
@@ -229,6 +230,9 @@ if command -v fuzzel >/dev/null; then
 		n=$((n + 1))
 	done
 	echo "ok   fuzzel: a launcher, with the keyboard"
+	sleep 0.5
+	[ "$(msg menu_fade)" = "0.3 0.3" ] || fail "the windows faded behind the launcher: $(msg menu_fade)"
+	echo "ok   the windows faded behind it"
 	pkill -x fuzzel
 	n=0
 	while msg layers | grep -q '^launcher'; do
@@ -237,7 +241,9 @@ if command -v fuzzel >/dev/null; then
 		n=$((n + 1))
 	done
 	msg windows | grep -q '^two 1 .* focused' || fail "the window has the focus back: $(msg windows)"
-	echo "ok   fuzzel gone, the window focused"
+	sleep 0.5
+	[ "$(msg menu_fade)" = "0.3 1.0" ] || fail "the windows solid again: $(msg menu_fade)"
+	echo "ok   fuzzel gone, the window focused, and solid again"
 else
 	echo "skip fuzzel (not installed)"
 fi

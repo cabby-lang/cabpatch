@@ -45,8 +45,8 @@ echo "$PRINTED" | grep -q 'cabpatch.bind "XF86AudioRaiseVolume", "spawn pactl se
 echo "ok   --print-config: a Sway config's keyboard, screens and keys taken in"
 
 # (the config runs in the background: until it's set the style)
-wait_until "style?" '^cabby 10 30$'
-echo "ok   the config ran: Cabby style, corners 10, headers 30 high"
+wait_until "style?" '^cabby 6 30$'
+echo "ok   the config ran: Cabby style, corners 6, headers 30 high"
 msg keys | grep -q '^Alt+Return spawn' || fail "the config's keys (Alt, as in Sway): $(msg keys | head -3)"
 ! msg keys | grep -q '^Super+Return' || fail "unbind_all: Cabpatch's own keys gone: $(msg keys | grep Super | head -3)"
 msg keys | grep -q '^Alt+0 workspace 10$' || fail "Alt+0: workspace 10: $(msg keys | grep workspace | tail -2)"
