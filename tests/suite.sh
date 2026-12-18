@@ -33,6 +33,11 @@ for P in $Have; do
 	done
 	set -- $(msg windows | grep "^$P ")
 	echo "ok   $P's window, in the $STYLE style: $3 $4 $5 $6"
+	# (a picture of it, to see it's drawn: SHOTS)
+	if [ -n "${SHOTS:-}" ] && command -v grim >/dev/null; then
+		sleep 1.5
+		grim "$SHOTS/suite-$STYLE-$P.png" 2>/dev/null || true
+	fi
 	msg close >/dev/null
 	wait_for 0
 done
