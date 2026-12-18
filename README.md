@@ -169,7 +169,7 @@ config.cby for the Super key instead):
 | Alt+Ctrl+Left, Alt+Ctrl+Right | the window narrower, wider (its share of its split; master and stack: the master's) |
 | Alt+b, Alt+v | the next window opens beside this one (right), or below it; again to leave it to the layout |
 | Alt+e | smart tiling, or master and stack |
-| Alt+Shift+Return | the window to the first place (top left) |
+| Alt+Shift+Return | the window the master: half the screen, on the left (smart: the rest on the right, as they were) |
 | Alt+f | fullscreen |
 | Alt+Shift+space | floating, or tiled again |
 | Alt+space | focus from a floating window to a tiled one, or the other way |
@@ -180,7 +180,7 @@ config.cby for the Super key instead):
 | Alt+Shift+period, Alt+Shift+comma | move the window to the next screen, the one before |
 | Alt+Shift+r | run the settings again |
 | the sound keys | louder, quieter, muted; the microphone muted (`pactl`) |
-| Alt with the mouse | move a floating window (left button) or resize it (right); a tiled one dragged swaps with the one it's dropped on |
+| Alt with the mouse | move a floating window (left button) or resize it (right); a tiled one dragged swaps with the one it's dropped on, and with the right button, smart tiling's lines beside it follow |
 
 A window can be dragged by its title, too: Cabpatch's (Cabby style) or the
 program's own. The screen locks after five minutes left alone, the screens
@@ -209,7 +209,8 @@ the next one goes instead, the half it'll take lit (Alt+b: right, Alt+v:
 down, Sway's splith and splitv; said again, it's left to the layout). A
 window closed gives its room to the one beside it. With smart gaps
 (`cabpatch.smart_gaps true`), a window alone on its workspace has no gaps
-round it, nor a border. `cabpatch.layout "master"` (or Alt+e, or `layout
+round it, nor a border. Alt with the right button, on a tiled window, drags the lines beside it.
+`cabpatch.layout "master"` (or Alt+e, or `layout
 toggle`) tiles as a master and a stack instead: the new window the master,
 on the left, the rest stacked on the right.
 Windows that ask to float float: dialogs, splash screens (LibreOffice's,
@@ -456,8 +457,7 @@ GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-Tabs and stacking, as Sway's; the smart layout's splits dragged with the
-mouse.
+Tabs and stacking, as Sway's.
 
 For accessibility: the mouse's place, for a screen reader to read what's
 under it (`org.freedesktop.a11y.PointerLocator`); high contrast, larger

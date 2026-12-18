@@ -82,6 +82,13 @@ sleep 0.1
 [ "$(h e)" -gt "$Was" ] || fail "ratio +0.1: e taller: $Was, then $(h e)"
 echo "ok   ratio: the focused window's share of its split, bigger"
 
+# the master: c, small, made half the screen, on the left; the rest on the right
+point c 50 50
+msg master >/dev/null
+sleep 0.1
+[ "$(x c)" = 10 ] && [ "$(w c)" -ge $((SCREEN_W / 2 - 20)) ] && [ "$(x a)" -gt "$(x c)" ] || fail "master: c the left half: c $(at c), a $(at a)"
+echo "ok   master: the window half the screen, on the left, the rest on the right"
+
 # master and stack, and back
 msg layout toggle >/dev/null
 [ "$(msg layout?)" = master ] || fail "layout toggle: $(msg layout?)"

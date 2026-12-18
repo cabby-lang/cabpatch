@@ -60,6 +60,15 @@ int main {
 	tiling.forget 4
 	println "4 anywhere:", tiling.has(1, 4), tiling.has(2, 4)
 	smart "four forgotten"
+	// the master: 2 (top right) made half the screen, on the left
+	tiling.promote 1, 2
+	smart "two the master"
+	tiling.promote 1, 2
+	smart "two the master again: as it was"
+	// dragged: the line beside 5 (bottom right) moved 100 pixels left, and its line above 50 down
+	tiling.hold 1
+	tiling.drag 1, 5, -100, 50, 8
+	smart "five's lines dragged"
 	tiling.remove 1, 5
 	tiling.remove 1, 2
 	tiling.remove 1, 1

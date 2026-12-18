@@ -350,6 +350,7 @@ const int NO_GRAB = 0
 const int MOVING = 1
 const int RESIZING = 2
 const int SWAPPING = 3
+const int SPLITTING = 4     // (smart: the lines beside a tiled window dragged)
 const unsigned int LEFT_BUTTON = 272     // (Linux's BTN_LEFT and BTN_RIGHT)
 const unsigned int RIGHT_BUTTON = 273
 const unsigned int ARGB8888 = 0x34325241   // (DRM's ARGB8888, in its own letters)
@@ -1469,11 +1470,16 @@ void begin_grab address window W, int Mode, unsigned int Edges {
 		return
 	}
 	if !W[0].Floating && Mode != SWAPPING {
-		// (a tiled window dragged is swapped where it's dropped; it isn't resized)
-		if Mode == RESIZING {
+		// (a tiled window dragged is swapped where it's dropped; resized,
+		// smart tiling's lines beside it follow the pointer)
+		if Mode == RESIZING && S[0].Layout == SMART {
+			Mode = SPLITTING
+			tiling.hold W[0].Workspace
+		} else if Mode == RESIZING {
 			return
+		} else {
+			Mode = SWAPPING
 		}
-		Mode = SWAPPING
 	}
 	S[0].Grab = Mode
 	S[0].Grabbed = W
@@ -1485,7 +1491,7 @@ void begin_grab address window W, int Mode, unsigned int Edges {
 	S[0].GrabBoxH = W[0].Height
 	S[0].GrabEdges = Edges == 0 ? (unsigned int)(WLR_EDGE_BOTTOM | WLR_EDGE_RIGHT) : Edges
 	wlr_seat_pointer_clear_focus S[0].Seat
-	str Shape = Mode == RESIZING ? "se-resize" : "grabbing"
+	str Shape = Mode == RESIZING || Mode == SPLITTING ? "se-resize" : "grabbing"
 	wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, Shape
 	focus W
 }
@@ -1498,6 +1504,9 @@ void grab_moved {
 	S[0].Dragging = true
 	if S[0].Grab == MOVING {
 		place W, S[0].GrabBoxX + Dx, S[0].GrabBoxY + Dy, W[0].Width, W[0].Height
+	} else if S[0].Grab == SPLITTING {
+		tiling.drag W[0].Workspace, W[0].Id, Dx, Dy, S[0].Gap
+		arrange
 	} else if S[0].Grab == RESIZING {
 		int X = S[0].GrabBoxX
 		int Y = S[0].GrabBoxY
@@ -1530,7 +1539,7 @@ void end_grab {
 		address wlr_surface Surface
 		address window On = under Surface
 		if !On.is_none && (address char)On != (address char)W && !On[0].Floating && On[0].Workspace == W[0].Workspace {
-			wl_list_swap W, On
+			swap_places W, On
 			arrange
 		}
 	}
@@ -4365,15 +4374,9 @@ str run_command str Line {
 			arrange
 		}
 	} else if Verb == "master" && S[0].Layout == SMART {
-		// (smart: places swapped with the first, the top left)
-		if !F.is_none {
-			int First = tiling.first F[0].Workspace
-			for W in windows {
-				if W[0].Id == First && (address char)W != (address char)F {
-					swap_places F, W
-					break
-				}
-			}
+		// (smart: half the workspace, on the left; the rest as they were, on the right)
+		if !F.is_none && !F[0].Floating {
+			tiling.promote F[0].Workspace, F[0].Id
 			arrange
 		}
 	} else if Verb == "master" {

@@ -79,6 +79,8 @@ struct split_node {
 
 split_node Nodes[1024]
 int Roots[16]
+tile Rooms[1024]        // each split's room, as it was last laid out
+double Held[1024]       // each split's share as a drag began
 
 int tiling.new_node {
 	for i in TREE_NODES {
@@ -305,6 +307,7 @@ void tiling.lay int N, tile Room, int Gap, list tile &Tiles {
 		Tiles.add Room
 		return
 	}
+	Rooms[N - 1] = Room
 	tile First = Room
 	tile Second = Room
 	double Share = Nodes[N - 1].Share
@@ -319,4 +322,61 @@ void tiling.lay int N, tile Room, int Gap, list tile &Tiles {
 	}
 	tiling.lay Nodes[N - 1].A, First, Gap, Tiles
 	tiling.lay Nodes[N - 1].B, Second, Gap, Tiles
+}
+
+// a window made the master: half the workspace, on the left, the rest as
+// they were on the right (one alone, or the master already: as it is)
+void tiling.promote int Space, int Window {
+	int Leaf = tiling.leaf_of Space, Window
+	if Leaf == 0 || Nodes[Leaf - 1].Parent == 0 {
+		return
+	}
+	// (already the left half: as it is)
+	int Root = Roots[Space]
+	if Nodes[Root - 1].A == Leaf && Nodes[Root - 1].Way == ACROSS {
+		return
+	}
+	tiling.remove Space, Window
+	int New = tiling.new_node
+	int Split = tiling.new_node
+	if New == 0 || Split == 0 {
+		return
+	}
+	Nodes[New - 1].Window = Window
+	Nodes[Split - 1].Way = ACROSS
+	Nodes[Split - 1].A = New
+	Nodes[Split - 1].B = Roots[Space]
+	Nodes[New - 1].Parent = Split
+	Nodes[Roots[Space] - 1].Parent = Split
+	Roots[Space] = Split
+}
+
+// a drag begun: each split's share kept, to move from
+void tiling.hold int Space {
+	for i in TREE_NODES {
+		Held[i] = Nodes[i].Share
+	}
+}
+
+// the pointer moved Dx, Dy since: the lines beside a window, its nearest
+// split across (side by side) and its nearest down, follow it
+void tiling.drag int Space, int Window, int Dx, int Dy, int Gap {
+	int N = tiling.leaf_of Space, Window
+	bool Across = false
+	bool Down = false
+	while N != 0 && Nodes[N - 1].Parent != 0 {
+		int P = Nodes[N - 1].Parent
+		tile Room = Rooms[P - 1]
+		int Way = tiling.way_in P, Room
+		if Way == ACROSS && !Across && Room.Width > Gap {
+			Across = true
+			double Share = Held[P - 1] + (double)Dx / (double)(Room.Width - Gap)
+			Nodes[P - 1].Share = Share < 0.1 ? 0.1 : Share > 0.9 ? 0.9 : Share
+		} else if Way == DOWN && !Down && Room.Height > Gap {
+			Down = true
+			double Share = Held[P - 1] + (double)Dy / (double)(Room.Height - Gap)
+			Nodes[P - 1].Share = Share < 0.1 ? 0.1 : Share > 0.9 ? 0.9 : Share
+		}
+		N = P
+	}
 }
