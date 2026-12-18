@@ -147,6 +147,16 @@ case $(msg keyboard nosuchlayout - -) in "no such keyboard layout"*) ;; *) fail 
 msg keyboard us >/dev/null
 echo "ok   keyboard: a layout, and one that isn't there"
 
+# the mouse's settings, and the cursor's (no mouse here: as they're said)
+msg mouse | grep -q "^cursor_size 24$" || fail "mouse: the cursor's size as it is: $(msg mouse)"
+msg mouse natural_scrolling yes >/dev/null
+msg mouse speed -0.5 >/dev/null
+msg mouse cursor_size 48 >/dev/null
+msg mouse | grep -q "^natural_scrolling yes$" && msg mouse | grep -q "^speed -0.5$" && msg mouse | grep -q "^cursor_size 48$" || fail "mouse: the settings changed: $(msg mouse)"
+case $(msg mouse speed 3) in "mouse speed"*) ;; *) fail "a speed too fast is answered" ;; esac
+case $(msg mouse cursor_size 2) in "mouse cursor_size"*) ;; *) fail "a cursor too small is answered" ;; esac
+echo "ok   mouse: its settings, and the cursor's size"
+
 SCREEN=$(msg screens | cut -d' ' -f1)
 msg output "$SCREEN" 100 50 >/dev/null
 msg screens | grep -q "^$SCREEN 100 50 " || fail "output: $(msg screens)"

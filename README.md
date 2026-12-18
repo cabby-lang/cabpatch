@@ -331,6 +331,8 @@ cabpatch msg windows        # one line a window: app, workspace, x y width heigh
 cabpatch msg workspaces     # one line a workspace: 1 HDMI-A-1 focused 2 (its screen, state, windows)
 cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focused
 cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A-1 0 0 1920 1080 1 1920x1080@60 1920x1080@60,1280x720@60 Dell U2419H
+cabpatch msg mouse          # the mouse's and touchpad's settings and the cursor's: speed 0, natural_scrolling no, ... cursor_size 24
+cabpatch msg mouse cursor_size 32   # (and speed, natural_scrolling, left_handed, tap, cursor_theme)
 cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes
 cabpatch msg tell launcher else spawn cabbar launcher
 ```
@@ -354,7 +356,7 @@ windows are treated, a program's rules adding up: `borderless` takes away the bo
 is its `exec_always`), `drag Alt|Super|none` (the modifier that drags a
 window with the mouse), `locked?`,
 `windows`, `layers` (the bars and launchers on show), `workspaces`,
-`screens`, `outputs`, `subscribe` (`subscribe tells`), `tell WHAT [else COMMAND]`, `version` and `exit`.
+`screens`, `outputs`, `mouse`, `subscribe` (`subscribe tells`), `tell WHAT [else COMMAND]`, `version` and `exit`.
 They go through a socket, `$XDG_RUNTIME_DIR/cabpatch.wayland-N.sock`.
 
 ## Tests

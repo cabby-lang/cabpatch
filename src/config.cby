@@ -187,6 +187,24 @@ str config.this_computer const str &Style {
 	if Layout.length > 0 && !(Layout == "us" && Variant.length == 0 && Options.length == 0) {
 		Out.add "\tcabpatch.keyboard " + quoted(Layout) + ", " + quoted(Variant) + ", " + quoted(Options)
 	}
+	// the mouse and touchpad: Sway's input blocks' pointer_accel, natural_scroll,
+	// left_handed and tap (for every one, as Cabpatch's are); the cursor:
+	// its seat * xcursor_theme THEME SIZE
+	for Line in Sway {
+		list str W = words_of Line
+		if W.length == 2 && W[0] == "pointer_accel" {
+			Out.add "\tcabpatch.mouse_speed " + W[1]
+		} else if W.length == 2 && W[0] == "natural_scroll" {
+			Out.add "\tcabpatch.natural_scrolling " + (W[1] == "enabled" ? "true" : "false")
+		} else if W.length == 2 && W[0] == "left_handed" {
+			Out.add "\tcabpatch.left_handed " + (W[1] == "enabled" ? "true" : "false")
+		} else if W.length == 2 && W[0] == "tap" {
+			Out.add "\tcabpatch.tap_to_click " + (W[1] == "enabled" ? "true" : "false")
+		} else if W.length >= 4 && W[0] == "seat" && W[2] == "xcursor_theme" {
+			str Size = W.length >= 5 && W[4].is_int ? W[4].copy : "24"
+			Out.add "\tcabpatch.cursor " + quoted(W[3]) + ", " + Size
+		}
+	}
 	// the screens: Sway's output NAME pos X Y, mode WxH@RHz, scale S
 	for Line in Sway {
 		list str W = words_of Line

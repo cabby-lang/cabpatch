@@ -6,6 +6,7 @@ use addresses
 
 extern library "wayland-server"
 extern library "xkbcommon"
+extern library "input"
 
 const int CLOCK_MONOTONIC = 1
 
@@ -42,3 +43,16 @@ const int O_WRONLY = 1
 const int O_CREAT = 64
 const int O_TRUNC = 512
 extern int unlink str Path
+
+// a mouse's or touchpad's settings: libinput's (wlroots' libinput backend
+// gives its device; libinput's functions take it, answering 0 for no)
+extern bool wlr_input_device_is_libinput address Device
+extern address wlr_libinput_get_device_handle address Device
+extern int libinput_device_config_accel_is_available address Device
+extern int libinput_device_config_accel_set_speed address Device, double Speed
+extern int libinput_device_config_scroll_has_natural_scroll address Device
+extern int libinput_device_config_scroll_set_natural_scroll_enabled address Device, int On
+extern int libinput_device_config_left_handed_is_available address Device
+extern int libinput_device_config_left_handed_set address Device, int On
+extern int libinput_device_config_tap_get_finger_count address Device
+extern int libinput_device_config_tap_set_enabled address Device, int On

@@ -68,6 +68,11 @@ struct server {
 	wl_list Outputs
 	wl_list Windows                     // in tiling order: the master first
 	wl_list Keyboards
+	wl_list Pointers                    // mice and touchpads, for their settings
+	double MouseSpeed                   // -1 slowest to 1 fastest (0: as it is)
+	int Natural                         // scrolling as on a phone: 1 yes, 0 no, -1 as the device is
+	int LeftHanded
+	int Tap                             // a touchpad tapped to click
 	wl_list Layers                      // bars, launchers, backgrounds
 	address window Focused
 	address layer KeyboardLayer         // a layer surface with the keyboard (a launcher)
@@ -248,6 +253,13 @@ struct keyboard {
 	wl_listener Destroy
 }
 
+// a mouse or a touchpad (libinput's, if it's one: its settings)
+struct pointer {
+	wl_list Link
+	address wlr_input_device Device
+	wl_listener Destroy
+}
+
 // a layer-shell surface: a bar (Waybar), a launcher (fuzzel), a background
 struct layer {
 	wl_list Link
@@ -303,6 +315,17 @@ address output output_of address Listener, unsigned long Offset {
 
 address window window_of address Listener, unsigned long Offset {
 	return (address window)wayland.owner(Listener, Offset)
+}
+
+list address pointer pointers {
+	list address pointer All
+	address wl_list Head = addresses.of S[0].Pointers
+	address wl_list At = Head[0].Next
+	while (address char)At != (address char)Head {
+		All.add (address pointer)wayland.owner((address)At, offsetof(pointer, Link))
+		At = At[0].Next
+	}
+	return All
 }
 
 address keyboard keyboard_of address Listener, unsigned long Offset {
@@ -2388,8 +2411,139 @@ void on_new_input address Listener, address Data {
 		new_keyboard Device, false
 	} else if Device[0].Type == WLR_INPUT_DEVICE_POINTER {
 		wlr_cursor_attach_input_device S[0].Cursor, Device
+		address pointer P = addresses.allocate sizeof(pointer)
+		P[0].Device = Device
+		wl_list_insert addresses.of(S[0].Pointers), addresses.of(P[0].Link)
+		wayland.listen addresses.of(Device[0].Events.Destroy), addresses.of(P[0].Destroy), on_pointer_destroy
+		mouse_settings P
 	}
 	seat_capabilities
+}
+
+void on_pointer_destroy address Listener, address Data {
+	address pointer P = (address pointer)wayland.owner(Listener, offsetof(pointer, Destroy))
+	wayland.unlisten addresses.of(P[0].Destroy)
+	wl_list_remove addresses.of(P[0].Link)
+	addresses.free P
+}
+
+// ---- the mouse's and touchpad's settings (libinput's), and the cursor
+
+// libinput's device, for a pointer (none: it isn't one of libinput's: a
+// nested Cabpatch's, a virtual one)
+address libinput_of address pointer P {
+	if !wlr_input_device_is_libinput((address)P[0].Device) {
+		return addresses.none
+	}
+	address Dev = (address)P[0].Device
+	return wlr_libinput_get_device_handle Dev
+}
+
+bool is_touchpad address pointer P {
+	address Li = libinput_of P
+	return !Li.is_none && libinput_device_config_tap_get_finger_count(Li) > 0
+}
+
+// a pointer given the settings: those set, the others as it was
+void mouse_settings address pointer P {
+	address Li = libinput_of P
+	if Li.is_none {
+		return
+	}
+	if libinput_device_config_accel_is_available(Li) != 0 {
+		libinput_device_config_accel_set_speed Li, S[0].MouseSpeed
+	}
+	if S[0].Natural >= 0 && libinput_device_config_scroll_has_natural_scroll(Li) != 0 {
+		libinput_device_config_scroll_set_natural_scroll_enabled Li, S[0].Natural
+	}
+	if S[0].LeftHanded >= 0 && libinput_device_config_left_handed_is_available(Li) != 0 {
+		libinput_device_config_left_handed_set Li, S[0].LeftHanded
+	}
+	if S[0].Tap >= 0 && libinput_device_config_tap_get_finger_count(Li) > 0 {
+		libinput_device_config_tap_set_enabled Li, S[0].Tap
+	}
+}
+
+// the cursor's theme and size: XCURSOR_THEME's and XCURSOR_SIZE's, as
+// programs started after it read them too
+void cursor_settings {
+	str Theme = shell.has("XCURSOR_THEME") ? shell.get("XCURSOR_THEME") : ""
+	str Size = shell.has("XCURSOR_SIZE") ? shell.get("XCURSOR_SIZE") : "24"
+	int Pixels = Size.is_int ? Size.to_int : 24
+	address wlr_xcursor_manager Was = S[0].CursorManager
+	str Name = Theme.length > 0 ? Theme : "default"
+	S[0].CursorManager = wlr_xcursor_manager_create Name, (unsigned int)Pixels
+	wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, "default"
+	if !Was.is_none {
+		wlr_xcursor_manager_destroy Was
+	}
+}
+
+// msg mouse: the settings, a line each ("speed 0.4"), and how many mice
+// and touchpads there are
+str mouse_said {
+	int Mice = 0
+	int Pads = 0
+	for P in pointers {
+		if is_touchpad P {
+			Pads++
+		} else if !libinput_of(P).is_none {
+			Mice++
+		}
+	}
+	str Theme = shell.has("XCURSOR_THEME") ? shell.get("XCURSOR_THEME") : "default"
+	str Size = shell.has("XCURSOR_SIZE") ? shell.get("XCURSOR_SIZE") : "24"
+	str Out = "speed " + S[0].MouseSpeed.text + "\n"
+	Out += "natural_scrolling " + (S[0].Natural == 1 ? "yes" : "no") + "\n"
+	Out += "left_handed " + (S[0].LeftHanded == 1 ? "yes" : "no") + "\n"
+	Out += "tap " + (S[0].Tap == 1 ? "yes" : "no") + "\n"
+	Out += "cursor_theme " + Theme + "\n"
+	Out += "cursor_size " + Size + "\n"
+	Out += "mice " + Mice.text + "\n"
+	Out += "touchpads " + Pads.text + "\n"
+	return Out
+}
+
+// msg mouse NAME VALUE: a setting changed, every mouse and touchpad given
+// it (what's wrong: "" for nothing)
+str mouse_set const str &Name, const str &Value {
+	bool Yes = Value == "yes" || Value == "true" || Value == "on" || Value == "1"
+	bool No = Value == "no" || Value == "false" || Value == "off" || Value == "0"
+	if Name == "speed" {
+		double V = Value.to_double
+		if V < -1.0 || V > 1.0 || (V == 0.0 && Value != "0" && !Value.starts_with("0.") && !Value.starts_with("-0")) {
+			return "mouse speed SPEED (-1 slowest to 1 fastest): mouse speed 0.3\n"
+		}
+		S[0].MouseSpeed = V
+	} else if Name == "cursor_size" {
+		if !Value.is_int || Value.to_int < 8 || Value.to_int > 256 {
+			return "mouse cursor_size PIXELS (8 to 256): mouse cursor_size 32\n"
+		}
+		shell.set "XCURSOR_SIZE", Value
+		cursor_settings
+		return ""
+	} else if Name == "cursor_theme" {
+		if Value.length == 0 || Value.contains("/") {
+			return "mouse cursor_theme THEME (a folder in ~/.icons or /usr/share/icons): mouse cursor_theme Adwaita\n"
+		}
+		shell.set "XCURSOR_THEME", Value
+		cursor_settings
+		return ""
+	} else if !Yes && !No {
+		return "mouse " + Name + " yes|no\n"
+	} else if Name == "natural_scrolling" {
+		S[0].Natural = Yes ? 1 : 0
+	} else if Name == "left_handed" {
+		S[0].LeftHanded = Yes ? 1 : 0
+	} else if Name == "tap" {
+		S[0].Tap = Yes ? 1 : 0
+	} else {
+		return "mouse speed|natural_scrolling|left_handed|tap|cursor_theme|cursor_size VALUE\n"
+	}
+	for P in pointers {
+		mouse_settings P
+	}
+	return ""
 }
 
 // a keyboard a program types with (zwp_virtual_keyboard_v1: an on-screen
@@ -2923,6 +3077,11 @@ str run_command str Line {
 			wl_list_swap F, With
 			arrange
 		}
+	} else if Verb == "mouse" && Words.length == 1 {
+		return mouse_said
+	} else if Verb == "mouse" && Words.length == 3 {
+		// mouse speed 0.3, mouse natural_scrolling yes, mouse cursor_size 32
+		return mouse_set Words[1], Words[2]
 	} else if Verb == "keyboard" {
 		// keyboard LAYOUT [VARIANT [OPTIONS]]: "us,gr", ",polytonic", "grp:ctrl_space_toggle"
 		list str Names = {"XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT", "XKB_DEFAULT_OPTIONS"}
@@ -3444,6 +3603,7 @@ int main int Argc, str Argv[] {
 	wl_list_init addresses.of(S[0].Outputs)
 	wl_list_init addresses.of(S[0].Windows)
 	wl_list_init addresses.of(S[0].Keyboards)
+	wl_list_init addresses.of(S[0].Pointers)
 	wl_list_init addresses.of(S[0].Layers)
 
 	S[0].Display = wl_display_create
@@ -3510,7 +3670,11 @@ int main int Argc, str Argv[] {
 
 	S[0].Cursor = wlr_cursor_create
 	wlr_cursor_attach_output_layout S[0].Cursor, S[0].OutputLayout
-	S[0].CursorManager = wlr_xcursor_manager_create "default", 24
+	S[0].Natural = -1
+	S[0].LeftHanded = -1
+	S[0].Tap = -1
+	S[0].CursorManager = addresses.none
+	cursor_settings
 	address wlr_cursor_events Pointer = addresses.of S[0].Cursor[0].Events
 	wayland.listen addresses.of(Pointer[0].Motion), addresses.of(S[0].CursorMotion), on_cursor_motion
 	wayland.listen addresses.of(Pointer[0].MotionAbsolute), addresses.of(S[0].CursorMotionAbsolute), on_cursor_motion_absolute

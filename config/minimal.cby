@@ -25,6 +25,12 @@ int main {
 	// ---- the keys go to the window the pointer moves into (false: to one clicked)
 	cabpatch.focus_follows_mouse true
 
+	// ---- the mouse, the touchpad and the cursor (Cabsettings' Typing and mouse page)
+	// cabpatch.mouse_speed 0.0            // (-1 slowest to 1 fastest)
+	// cabpatch.natural_scrolling true
+	// cabpatch.tap_to_click true
+	// cabpatch.cursor "Adwaita", 32
+
 	// ---- looks
 	cabpatch.style "minimal"
 	cabpatch.animations 0
