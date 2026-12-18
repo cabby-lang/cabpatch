@@ -23,6 +23,7 @@ use files
 use directories
 use math
 use images
+use camera
 use local ../bindings/wlroots
 use local libraries
 use local wayland
@@ -4808,6 +4809,12 @@ int main int Argc, str Argv[] {
 	Output = dup 2
 	// (the look for Cabby programs, as the style is till config.cby says)
 	look.write_for S[0].Style
+	// (the cameras' settings kept by Cabsettings, set again: a camera
+	// forgets them when it's unplugged or the computer starts again)
+	int Cameras = camera.apply_kept
+	if Cameras > 0 {
+		started "camera settings set again (" + Cameras.text + ")"
+	}
 	started "config.cby run"
 	str Said = config.run Output
 	if Said.length > 0 {

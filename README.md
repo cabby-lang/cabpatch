@@ -11,7 +11,7 @@ built on, with no C of its own.
 
 ## Building
 
-You need Cabby 1.94.0 or newer, clang, pkg-config, and wlroots 0.20, 0.19
+You need Cabby 1.98.0 or newer, clang, pkg-config, and wlroots 0.20, 0.19
 or 0.18 with Wayland, wayland-protocols and xkbcommon. On Arch:
 
 ```
