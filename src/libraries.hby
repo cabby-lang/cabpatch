@@ -46,6 +46,9 @@ extern int unlink str Path
 
 // a mouse's or touchpad's settings: libinput's (wlroots' libinput backend
 // gives its device; libinput's functions take it, answering 0 for no)
+// (a keyboard's layout changed: wlroots keeps this for backends, in
+// wlr/interfaces/wlr_keyboard.h, so it's not among the bindings)
+extern void wlr_keyboard_notify_modifiers address wlr_keyboard Keyboard, unsigned int Depressed, unsigned int Latched, unsigned int Locked, unsigned int Group
 extern bool wlr_input_device_is_libinput address Device
 extern address wlr_libinput_get_device_handle address Device
 extern int libinput_device_config_accel_is_available address Device
