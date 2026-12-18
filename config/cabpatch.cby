@@ -136,11 +136,20 @@ void cabpatch.corners int Pixels {
 
 // the keyboard's layout, as XKB names it: "us", or "us,gr" with a key to
 // change between them in Options ("grp:ctrl_space_toggle"); a variant for
-// each layout ("" or ",polytonic"); "" for none
+// each layout ("" or ",polytonic"); "" for none. Cabby's own keyboards are
+// the layout "cabby", with the variant "greek" (polytonic), "latin"
+// (macrons on AltGr), "german" or "oldenglish" (æ þ ð ƿ ċ ġ and macrons
+// on AltGr): cabpatch.keyboard "us,cabby", ",greek", "grp:ctrl_space_toggle"
 void cabpatch.keyboard const str &Layout, const str &Variant, const str &Options {
 	str V = Variant.length > 0 ? Variant.copy : "-"
 	str O = Options.length > 0 ? Options.copy : "-"
 	set "keyboard " + Layout + " " + V + " " + O
+}
+
+// how a held key repeats: after Delay milliseconds (100 to 2000), Rate
+// times a second (1 to 100); 600 and 25 as it starts
+void cabpatch.keyboard_repeat int Delay, int Rate {
+	set "repeat " + Delay.text + " " + Rate.text
 }
 
 // where a screen is among the others, by its name: "eDP-1", 0, 0 and

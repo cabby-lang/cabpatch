@@ -249,6 +249,18 @@ windows fade, so it stands out: `cabpatch.menu_fade 0.3`, Cabby style's,
 is mostly see-through, and 1.0 doesn't fade them. Cabsettings' Looks page
 has it as "Windows behind a menu".
 
+**Cabby's keyboards.** Besides every layout XKB has, Cabpatch brings four
+of its own, the layout `cabby` with a variant each: `greek` (polytonic:
+the breathings, accents and iota subscript on dead keys, as XKB's
+polytonic Greek has them), `latin` (US keys; AltGr with a vowel gives it
+with a macron, ā, and with Shift, Ā), `german` (QWERTZ, as Germany's
+standard is) and `oldenglish` (US keys; AltGr gives the macrons, and q æ,
+z ǣ, t þ, d ð, w ƿ, c ċ, g ġ, n ⁊). On Latin and Old English AltGr+minus
+is a macron for whatever letter comes next, and AltGr+period a dot above.
+`make install` puts them in `/etc/xkb/symbols/cabby`, where xkbcommon
+looks, so Sway can have them too. With more than one layout, cabbar's bar
+shows which is typed with, and a click on it changes it.
+
 **Several screens.** Each screen shows a workspace of its own: the first
 shows 1, the next 2, and so on. The keys work on the screen you're on:
 `Super+3` shows workspace 3 there, or, if another screen is showing it
@@ -320,7 +332,8 @@ int main {
 	cabpatch.color "focused", "#5c9eeb"
 	cabpatch.style "cabby"           // or "minimal"
 	cabpatch.corners 6               // how round (0: square)
-	cabpatch.keyboard "us,gr", ",polytonic", "grp:ctrl_space_toggle"
+	cabpatch.keyboard "us,cabby", ",greek", "grp:ctrl_space_toggle"   // Ctrl+Space changes between them
+	cabpatch.keyboard_repeat 600, 25 // a held key repeats after 600 ms, 25 times a second
 	cabpatch.output "HDMI-A-1", 1920, 0
 	cabpatch.drag "Alt"              // Alt with the mouse moves and resizes windows
 	cabpatch.focus_follows_mouse true   // the keys go to the window the pointer moves into
@@ -377,6 +390,8 @@ cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A
 cabpatch msg inputs         # the tablets and touchscreens, and their screens: tablet HDMI-A-1 HUION Kamvas Pro 16 Pen
 cabpatch msg mouse          # the mouse's and touchpad's settings and the cursor's: speed 0, natural_scrolling no, ... cursor_size 24
 cabpatch msg mouse cursor_size 32   # (and speed, natural_scrolling, left_handed, tap, cursor_theme)
+cabpatch msg keyboard?      # the layouts, the one typed with "active", the options and repeating: us active, cabby(greek), options -, repeat 600 25
+cabpatch msg keyboard next  # the next layout typed with (prev, or its number); msg repeat 600 25
 cabpatch msg idle 300 lock   # idling's steps (msg idle says them); msg lock locks now; msg screens off|on
 cabpatch msg startup        # what happened as it started, and when: a slow login's gaps
 cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes

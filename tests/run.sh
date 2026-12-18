@@ -124,6 +124,22 @@ case $(msg animations soon) in milliseconds*) ;; *) fail "animations soon is ans
 [ -z "$(msg animations 200)" ] || fail "animations 200 is taken"
 echo "ok   unknown commands, and wrong settings"
 
+# keyboard layouts: Cabby's own (data/xkb, beside it), which is typed with,
+# another chosen, and how a held key repeats
+[ -z "$(msg keyboard us,cabby ,greek grp:ctrl_space_toggle)" ] || fail "Cabby's Greek keyboard taken: $(msg keyboard us,cabby ,greek grp:ctrl_space_toggle)"
+[ "$(msg keyboard? | head -2 | tr '\n' ';')" = "us active;cabby(greek);" ] || fail "keyboard?: $(msg keyboard?)"
+msg keyboard next >/dev/null
+[ "$(msg keyboard? | head -2 | tr '\n' ';')" = "us;cabby(greek) active;" ] || fail "keyboard next: $(msg keyboard?)"
+for V in latin german oldenglish; do
+	[ -z "$(msg keyboard cabby $V -)" ] || fail "Cabby's $V keyboard: $(msg keyboard cabby $V -)"
+done
+case $(msg keyboard cabby klingon -) in "no such keyboard layout"*) ;; *) fail "a keyboard that isn't there is answered" ;; esac
+msg keyboard? | grep -q "^cabby(oldenglish) active$" || fail "the one before kept: $(msg keyboard?)"
+[ -z "$(msg repeat 400 30)" ] && msg keyboard? | grep -q "^repeat 400 30$" || fail "repeat 400 30: $(msg keyboard?)"
+case $(msg repeat 5 5) in "repeat DELAY"*) ;; *) fail "repeat 5 5 is answered" ;; esac
+msg keyboard us - - >/dev/null
+echo "ok   keyboards: Cabby's Greek, Latin, German and Old English; another typed with; repeating"
+
 # accessibility: programs started after it asked to be readable; off again
 case $(msg accessibility loudly) in "accessibility on|off"*) ;; *) fail "accessibility loudly is answered" ;; esac
 [ "$(msg accessibility?)" = off ] || fail "accessibility off at first"

@@ -1,0 +1,66 @@
+// Cabby's keyboards, for Cabpatch (or any compositor that's told where
+// they are): cabby(greek), cabby(latin), cabby(german), cabby(oldenglish).
+// Cabpatch finds them itself (installed in PREFIX/share/cabpatch/xkb):
+//
+//	cabpatch.keyboard "cabby,cabby", "latin,greek", "grp:ctrl_space_toggle"
+//
+// AltGr is the right Alt key on each. On Latin and Old English, AltGr with
+// a vowel gives it with a macron (AltGr+a: ā; with Shift: Ā), AltGr+minus
+// is a macron for any letter after it, and AltGr+period a dot above.
+
+// Polytonic Greek: the standard one, its dead keys for the breathings,
+// the accents and the iota subscript, as it is
+xkb_symbols "greek" {
+    include "gr(polytonic)"
+    name[Group1] = "Greek (polytonic, Cabby)";
+};
+
+// Latin: US keys, with long vowels on AltGr
+xkb_symbols "latin" {
+    include "us(basic)"
+    name[Group1] = "Latin (macrons, Cabby)";
+
+    key.type[Group1] = "FOUR_LEVEL";
+    key <AC01> { [ a, A, amacron, Amacron ] };
+    key <AD03> { [ e, E, emacron, Emacron ] };
+    key <AD08> { [ i, I, imacron, Imacron ] };
+    key <AD09> { [ o, O, omacron, Omacron ] };
+    key <AD07> { [ u, U, umacron, Umacron ] };
+    key <AD06> { [ y, Y, U0233, U0232 ] };                     // ȳ Ȳ
+    key <AE11> { [ minus, underscore, dead_macron, dead_breve ] };
+    key <AB09> { [ period, greater, dead_abovedot, dead_diaeresis ] };
+
+    include "level3(ralt_switch)"
+};
+
+// German: its own keys (QWERTZ), as Germany's standard has them
+xkb_symbols "german" {
+    include "de(basic)"
+    name[Group1] = "German (Cabby)";
+};
+
+// Old English: US keys, with æ, þ, ð, ƿ, ċ, ġ and long vowels on AltGr
+xkb_symbols "oldenglish" {
+    include "us(basic)"
+    name[Group1] = "Old English (Cabby)";
+
+    key.type[Group1] = "FOUR_LEVEL";
+    key <AC01> { [ a, A, amacron, Amacron ] };
+    key <AD03> { [ e, E, emacron, Emacron ] };
+    key <AD08> { [ i, I, imacron, Imacron ] };
+    key <AD09> { [ o, O, omacron, Omacron ] };
+    key <AD07> { [ u, U, umacron, Umacron ] };
+    key <AD06> { [ y, Y, U0233, U0232 ] };                     // ȳ Ȳ
+    key <AD01> { [ q, Q, ae, AE ] };                           // æ Æ
+    key <AB01> { [ z, Z, U01E3, U01E2 ] };                     // ǣ Ǣ
+    key <AD05> { [ t, T, thorn, THORN ] };                     // þ Þ
+    key <AC03> { [ d, D, eth, ETH ] };                         // ð Ð
+    key <AD02> { [ w, W, U01BF, U01F7 ] };                     // ƿ Ƿ
+    key <AB03> { [ c, C, cabovedot, Cabovedot ] };             // ċ Ċ
+    key <AC05> { [ g, G, gabovedot, Gabovedot ] };             // ġ Ġ
+    key <AB06> { [ n, N, U204A, U204A ] };                     // ⁊ (and)
+    key <AE11> { [ minus, underscore, dead_macron, dead_breve ] };
+    key <AB09> { [ period, greater, dead_abovedot, dead_diaeresis ] };
+
+    include "level3(ralt_switch)"
+};

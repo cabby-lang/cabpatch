@@ -173,10 +173,13 @@ install: cabpatch
 	install -Dm644 cabpatch-minimal.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
 	install -Dm644 data/cabpatch-portals.conf $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf
 	install -Dm644 data/xdpw-cabpatch $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
+	@# (Cabby's keyboards, where xkbcommon looks besides its own: any program, and Sway, can have them)
+	install -Dm644 data/xkb/symbols/cabby $(DESTDIR)/etc/xkb/symbols/cabby
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
 	rm -f $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
+	rm -f $(DESTDIR)/etc/xkb/symbols/cabby
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch
