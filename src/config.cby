@@ -260,6 +260,12 @@ str config.this_computer const str &Style {
 		} else if installed "amixer" {
 			Up = {"amixer -q set Master 5%+ unmute", "amixer -q set Master 5%-", "amixer -q set Master toggle", "amixer -q set Capture toggle"}
 		}
+		// (with cabbar here: changed by it, and shown, a card for a moment)
+		if Up.length == 4 && installed("cabbar") {
+			Up[0] = "cabbar osd volume up"
+			Up[1] = "cabbar osd volume down"
+			Up[2] = "cabbar osd volume mute"
+		}
 		list str Names4 = {"XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioMicMute"}
 		for i in Up.length {
 			Out.add "\tcabpatch.bind " + quoted(Names4[i]) + ", " + quoted("spawn " + Up[i])
@@ -280,7 +286,10 @@ str config.this_computer const str &Style {
 	}
 	bool Backlight = directories.exists("/sys/class/backlight") && directories.list("/sys/class/backlight").length > 0
 	if !HasBright && Backlight {
-		if installed "brightnessctl" {
+		if installed "cabbar" {
+			Out.add "\tcabpatch.bind \"XF86MonBrightnessUp\", \"spawn cabbar osd brightness up\""
+			Out.add "\tcabpatch.bind \"XF86MonBrightnessDown\", \"spawn cabbar osd brightness down\""
+		} else if installed "brightnessctl" {
 			Out.add "\tcabpatch.bind \"XF86MonBrightnessUp\", \"spawn brightnessctl set 5%+\""
 			Out.add "\tcabpatch.bind \"XF86MonBrightnessDown\", \"spawn brightnessctl set 5%-\""
 		} else {
@@ -292,8 +301,12 @@ str config.this_computer const str &Style {
 		Out.add "\tcabpatch.bind \"XF86AudioNext\", \"spawn playerctl next\""
 		Out.add "\tcabpatch.bind \"XF86AudioPrev\", \"spawn playerctl previous\""
 	}
-	// a picture of the screen: Print (all of it), Shift+Print (a part, with slurp)
-	if installed "grim" {
+	// a picture of the screen: Print (all of it), Shift+Print (a part: cabbar
+	// shot's chooser, else slurp's)
+	if installed("grim") && installed("cabbar") {
+		Out.add "\tcabpatch.bind \"Print\", \"spawn cabbar shot screen\""
+		Out.add "\tcabpatch.bind \"Shift+Print\", \"spawn cabbar shot\""
+	} else if installed "grim" {
 		str Name = "\\\"$(xdg-user-dir PICTURES 2>/dev/null || echo ~)/screen-$(date +%Y-%m-%d-%H%M%S).png\\\""
 		Out.add "\tcabpatch.bind \"Print\", \"spawn grim " + Name + "\""
 		if installed "slurp" {

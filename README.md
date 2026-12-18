@@ -109,11 +109,13 @@ Either config is written for the computer it's on. Cabpatch works out,
 as it writes it: the terminal (your Sway config's `$term`, or one that's
 installed); the keyboard's layout (Sway's `xkb_` lines, or Debian's
 `/etc/default/keyboard`); where the screens are, their modes and scales (Sway's `output ... pos`, `mode`, `scale`);
-the sound keys (Sway's `bindsym XF86...` lines as they are, or else for
-whichever of wpctl, pactl or amixer is installed); the brightness keys (a
-laptop's backlight, with brightnessctl); the media keys (playerctl); Print
-and Shift+Print for a picture of the screen, or of a part of it (grim and
-slurp); idling (Sway's `exec swayidle` line's timeouts, as Cabpatch's own
+the sound keys (Sway's `bindsym XF86...` lines as they are, or else
+`cabbar osd volume up` and the rest, which change it and show a card for a
+moment, or whichever of wpctl, pactl or amixer is installed); the
+brightness keys (a laptop's backlight: `cabbar osd brightness up`, or
+brightnessctl); the media keys (playerctl); Print and Shift+Print for a
+picture of the screen, or of a part of it (`cabbar shot screen` and
+`cabbar shot`'s chooser, with grim; or grim and slurp); idling (Sway's `exec swayidle` line's timeouts, as Cabpatch's own
 `cabpatch.idle` lines, or else locked after five minutes and the screens
 off after ten); and in Cabby style the wallpaper (Sway's
 `output ... bg`). Install something later, and `cabpatch --new-config`
