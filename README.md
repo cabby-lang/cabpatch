@@ -390,7 +390,7 @@ cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A
 cabpatch msg inputs         # the tablets and touchscreens, and their screens: tablet HDMI-A-1 HUION Kamvas Pro 16 Pen
 cabpatch msg mouse          # the mouse's and touchpad's settings and the cursor's: speed 0, natural_scrolling no, ... cursor_size 24
 cabpatch msg mouse cursor_size 32   # (and speed, natural_scrolling, left_handed, tap, cursor_theme)
-cabpatch msg keyboard?      # the layouts, the one typed with "active", and repeating: us active, cabby(greek), repeat 600 25
+cabpatch msg keyboard?      # the layouts, the one typed with "active", the options and repeating: us active, cabby(greek), options -, repeat 600 25
 cabpatch msg keyboard next  # the next layout typed with (prev, or its number); msg repeat 600 25
 cabpatch msg idle 300 lock   # idling's steps (msg idle says them); msg lock locks now; msg screens off|on
 cabpatch msg startup        # what happened as it started, and when: a slow login's gaps

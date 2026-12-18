@@ -2644,14 +2644,17 @@ list str keyboard_layouts {
 	return Out
 }
 
-// keyboard?: a line a layout, the one typed with "active"; then how a
-// held key repeats: "us active", "cabby(greek)", "repeat 600 25"
+// keyboard?: a line a layout, the one typed with "active"; then XKB's
+// options, and how a held key repeats: "us active", "cabby(greek)",
+// "options grp:ctrl_space_toggle", "repeat 600 25"
 str keyboard_said {
 	str Out = ""
 	list str All = keyboard_layouts
 	for i in All.length {
 		Out = Out + All[i] + ((unsigned int)i == S[0].Group ? " active" : "") + "\n"
 	}
+	str Options = shell.has("XKB_DEFAULT_OPTIONS") ? shell.get("XKB_DEFAULT_OPTIONS") : ""
+	Out = Out + "options " + (Options.length > 0 ? Options : "-") + "\n"
 	return Out + "repeat " + S[0].RepeatDelay.text + " " + S[0].RepeatRate.text + "\n"
 }
 
