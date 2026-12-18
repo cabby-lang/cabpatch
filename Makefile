@@ -116,9 +116,9 @@ $(BUILD)/versions.cby: Makefile
 	  echo "bool versions.accepts_touch address wlr_surface Surface, address wlr_seat Seat {"; \
 	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	return wlr_surface_accepts_touch Seat, Surface"; \
 	  else echo "	return wlr_surface_accepts_touch Surface, Seat"; fi; echo "}"; echo; \
-	  echo "bool versions.accepts_tablet address wlr_surface Surface, address Tablet {"; \
-	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	return wlr_surface_accepts_tablet_v2 (address wlr_tablet_v2_tablet)Tablet, Surface"; \
-	  else echo "	return wlr_surface_accepts_tablet_v2 Surface, (address wlr_tablet_v2_tablet)Tablet"; fi; echo "}"; } > $@
+	  echo "bool versions.accepts_tablet address wlr_surface Surface, address wlr_tablet_v2_tablet Tablet {"; \
+	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	return wlr_surface_accepts_tablet_v2 Tablet, Surface"; \
+	  else echo "	return wlr_surface_accepts_tablet_v2 Surface, Tablet"; fi; echo "}"; } > $@
 
 # Cabpatch's use of XWayland: its own, or the same functions doing nothing
 # (and what an X window says it is, which wlroots 0.19 and newer tell)

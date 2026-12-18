@@ -73,7 +73,7 @@ struct server {
 	wl_list Keyboards
 	wl_list Pointers                    // mice and touchpads, for their settings
 	wl_list MappedInputs                // tablets and touchscreens, and their screens
-	address TabletManager               // tablet-v2's
+	address wlr_tablet_manager_v2 TabletManager   // tablet-v2's
 	wl_listener CursorTabletAxis
 	wl_listener CursorTabletProximity
 	wl_listener CursorTabletTip
@@ -2680,7 +2680,7 @@ struct mapped_input {
 	wl_list Link
 	address wlr_input_device Device
 	bool Touch
-	address Tablet                // tablet-v2's for it (a tablet's)
+	address wlr_tablet_v2_tablet Tablet   // tablet-v2's for it (a tablet's)
 	address wlr_output Screen     // where it's put (none: every screen)
 	wl_listener Destroy
 }
@@ -2688,7 +2688,7 @@ struct mapped_input {
 // a tablet's pen (or eraser, or airbrush), as the program's told of it
 struct pen {
 	address wlr_tablet_tool Tool
-	address V2                    // tablet-v2's for it
+	address wlr_tablet_v2_tablet_tool V2   // tablet-v2's for it
 	address wlr_surface Over      // the surface told it's near (tablet-v2's), none if a mouse instead
 	double X                      // where it is on the tablet, 0 to 1 (as wlroots says it, before turning)
 	double Y
