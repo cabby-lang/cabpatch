@@ -14,6 +14,8 @@
 // in memory from addresses.allocate, so it stays where C was told it is.
 
 use addresses
+use dbus
+use json
 use processes
 use shell
 use os
@@ -29,6 +31,7 @@ use local ipc
 use local keys
 use local config
 use local rules
+use local idle
 use local a11y
 use local look
 use local ../build/versions
@@ -73,6 +76,11 @@ struct server {
 	int Natural                         // scrolling as on a phone: 1 yes, 0 no, -1 as the device is
 	int LeftHanded
 	int Tap                             // a touchpad tapped to click
+	address IdleTimer                   // when the next idle step's due
+	long LastActive                     // the last key or move (ms)
+	bool ScreensOff
+	bool LockBeforeSleep
+	long SleepFd                        // logind's wait before sleeping, till locked (-1: none held)
 	wl_list Layers                      // bars, launchers, backgrounds
 	address window Focused
 	address layer KeyboardLayer         // a layer surface with the keyboard (a launcher)
@@ -898,6 +906,183 @@ void idle_activity {
 	if !S[0].IdleNotifier.is_none {
 		wlr_idle_notifier_v1_notify_activity S[0].IdleNotifier, S[0].Seat
 	}
+	S[0].LastActive = now_ms
+	// (what idling did undone: the screens on again, the steps to do again)
+	bool Any = false
+	for i in idle.count {
+		if idle.done((int)i) {
+			idle.set_done (int)i, false
+			Any = true
+		}
+	}
+	if S[0].ScreensOff {
+		screens_on
+	}
+	if Any {
+		idle_arm
+	}
+}
+
+// the timer set for the first step not done yet (from the last key or move)
+void idle_arm {
+	if S[0].IdleTimer.is_none {
+		return
+	}
+	long Idle = now_ms - S[0].LastActive
+	long Next = -1
+	for i in idle.count {
+		long At = (long)idle.seconds((int)i) * 1000
+		if !idle.done((int)i) && (Next < 0 || At < Next) {
+			Next = At
+		}
+	}
+	if Next < 0 {
+		wl_event_source_timer_update S[0].IdleTimer, 0
+		return
+	}
+	long Wait = Next - Idle
+	wl_event_source_timer_update S[0].IdleTimer, Wait < 1 ? 1 : (int)Wait
+}
+
+// the timer: the steps due done (none while a program asks: a video
+// playing), and the timer set for the next
+int on_idle_timer address Data {
+	long Idle = now_ms - S[0].LastActive
+	if S[0].Inhibitors > 0 {
+		S[0].LastActive = now_ms
+		idle_arm
+		return 0
+	}
+	for i in idle.count {
+		if !idle.done((int)i) && (long)idle.seconds((int)i) * 1000 <= Idle + 50 {
+			idle.set_done (int)i, true
+			idle_do idle.action((int)i)
+		}
+	}
+	idle_arm
+	return 0
+}
+
+void idle_do const str &Action {
+	if Action == "lock" {
+		lock_now
+	} else if Action == "screens off" {
+		screens_off
+	} else {
+		spawn Action.copy
+	}
+}
+
+// the lock program run (none if it's locked already): cablock, or swaylock
+// if there's no cablock, or what cabpatch.lock_command says
+void lock_now {
+	if S[0].Locked {
+		return
+	}
+	str Command = shell.has("CABPATCH_LOCK_COMMAND") ? shell.get("CABPATCH_LOCK_COMMAND") : "cablock || swaylock -f"
+	spawn Command
+}
+
+// every screen off (as DPMS): on again at a key or the mouse
+void screens_off {
+	if S[0].ScreensOff {
+		return
+	}
+	S[0].ScreensOff = true
+	for O in outputs {
+		address wlr_output_state State = addresses.allocate 1
+		wlr_output_state_init State
+		wlr_output_state_set_enabled State, false
+		wlr_output_commit_state O[0].Wlr, State
+		wlr_output_state_finish State
+		addresses.free State
+	}
+	ipc.notify "screens"
+}
+
+void screens_on {
+	if !S[0].ScreensOff {
+		return
+	}
+	S[0].ScreensOff = false
+	for O in outputs {
+		address wlr_output Wlr = O[0].Wlr
+		address wlr_output_state State = addresses.allocate 1
+		wlr_output_state_init State
+		wlr_output_state_set_enabled State, true
+		address wlr_output_mode Mode = wlr_output_preferred_mode Wlr
+		if !Mode.is_none {
+			wlr_output_state_set_mode State, Mode
+		}
+		sized State, Wlr
+		wlr_output_commit_state Wlr, State
+		wlr_output_state_finish State
+		addresses.free State
+	}
+	arrange_layers
+	arrange
+	ipc.notify "screens"
+}
+
+// What hears logind, on the system bus: made in main, as it lives as long
+// as Cabpatch. It holds a wait before sleeping (a delay inhibitor: logind
+// waits for it to be let go, five seconds at most), and when the computer's
+// about to sleep it locks (cabpatch.lock_before_sleep), letting the wait go
+// once it's locked; woken, it takes another, and the screens are on.
+object sleep_ears {
+	dbus.bus Bus
+
+	void open {
+		Bus = dbus.try_system
+		if !Bus.is_open {
+			return
+		}
+		Bus.listen "org.freedesktop.login1.Manager", "PrepareForSleep"
+		Bus.on_signal heard
+		wait_before_sleep
+	}
+
+	void wait_before_sleep {
+		if S[0].SleepFd >= 0 {
+			return
+		}
+		dbus.message M = dbus.method_call "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "Inhibit"
+		M.add_str "sleep"
+		M.add_str "Cabpatch"
+		M.add_str "The screen locked first"
+		M.add_str "delay"
+		json Answer = Bus.try_call M
+		if Answer.length > 0 && Answer[0].is_number && Answer[0].long_ >= 0 {
+			S[0].SleepFd = Answer[0].long_
+		}
+	}
+
+	void heard {
+		if Bus.signal_name != "PrepareForSleep" {
+			return
+		}
+		json Values = Bus.signal
+		bool Going = Values.length > 0 && Values[0].bool_
+		if Going {
+			if S[0].LockBeforeSleep && !S[0].Locked {
+				// (let go once it's locked: on_new_lock)
+				lock_now
+			} else {
+				sleep_let_go
+			}
+		} else {
+			wait_before_sleep
+			idle_activity
+		}
+	}
+}
+
+// logind's wait let go: it's locked, or it needn't be
+void sleep_let_go {
+	if S[0].SleepFd >= 0 {
+		dbus.close_file S[0].SleepFd
+		S[0].SleepFd = -1
+	}
 }
 
 void on_inhibitor_destroy address Listener, address Data {
@@ -1009,6 +1194,8 @@ void on_new_lock address Listener, address Data {
 	wayland.listen addresses.of(Lock[0].Events.Destroy), addresses.of(S[0].LockDestroy), on_lock_destroy
 	wlr_session_lock_v1_send_locked Lock
 	ipc.notify "locked"
+	// (going to sleep: it can, now it's locked)
+	sleep_let_go
 }
 
 // ---- dragging a window with the mouse
@@ -3077,6 +3264,30 @@ str run_command str Line {
 			wl_list_swap F, With
 			arrange
 		}
+	} else if Verb == "idle" && Words.length == 1 {
+		return idle.describe
+	} else if Verb == "idle" {
+		// idle 300 lock, idle 600 screens off, idle 1800 systemctl suspend
+		str Action = Words.length > 2 ? Words[2 to].join(" ") : ""
+		if !Words[1].is_int || !idle.add(Words[1].to_int, Action) {
+			return "idle SECONDS lock|screens off|COMMAND: idle 300 lock\n"
+		}
+		idle_arm
+	} else if Verb == "lock" {
+		lock_now
+	} else if Verb == "screens" && Words.length == 2 && (Words[1] == "off" || Words[1] == "on") {
+		if Words[1] == "off" {
+			screens_off
+		} else {
+			screens_on
+		}
+	} else if Verb == "lock_command" {
+		if Words.length < 2 {
+			return "lock_command COMMAND: lock_command swaylock -f\n"
+		}
+		shell.set "CABPATCH_LOCK_COMMAND", Words[1 to].join(" ")
+	} else if Verb == "lock_before_sleep" && Words.length == 2 {
+		S[0].LockBeforeSleep = Words[1] == "yes" || Words[1] == "true"
 	} else if Verb == "mouse" && Words.length == 1 {
 		return mouse_said
 	} else if Verb == "mouse" && Words.length == 3 {
@@ -3368,6 +3579,7 @@ str run_command str Line {
 	} else if Verb == "reload" {
 		keys.clear
 		rules.clear
+		idle.clear
 		look.forget
 		keys.defaults
 		return config.run Output
@@ -3723,6 +3935,13 @@ int main int Argc, str Argv[] {
 	// (the session bus, for a screen reader's keys once accessibility's on)
 	a11y_ears Ears
 	Ears.open
+	// (logind, for locking before the computer sleeps; and idling's clock)
+	S[0].SleepFd = -1
+	S[0].LockBeforeSleep = true
+	sleep_ears Sleep
+	Sleep.open
+	S[0].LastActive = now_ms
+	S[0].IdleTimer = wl_event_loop_add_timer S[0].Loop, on_idle_timer, addresses.none
 	a11y.watch_files S[0].Loop
 	println "cabpatch: running on WAYLAND_DISPLAY=" + Name
 	Output = dup 2

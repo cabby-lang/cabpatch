@@ -62,6 +62,7 @@ int main {
 	cabpatch.bind Mod + "+d", PROGRAMS
 	cabpatch.bind Mod + "+Shift+f", "spawn cabrider"
 	cabpatch.bind Mod + "+Shift+h", "tell keys else spawn cabbar keys"
+	cabpatch.bind Mod + "+Escape", "lock"
 	// (the workspaces side by side, a picture of each: the arrows and Enter)
 	cabpatch.bind Mod + "+Tab", "tell overview"
 	// (the control centre and the notifications, without the mouse: Tab, the arrows, Enter)

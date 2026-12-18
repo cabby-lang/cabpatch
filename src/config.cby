@@ -300,24 +300,34 @@ str config.this_computer const str &Style {
 			Out.add "\tcabpatch.bind \"Shift+Print\", \"spawn grim -g \\\"$(slurp)\\\" " + Name + "\""
 		}
 	}
-	// locking: Sway's exec swayidle line, else swayidle and swaylock if they're here
-	str Idle = ""
+	// idling, Cabpatch's own: Sway's swayidle line's timeouts (a swaylock
+	// one locks, one turning the screens off turns them off), else locked
+	// after five minutes and the screens off after ten
+	list str Steps
 	for Line in Sway {
 		str L = with_variables Line, Names, Values
 		list str W = words_of L
-		if W.length >= 2 && W[0] == "exec" && W[1] == "swayidle" {
-			Idle = W[1 to].join " "
+		if W.length < 2 || W[0] != "exec" || W[1] != "swayidle" {
+			continue
+		}
+		for i in W.length {
+			if W[i] != "timeout" || i + 2 >= W.length || !W[i + 1].is_int {
+				continue
+			}
+			str Command = W[i + 2].replace("'", "").replace "\"", ""
+			str Action = Command.contains("lock") ? "lock" : Command.contains("power off") || Command.contains("dpms off") ? "screens off" : Command
+			Steps.add "\tcabpatch.idle " + W[i + 1] + ", " + quoted(Action)
 		}
 	}
-	str Colour = Style == "cabby" ? "11111b" : "000000"
-	if Idle.length == 0 && installed("swayidle") && installed("swaylock") {
-		Idle = "swayidle -w timeout 300 'swaylock -f -c " + Colour + "' before-sleep 'swaylock -f -c " + Colour + "'"
+	if Steps.length == 0 {
+		Steps.add "\tcabpatch.idle 300, \"lock\""
+		Steps.add "\tcabpatch.idle 600, \"screens off\""
 	}
-	if Idle.length > 0 {
-		Out.add "\tcabpatch.spawn_once " + quoted(Idle)
-	} else {
-		Out.add "\t// (locking when left: install swayidle and swaylock, and write this file again)"
+	Out.add "\t// (idling: locked, and the screens off, when it's left; Cabsettings' Idle page)"
+	for St in Steps {
+		Out.add St.copy
 	}
+	Out.add "\tcabpatch.lock_before_sleep true"
 	// the wallpaper (Cabby style): Sway's output ... bg PICTURE
 	if Style == "cabby" {
 		str Picture = ""
@@ -471,7 +481,7 @@ static bool literal const str &Line {
 // settings there can be many of (a key bound, a rule, a program
 // started), not added: yours are yours
 static bool many const str &Name {
-	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "color", "keyboard"}
+	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "color", "keyboard", "idle"}
 	for M in Many {
 		if M == Name {
 			return true

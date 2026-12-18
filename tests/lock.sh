@@ -25,6 +25,21 @@ case $(msg drag Hyperspace) in "drag Alt"*) ;; *) fail "drag Hyperspace is answe
 [ -z "$(msg drag none)" ] || fail "drag none is taken"
 echo "ok   drag: Alt, or none, and a modifier that isn't one answered"
 
+# idling, Cabpatch's own: nothing's touched here, so each step comes
+msg idle 1 touch "$XDG_RUNTIME_DIR/idled" >/dev/null
+msg idle | grep -q "^1 touch $XDG_RUNTIME_DIR/idled$" || fail "idle: its steps said: $(msg idle)"
+n=0
+until [ -f "$XDG_RUNTIME_DIR/idled" ]; do
+	[ "$n" -lt 40 ] || fail "idle 1 COMMAND: run after a second"
+	sleep 0.1
+	n=$((n + 1))
+done
+case $(msg idle soon lock) in "idle SECONDS"*) ;; *) fail "idle with no seconds is answered" ;; esac
+msg screens off >/dev/null
+msg screens on >/dev/null
+msg screens | grep -q . || fail "the screens off and on again: still there: $(msg screens)"
+echo "ok   idle: a step done after its seconds, and the screens off and on"
+
 # idle: nothing's touched here, so swayidle's timeout comes
 if command -v swayidle >/dev/null; then
 	swayidle -w timeout 1 "touch $XDG_RUNTIME_DIR/idle" >"$XDG_RUNTIME_DIR/swayidle.log" 2>&1 &

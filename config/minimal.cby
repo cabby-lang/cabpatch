@@ -58,6 +58,7 @@ int main {
 	cabpatch.bind Mod + "+d", PROGRAMS
 	cabpatch.bind Mod + "+Shift+f", "spawn cabrider"
 	cabpatch.bind Mod + "+Shift+h", "tell keys else spawn cabbar keys"
+	cabpatch.bind Mod + "+Escape", "lock"
 	cabpatch.bind Mod + "+Shift+r", "reload"
 	cabpatch.bind Mod + "+f", "fullscreen"
 	cabpatch.bind Mod + "+Shift+space", "float"

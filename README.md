@@ -113,8 +113,9 @@ the sound keys (Sway's `bindsym XF86...` lines as they are, or else for
 whichever of wpctl, pactl or amixer is installed); the brightness keys (a
 laptop's backlight, with brightnessctl); the media keys (playerctl); Print
 and Shift+Print for a picture of the screen, or of a part of it (grim and
-slurp); locking when it's left (Sway's `exec swayidle` line, or swayidle
-and swaylock if they're installed); and in Cabby style the wallpaper (Sway's
+slurp); idling (Sway's `exec swayidle` line's timeouts, as Cabpatch's own
+`cabpatch.idle` lines, or else locked after five minutes and the screens
+off after ten); and in Cabby style the wallpaper (Sway's
 `output ... bg`). Install something later, and `cabpatch --new-config`
 writes it in; `cabpatch --print-config minimal` (or `cabby`) shows what it
 would write, writing nothing.
@@ -145,6 +146,7 @@ config.cby for the Super key instead):
 | Alt+d | the programs: the launcher (Cabby style), or the menu (minimal) |
 | Alt+Shift+f | CabRider, the file browser |
 | Alt+Shift+h | the keys, in cabbar's help (`cabbar keys`) |
+| Alt+Escape | lock the screen (cablock) |
 | Alt+c | cabbar's control centre, with the keys (Tab, the arrows, Enter, Escape) |
 | Alt+n | cabbar's notifications, with the keys |
 | Alt+Shift+q | close the window |
@@ -166,9 +168,13 @@ config.cby for the Super key instead):
 | Alt with the mouse | move a floating window (left button) or resize it (right); a tiled one dragged swaps with the one it's dropped on |
 
 A window can be dragged by its title, too: Cabpatch's (Cabby style) or the
-program's own. The screen locks after five minutes left alone, and before
-the computer sleeps (`swayidle` and `swaylock`, started by a first config,
-as in your Sway config); a program playing a film holds that off.
+program's own. The screen locks after five minutes left alone, the screens
+go off after ten (on again at a key or the mouse), and it locks before the
+computer sleeps: Cabpatch's own idling, as swayidle does it
+(`cabpatch.idle 300, "lock"`, `cabpatch.idle 600, "screens off"`,
+`cabpatch.lock_before_sleep true`; the lock program's cablock, or swaylock
+if there's no cablock). A program playing a film holds it off. Mod+Escape
+locks now.
 
 Sway's splits, stacking and tabs (Alt+h, v, s, w, e, a) have no Cabpatch
 match: it tiles as a master and a stack. With no config at all, Cabpatch's
@@ -283,7 +289,9 @@ int main {
 	cabpatch.output "HDMI-A-1", 1920, 0
 	cabpatch.drag "Alt"              // Alt with the mouse moves and resizes windows
 	cabpatch.focus_follows_mouse true   // the keys go to the window the pointer moves into
-	cabpatch.spawn_once "swayidle -w timeout 300 'swaylock -f'"
+	cabpatch.idle 300, "lock"        // locked when left five minutes ("screens off", or a command)
+	cabpatch.mouse_speed 0.3         // and natural_scrolling, tap_to_click, left_handed
+	cabpatch.cursor "Adwaita", 32
 	cabpatch.bind "Super+b", "spawn firefox"
 	cabpatch.rule "firefox", "workspace 3"   // Firefox always opens on 3 ("workspace 3 follow": and takes you there)
 	cabpatch.unbind "Super+space"
@@ -333,6 +341,7 @@ cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focuse
 cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A-1 0 0 1920 1080 1 1920x1080@60 1920x1080@60,1280x720@60 Dell U2419H
 cabpatch msg mouse          # the mouse's and touchpad's settings and the cursor's: speed 0, natural_scrolling no, ... cursor_size 24
 cabpatch msg mouse cursor_size 32   # (and speed, natural_scrolling, left_handed, tap, cursor_theme)
+cabpatch msg idle 300 lock   # idling's steps (msg idle says them); msg lock locks now; msg screens off|on
 cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes
 cabpatch msg tell launcher else spawn cabbar launcher
 ```
