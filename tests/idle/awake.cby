@@ -18,7 +18,7 @@ object awake : gui.window {
 }
 
 int main {
-	gui.keep_screen_on shell.get("AWAKE") != "no"
+	gui.keep_screen_on !shell.has("AWAKE") || shell.get("AWAKE") != "no"
 	awake A
 	A.run
 	return 0
