@@ -1,0 +1,25 @@
+// a window that keeps the screen on (a film playing), for tests/idle.sh:
+// AWAKE=no, one that lets it idle, as every window does
+use gui
+use shell
+
+object awake : gui.window {
+	gui.canvas C
+
+	void build {
+		set_title "awake"
+		C = add_canvas 0, 0
+		C.on_draw draw
+	}
+
+	void draw {
+		C.fill_with "#313244"
+	}
+}
+
+int main {
+	gui.keep_screen_on !shell.has("AWAKE") || shell.get("AWAKE") != "no"
+	awake A
+	A.run
+	return 0
+}

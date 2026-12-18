@@ -184,8 +184,11 @@ go off after ten (on again at a key or the mouse), and it locks before the
 computer sleeps: Cabpatch's own idling, as swayidle does it
 (`cabpatch.idle 300, "lock"`, `cabpatch.idle 600, "screens off"`,
 `cabpatch.lock_before_sleep true`; the lock program's cablock, or swaylock
-if there's no cablock). A program playing a film holds it off. Mod+Escape
-locks now.
+if there's no cablock). A program playing a film holds it off while its
+window's on a screen (not from a workspace that isn't shown); `cabpatch msg
+idle` says the steps, how long it's been idle, and what's holding it off.
+Mod+Escape locks now. (Cabby programs before Cabby 1.96.0 held it off
+whenever they were open: a bar, for good. Build them again with 1.96.0.)
 
 Sway's splits, stacking and tabs (Alt+h, v, s, w, e, a) have no Cabpatch
 match: it tiles as a master and a stack. With no config at all, Cabpatch's
@@ -369,6 +372,7 @@ cabpatch msg inputs         # the tablets and touchscreens, and their screens: t
 cabpatch msg mouse          # the mouse's and touchpad's settings and the cursor's: speed 0, natural_scrolling no, ... cursor_size 24
 cabpatch msg mouse cursor_size 32   # (and speed, natural_scrolling, left_handed, tap, cursor_theme)
 cabpatch msg idle 300 lock   # idling's steps (msg idle says them); msg lock locks now; msg screens off|on
+cabpatch msg startup        # what happened as it started, and when: a slow login's gaps
 cabpatch msg subscribe      # stays connected: a line ("workspaces") each time something changes
 cabpatch msg tell launcher else spawn cabbar launcher
 ```

@@ -1,0 +1,57 @@
+// startup.cby -- what happened as Cabpatch started, and when (`cabpatch msg
+// startup`): the screens, the config run and done, each program started,
+// and each one's first window or panel, a line each, in seconds from the
+// start. A slow login (a grey screen for long) is told by the gaps:
+//
+//	 0.00 Cabpatch started
+//	 0.21 the screens on (2)
+//	 0.24 config.cby run
+//	 0.31 started cabbar (unless it's running)
+//	 0.62 config.cby done
+//	 6.80 a panel: cabbar-wallpaper
+//
+// Only the first two minutes are kept. Plain data, a fixed table, as every
+// global is; the clock's Cabpatch's.
+
+const int STARTUP_ROOM = 8192
+const long STARTUP_KEPT_MS = 120000
+
+char StartupLines[8192]
+int StartupLength
+
+// a line kept, at Ms from the start (nothing after two minutes, or once it's full)
+void startup.note long Ms, const str &What {
+	if Ms > STARTUP_KEPT_MS {
+		return
+	}
+	long Hundredths = Ms / 10
+	str Seconds = (Hundredths / 100).text + "." + (Hundredths % 100 < 10 ? "0" : "") + (Hundredths % 100).text
+	while Seconds.length < 6 {
+		Seconds = " " + Seconds
+	}
+	str Line = Seconds + " " + What + "\n"
+	if StartupLength + Line.length >= STARTUP_ROOM {
+		return
+	}
+	for c in Line.length {
+		StartupLines[StartupLength] = Line[c]
+		StartupLength++
+	}
+}
+
+// a program's first window (or panel) noted; its others aren't
+void startup.first long Ms, const str &Kind, const str &Name {
+	str Line = "a " + Kind + ": " + Name
+	if Ms > STARTUP_KEPT_MS || startup.said.contains(" " + Line + "\n") {
+		return
+	}
+	startup.note Ms, Line
+}
+
+str startup.said {
+	str Out = ""
+	for c in StartupLength {
+		Out = Out + StartupLines[c]
+	}
+	return Out
+}
