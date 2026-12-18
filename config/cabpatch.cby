@@ -308,6 +308,18 @@ void cabpatch.ratio double Share {
 	set "ratio " + Share.text
 }
 
+// how tiled windows are placed: "smart" (each new window splits the
+// focused one along its longest side, or as `next` says) or "master" (one
+// big on the left, the rest stacked on the right)
+void cabpatch.layout const str &Which {
+	set "layout " + Which
+}
+
+// a window alone on its workspace: no gaps round it, nor a border (true)
+void cabpatch.smart_gaps bool On {
+	set "smart_gaps " + (On ? "true" : "false")
+}
+
 // "background", "border", "focused" (the focused window's border) or
 // "header" (a title's card, Cabby style), and a color as "#1e2030" (or with
 // its opacity, "#1e2030cc")

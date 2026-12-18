@@ -108,6 +108,11 @@ struct server {
 	address layer KeyboardLayer         // a layer surface with the keyboard (a launcher)
 	address output Active               // the screen being worked on: keys act on its workspace
 	double Ratio                        // the master's share of the width
+	int Layout                          // SMART or MASTER_STACK
+	bool SmartGaps                      // a window alone on its workspace: no gaps round it, nor a border
+	int Next                            // where the next window goes, said beforehand (NEXT_...; 0: as it's chosen)
+	address wlr_scene_rect NextHint     // (and that half shown, lit)
+	int NextId                          // windows' ids, for the smart layout's tree
 	int Gap
 	int Border
 	int AnimationMs                     // how long windows take to slide and fade in (0: they don't)
@@ -211,6 +216,8 @@ struct output {
 
 struct window {
 	wl_list Link
+	int Id                                // (its own, 1 and up: the smart layout's tree has it)
+	bool Alone                            // (the only one on its workspace, with smart gaps: no border)
 	address wlr_xdg_toplevel Toplevel     // a Wayland program's (none: an X program's)
 	address Xw                            // an X program's (XWayland's wlr_xwayland_surface; none: a Wayland program's)
 	wl_listener Associate                 // (an X window's: its surface comes, and goes)
@@ -331,6 +338,12 @@ struct inhibitor {
 
 address server S
 const int WORKSPACES = 10
+const int SMART = 0
+const int MASTER_STACK = 1
+const int NEXT_LEFT = 1
+const int NEXT_RIGHT = 2
+const int NEXT_UP = 3
+const int NEXT_DOWN = 4
 const int MINIMAL = 0
 const int CABBY = 1
 const int NO_GRAB = 0
@@ -810,8 +823,13 @@ str scale_text float Scale {
 
 // ---- tiling: where each window on the workspace shown goes
 
+// its border's width: none fullscreen, borderless, or alone with smart gaps
+int border_of address window W {
+	return W[0].Fullscreen || W[0].Borderless || W[0].Alone ? 0 : S[0].Border
+}
+
 void place address window W, int X, int Y, int Width, int Height {
-	int B = W[0].Fullscreen || W[0].Borderless ? 0 : S[0].Border
+	int B = border_of W
 	// (a window on show slides from where it is; one just opened, or out of
 	// sight, is put there at once)
 	bool Moved = X != W[0].X || Y != W[0].Y
@@ -907,12 +925,168 @@ void arrange_screen address output O {
 		}
 	}
 	int Count = (int)Tiled.length
-	list tile Tiles = tiling.master_stack Count, Area, S[0].Ratio, S[0].Gap
+	// (one alone, with smart gaps: no gaps round it, nor a border; its frame drawn again if that's changed)
+	bool Alone = Count == 1 && S[0].SmartGaps
+	int Gap = Alone ? 0 : S[0].Gap
+	for W in Tiled {
+		if W[0].Alone != Alone {
+			W[0].Alone = Alone
+			W[0].DrawnWidth = -1
+			W[0].CornersRadius = -1
+		}
+	}
+	list tile Tiles
+	if S[0].Layout == SMART {
+		Tiled = smart_order O[0].Workspace, Tiled
+		Tiles = tiling.smart O[0].Workspace, Area, Gap
+	} else {
+		Tiles = tiling.master_stack Count, Area, S[0].Ratio, Gap
+	}
 	for i in Tiled.length {
+		if i >= Tiles.length {
+			break
+		}
 		place Tiled[i], Tiles[i].X, Tiles[i].Y, Tiles[i].Width, Tiles[i].Height
 		if Tiled[i][0].Xw.is_none {
 			wlr_xdg_toplevel_set_tiled Tiled[i][0].Toplevel, WLR_EDGE_TOP | WLR_EDGE_BOTTOM | WLR_EDGE_LEFT | WLR_EDGE_RIGHT
 		}
+	}
+}
+
+// ---- smart tiling (tiling.cby keeps each workspace's tree)
+
+// a workspace's tree made to have just these windows: those gone from it
+// (closed, floating, moved away) taken out, new ones put in; the windows
+// given back in the tree's order, as tiling.smart places them
+list address window smart_order int Space, const list address window &Tiled {
+	list int Ids
+	for W in Tiled {
+		Ids.add W[0].Id
+	}
+	for Id in tiling.windows Space {
+		if !Ids.contains(Id) {
+			tiling.remove Space, Id
+		}
+	}
+	list address window New
+	for W in Tiled {
+		if !tiling.has(Space, W[0].Id) {
+			New.add W
+		}
+	}
+	// (the window list has the newest first: they go in oldest first)
+	New.reverse
+	if New.length == 1 {
+		smart_add Space, New[0]
+	} else {
+		// (several at once, as a reload or a workspace first shown: each
+		// splits the one before, a spiral)
+		for W in New {
+			tiling.add Space, W[0].Id, tiling.last(Space), AUTO, false
+		}
+	}
+	list address window Out
+	for Id in tiling.windows Space {
+		for W in Tiled {
+			if W[0].Id == Id {
+				Out.add W
+			}
+		}
+	}
+	return Out
+}
+
+// the window a new one splits: the focused one, if it's here; or the one
+// the pointer's over; or the last (where the spiral's got to)
+address window split_target int Space, address window New {
+	address window F = S[0].Focused
+	if !F.is_none && (address char)F != (address char)New && tiling.has(Space, F[0].Id) && !F[0].Floating {
+		return F
+	}
+	for W in windows {
+		if (address char)W != (address char)New && tiling.has(Space, W[0].Id) && pointer_over(W) {
+			return W
+		}
+	}
+	return addresses.none
+}
+
+bool pointer_over address window W {
+	double X = S[0].Cursor[0].X
+	double Y = S[0].Cursor[0].Y
+	return X >= (double)W[0].X && X < (double)(W[0].X + W[0].Width) && Y >= (double)W[0].Y && Y < (double)(W[0].Y + W[0].Height)
+}
+
+// one window put in: beside the target; where, as said beforehand (next
+// left, …), or by the half of it the pointer's in (left or right of a wide
+// one, above or below a tall one), or after it, along its longest side
+void smart_add int Space, address window W {
+	address window T = split_target Space, W
+	int Beside = T.is_none ? 0 : T[0].Id
+	int Way = AUTO
+	bool Before = false
+	if S[0].Next != 0 {
+		Way = S[0].Next == NEXT_LEFT || S[0].Next == NEXT_RIGHT ? ACROSS : DOWN
+		Before = S[0].Next == NEXT_LEFT || S[0].Next == NEXT_UP
+		S[0].Next = 0
+		show_next_hint
+	} else if !T.is_none && pointer_over(T) {
+		Way = T[0].Width >= T[0].Height ? ACROSS : DOWN
+		if Way == ACROSS {
+			Before = S[0].Cursor[0].X < (double)T[0].X + (double)T[0].Width / 2.0
+		} else {
+			Before = S[0].Cursor[0].Y < (double)T[0].Y + (double)T[0].Height / 2.0
+		}
+	}
+	tiling.add Space, W[0].Id, Beside, Way, Before
+}
+
+// where the next window goes, said beforehand, shown: that half of the
+// focused window lit (none said, or no window: nothing shown)
+void show_next_hint {
+	address window F = S[0].Focused
+	bool On = S[0].Next != 0 && !F.is_none && shown(F) && !F[0].Floating
+	if S[0].NextHint.is_none {
+		if !On {
+			return
+		}
+		S[0].NextHint = wlr_scene_rect_create S[0].Tiled, 0, 0, addresses.of(Colors[8])
+	}
+	wlr_scene_node_set_enabled addresses.of(S[0].NextHint[0].Node), On
+	if !On {
+		return
+	}
+	int X = F[0].X
+	int Y = F[0].Y
+	int W = F[0].Width
+	int H = F[0].Height
+	if S[0].Next == NEXT_RIGHT {
+		X += W / 2
+	}
+	if S[0].Next == NEXT_DOWN {
+		Y += H / 2
+	}
+	if S[0].Next == NEXT_LEFT || S[0].Next == NEXT_RIGHT {
+		W = W / 2
+	} else {
+		H = H / 2
+	}
+	// (the focused border's color, a quarter as strong: premultiplied)
+	for i in 4 {
+		S[0].Paint[i] = Colors[8 + i] * (float)0.25
+	}
+	wlr_scene_rect_set_color S[0].NextHint, addresses.of(S[0].Paint[0])
+	wlr_scene_rect_set_size S[0].NextHint, W, H
+	wlr_scene_node_set_position addresses.of(S[0].NextHint[0].Node), X, Y
+	wlr_scene_node_raise_to_top addresses.of(S[0].NextHint[0].Node)
+}
+
+// two windows' places swapped: in the window list (master and stack's
+// order), and in their workspace's tree
+void swap_places address window One, address window Two {
+	wl_list_swap One, Two
+	if One[0].Workspace == Two[0].Workspace {
+		tiling.swap One[0].Workspace, One[0].Id, Two[0].Id
 	}
 }
 
@@ -930,6 +1104,7 @@ void show_focus {
 	for W in windows {
 		show_border W
 	}
+	show_next_hint
 }
 
 // its border's color: the focused one's, or the rest's, as faded in as the window is
@@ -950,7 +1125,7 @@ void show_border address window W {
 	// a round frame's corners, and its header, in the same color
 	bool Focused = At == 8
 	draw_corners W, W[0].DrawnRadius, Focused
-	int B = W[0].Fullscreen || W[0].Borderless ? 0 : S[0].Border
+	int B = border_of W
 	if top_of(W, B) != B && W[0].Width > 0 {
 		draw_header W, W[0].Width, B
 	}
@@ -1380,7 +1555,7 @@ bool drag_held {
 void on_set_title address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, SetTitle)
 	W[0].DrawnWidth = -1
-	int B = W[0].Fullscreen || W[0].Borderless ? 0 : S[0].Border
+	int B = border_of W
 	if top_of(W, B) != B && W[0].Width > 0 {
 		draw_header W, W[0].Width, B
 	}
@@ -2312,6 +2487,7 @@ void on_window_destroy address Listener, address Data {
 		S[0].Grabbed = addresses.none
 	}
 	wl_list_remove addresses.of(W[0].Link)
+	tiling.forget W[0].Id
 	if (address char)S[0].Focused == (address char)W {
 		S[0].Focused = addresses.none
 	}
@@ -2412,6 +2588,8 @@ void on_new_toplevel address Listener, address Data {
 // a window's tree and its frame, before it's a program's
 address window new_window {
 	address window W = addresses.allocate 1
+	S[0].NextId += 1
+	W[0].Id = S[0].NextId
 	W[0].Workspace = current
 	W[0].Opacity = 1.0
 	W[0].Tree = wlr_scene_tree_create S[0].Tiled
@@ -2497,7 +2675,7 @@ void on_x_configure address Listener, address Data {
 		xwayland.configure W[0].Xw, Asked.X, Asked.Y, Asked.Width, Asked.Height
 		return
 	}
-	int B = W[0].Fullscreen || W[0].Borderless ? 0 : S[0].Border
+	int B = border_of W
 	if W[0].Floating && !W[0].Fullscreen {
 		place W, W[0].X, W[0].Y, Asked.Width + 2 * B, Asked.Height + top_of(W, B) + B
 	} else {
@@ -3677,7 +3855,7 @@ void button_event unsigned int Time, unsigned int Button, int State {
 		address window W = under Surface
 		if !W.is_none && S[0].OnHeader && Surface.is_none {
 			// a header: its ✕ closes the window; anywhere else, focused
-			int B = W[0].Fullscreen || W[0].Borderless ? 0 : S[0].Border
+			int B = border_of W
 			bool Close = S[0].Sx >= (double)(W[0].Width - B - 32) && S[0].Sy < (double)S[0].HeaderHigh
 			focus W
 			if Close {
@@ -4057,7 +4235,7 @@ str run_command str Line {
 		// swap (or move) left|right|up|down: places with the window that way
 		address window With = toward F, Rest
 		if !F.is_none && !With.is_none {
-			wl_list_swap F, With
+			swap_places F, With
 			arrange
 		}
 	} else if Verb == "inputs" {
@@ -4183,7 +4361,19 @@ str run_command str Line {
 		// the focused window and the next (or the one before): their places
 		address window With = shown_after F, Rest == "prev" ? -1 : 1
 		if !F.is_none && !With.is_none && (address char)With != (address char)F {
-			wl_list_swap F, With
+			swap_places F, With
+			arrange
+		}
+	} else if Verb == "master" && S[0].Layout == SMART {
+		// (smart: places swapped with the first, the top left)
+		if !F.is_none {
+			int First = tiling.first F[0].Workspace
+			for W in windows {
+				if W[0].Id == First && (address char)W != (address char)F {
+					swap_places F, W
+					break
+				}
+			}
 			arrange
 		}
 	} else if Verb == "master" {
@@ -4244,6 +4434,16 @@ str run_command str Line {
 			return "a share, 0.6, or a change, +0.05\n"
 		}
 		bool By = Rest.length > 0 && (Rest[0] == '+' || Rest[0] == '-')
+		if S[0].Layout == SMART {
+			// (smart: the focused window's share of the split it's in)
+			if !F.is_none && By {
+				tiling.grow F[0].Workspace, F[0].Id, Rest.to_double
+			} else if !F.is_none {
+				tiling.set_share F[0].Workspace, F[0].Id, Rest.to_double
+			}
+			arrange
+			return ""
+		}
 		double R = (By ? S[0].Ratio : 0.0) + Rest.to_double
 		if R >= 0.1 && R <= 0.9 {
 			S[0].Ratio = R
@@ -4344,6 +4544,38 @@ str run_command str Line {
 		S[0].MenuFade = (float)Rest.to_double
 		S[0].MenuDimTo = -1.0
 		menu_check "menu_fade " + Rest
+	} else if Verb == "layout" {
+		// layout smart|master|toggle (and layout? says which)
+		if Rest == "smart" || Rest == "master" || Rest == "toggle" {
+			int To = Rest == "smart" ? SMART : Rest == "master" ? MASTER_STACK : (S[0].Layout == SMART ? MASTER_STACK : SMART)
+			S[0].Layout = To
+			S[0].Next = 0
+			show_next_hint
+			arrange
+		} else {
+			return "smart, master or toggle\n"
+		}
+	} else if Verb == "layout?" {
+		return (S[0].Layout == SMART ? "smart" : "master") + "\n"
+	} else if Verb == "smart_gaps" {
+		if Rest != "true" && Rest != "false" {
+			return "true or false\n"
+		}
+		S[0].SmartGaps = Rest == "true"
+		arrange
+	} else if Verb == "next" {
+		// next left|right|up|down: where the next window opens, beside the
+		// focused one (said again, or none: as it's chosen)
+		list str Ways = {"none", "left", "right", "up", "down"}
+		int Way = (int)Ways.find(Rest)
+		if Way < 0 {
+			return "left, right, up, down or none\n"
+		}
+		S[0].Next = Way == S[0].Next ? 0 : Way
+		show_next_hint
+	} else if Verb == "next?" {
+		list str Ways = {"none", "left", "right", "up", "down"}
+		return Ways[S[0].Next] + "\n"
 	} else if Verb == "gap" || Verb == "border" {
 		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 200 {
 			return "pixels, 0 to 200\n"
@@ -4654,6 +4886,8 @@ int main int Argc, str Argv[] {
 	S[0].StartedAt = now_ms
 	started "Cabpatch started"
 	S[0].Ratio = 0.55
+	S[0].Layout = SMART
+	S[0].SmartGaps = true
 	S[0].Gap = 8
 	S[0].Border = 2
 	S[0].AnimationMs = 160

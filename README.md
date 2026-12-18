@@ -164,8 +164,10 @@ config.cby for the Super key instead):
 | Alt+Shift+e | lock, log out, restart or power off |
 | Alt+Left, Right, Up, Down | focus the window that way |
 | Alt+Shift+Left, Right, Up, Down | move the window that way (swap places with the one there) |
-| Alt+Ctrl+Left, Alt+Ctrl+Right | a narrower, a wider master |
-| Alt+Shift+Return | make the window the master |
+| Alt+Ctrl+Left, Alt+Ctrl+Right | the window narrower, wider (its share of its split; master and stack: the master's) |
+| Alt+b, Alt+v | the next window opens beside this one (right), or below it; again to leave it to the layout |
+| Alt+e | smart tiling, or master and stack |
+| Alt+Shift+Return | the window to the first place (top left) |
 | Alt+f | fullscreen |
 | Alt+Shift+space | floating, or tiled again |
 | Alt+space | focus from a floating window to a tiled one, or the other way |
@@ -190,12 +192,24 @@ idle` says the steps, how long it's been idle, and what's holding it off.
 Mod+Escape locks now. (Cabby programs before Cabby 1.96.0 held it off
 whenever they were open: a bar, for good. Build them again with 1.96.0.)
 
-Sway's splits, stacking and tabs (Alt+h, v, s, w, e, a) have no Cabpatch
-match: it tiles as a master and a stack. With no config at all, Cabpatch's
+Sway's stacking and tabs (Alt+s, w, a) have no Cabpatch match; its
+splits are Alt+b and Alt+v here (below). With no config at all, Cabpatch's
 own keys are Super with j, k, h, l and the rest (`cabpatch msg keys` lists
 what's bound).
 
-New windows open as the master, on the left; the rest stack on the right.
+**Smart tiling** (`cabpatch.layout "smart"`, the first config's): a new
+window splits the one with the keys in two, along its longest side: side
+by side if it's wider than it's tall, one above the other if it's taller,
+so windows spiral inwards. Which side it opens on is the side of that window
+the pointer's in (the right half, the right; the bottom half, below), or
+after it with the pointer elsewhere. `next left|right|up|down` says where
+the next one goes instead, the half it'll take lit (Alt+b: right, Alt+v:
+down, Sway's splith and splitv; said again, it's left to the layout). A
+window closed gives its room to the one beside it. With smart gaps
+(`cabpatch.smart_gaps true`), a window alone on its workspace has no gaps
+round it, nor a border. `cabpatch.layout "master"` (or Alt+e, or `layout
+toggle`) tiles as a master and a stack instead: the new window the master,
+on the left, the rest stacked on the right.
 Windows that ask to float float: dialogs, splash screens (LibreOffice's,
 with no frame round them), tool palettes, and a Wayland window that can
 only be one size. A window slides to its new place
@@ -329,7 +343,9 @@ use local cabpatch
 int main {
 	cabpatch.gap 8
 	cabpatch.border 2
-	cabpatch.ratio 0.55
+	cabpatch.layout "smart"          // or "master"
+	cabpatch.smart_gaps true         // a window alone: no gaps, nor a border
+	cabpatch.ratio 0.55              // the master's share (master and stack)
 	cabpatch.color "focused", "#5c9eeb"
 	cabpatch.style "cabby"           // or "minimal"
 	cabpatch.corners 6               // how round (0: square)
@@ -409,7 +425,8 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `swap next|prev|left|right|up|down` (and `move left|right|up|down`),
 `master`, `workspace N` (1 to 10), `move N`, `screen next|prev|NAME`,
 `move screen next|prev|NAME`, `fullscreen`, `float`, `ratio N` or
-`ratio ±N`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
+`ratio ±N` (smart: the window's share of its split), `layout smart|master|toggle` (`layout?`),
+`next left|right|up|down|none` (`next?`), `smart_gaps true|false`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y` (`output NAME mode 1920x1080@60`, `output NAME scale 1.5`),
 `animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `button down|up` (the left button pressed or let go, as the mouse's would be), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `keys?` (what the keys go to now), `opacity N` (`opacity unfocused N`), `menu_fade N` (`menu_fade` alone: as set, and as faded now), `rule APP borderless|border|headerless|header|float|tile|workspace N|follow` (how a program's
@@ -430,14 +447,15 @@ then again with two pretend screens, for each screen's workspace, moving
 between them, and `subscribe`; and a third time in Cabby style (its first
 config, Cabpatch's own titles and corners, the keys by direction, the
 keyboard and screens' places, and `--new-config`), taking pictures of
-both styles with grim; and the screen locked by swaylock (and held locked
+both styles with grim; smart tiling (tests/smart.sh, and its tree on its
+own, tests/tiling.cby); and the screen locked by swaylock (and held locked
 when swaylock's killed), idle told to swayidle, and `once`.
 GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-Screens' sizes and turning from the settings; Sway's splits and tabs, or
-something better; smarter tiling.
+Tabs and stacking, as Sway's; the smart layout's splits dragged with the
+mouse.
 
 For accessibility: the mouse's place, for a screen reader to read what's
 under it (`org.freedesktop.a11y.PointerLocator`); high contrast, larger

@@ -14,11 +14,57 @@ void show int Count {
 	println ""
 }
 
+// smart: a workspace's windows, and where each goes
+void smart const str &Said {
+	tile Screen
+	Screen.Width = 1920
+	Screen.Height = 1080
+	list tile Tiles = tiling.smart 1, Screen, 8
+	list int Ws = tiling.windows 1
+	print Said + ":"
+	for i in Tiles.length {
+		print " ", Ws[i], "at", Tiles[i].X, Tiles[i].Y, Tiles[i].Width, Tiles[i].Height, "|"
+	}
+	println ""
+}
+
 int main {
 	show 0
 	show 1
 	show 2
 	show 3
+	// each new one splits the last (as the focused one would be): wide, side
+	// by side; tall, one above the other; a spiral
+	smart "none"
+	tiling.add 1, 1, 0, AUTO, false
+	smart "one"
+	tiling.add 1, 2, 1, AUTO, false
+	smart "two"
+	tiling.add 1, 3, 2, AUTO, false
+	smart "three"
+	tiling.add 1, 4, 3, AUTO, false
+	smart "four"
+	// one gone: its split's other side has the room
+	tiling.remove 1, 3
+	smart "three gone"
+	// the first split, told its way and side: 5 above 1
+	tiling.add 1, 5, 1, DOWN, true
+	smart "five above one"
+	// bigger, and swapped
+	tiling.grow 1, 5, 0.1
+	smart "five bigger"
+	tiling.swap 1, 5, 4
+	smart "five and four swapped"
+	// another workspace's own; and a window closed gone from every one
+	tiling.add 2, 4, 0, AUTO, false
+	tiling.forget 4
+	println "4 anywhere:", tiling.has(1, 4), tiling.has(2, 4)
+	smart "four forgotten"
+	tiling.remove 1, 5
+	tiling.remove 1, 2
+	tiling.remove 1, 1
+	smart "all gone"
+	tiling.clear
 }
 
 //> 0 windows:
