@@ -72,6 +72,22 @@ struct server {
 	wl_list Windows                     // in tiling order: the master first
 	wl_list Keyboards
 	wl_list Pointers                    // mice and touchpads, for their settings
+	wl_list MappedInputs                // tablets and touchscreens, and their screens
+	address wlr_tablet_manager_v2 TabletManager   // tablet-v2's
+	wl_listener CursorTabletAxis
+	wl_listener CursorTabletProximity
+	wl_listener CursorTabletTip
+	wl_listener CursorTabletButton
+	wl_listener CursorTouchDown
+	wl_listener CursorTouchUp
+	wl_listener CursorTouchMotion
+	wl_listener CursorTouchFrame
+	bool FingerUsed[10]                 // the fingers down: their touch ids, and where their surfaces are
+	int FingerId[10]
+	double FingerOx[10]
+	double FingerOy[10]
+	bool FingerMouse[10]                // the finger that's a mouse (a program that doesn't take touch)
+	int MouseFinger                     // its touch id (-1: none)
 	double MouseSpeed                   // -1 slowest to 1 fastest (0: as it is)
 	int Natural                         // scrolling as on a phone: 1 yes, 0 no, -1 as the device is
 	int LeftHanded
@@ -513,6 +529,8 @@ void on_output_request_state address Listener, address Data {
 
 void on_output_destroy address Listener, address Data {
 	address output O = output_of Listener, offsetof(output, Destroy)
+	// (a pen or touchscreen on it: put on another, or every screen)
+	map_inputs O[0].Wlr
 	// layer surfaces on it are closed (their clients may open new ones)
 	for L in layers {
 		if (address char)L[0].Wlr[0].Output == (address char)O[0].Wlr {
@@ -577,6 +595,8 @@ void on_new_output address Listener, address Data {
 	wlr_scene_output_layout_add_output S[0].SceneLayout, Placed, Scene
 	println "cabpatch: a screen,", addresses.text(Wlr[0].Name)
 	arrange_layers
+	// (a pen display, or a touchscreen, plugged in after its screen: put on it)
+	map_inputs addresses.none
 }
 
 // where an `output` command put a screen: "X Y" ("": it wasn't); kept in
@@ -676,6 +696,23 @@ void sized address wlr_output_state State, address wlr_output Wlr {
 	if Scale.length > 0 {
 		wlr_output_state_set_scale State, (float)Scale.to_double
 	}
+	int Turn = transform_of screen_said("TRANSFORM", Name)
+	if Turn >= 0 {
+		wlr_output_state_set_transform State, Turn
+	}
+}
+
+// how a screen's turned, as `output NAME transform` takes it ("90",
+// "flipped-180"), as wlroots numbers it (-1: it isn't one)
+int transform_of const str &Said {
+	list str Names = {"0", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"}
+	str Given = Said == "normal" ? "0" : Said.copy
+	return (int)Names.find(Given)
+}
+
+str transform_text int Transform {
+	list str Names = {"0", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"}
+	return Transform >= 0 && Transform < 8 ? Names[Transform].copy : "0"
 }
 
 // a screen given what `output NAME mode` and `scale` said of it, now
@@ -695,7 +732,8 @@ void resize_screen address output O {
 
 // a line for each screen, for a settings program (msg outputs): its name,
 // x y width height (as laid out: scaled), its scale, its mode now, the
-// modes it has (",", "-" for none), and its make and model
+// modes it has (",", "-" for none), how it's turned (0, 90, flipped...),
+// and its make and model
 str outputs_said {
 	str Out = ""
 	for O in outputs {
@@ -713,7 +751,7 @@ str outputs_said {
 		str Has = Modes.length > 0 ? Modes.join(",") : "-"
 		str Make = Wlr[0].Make.is_none ? "" : addresses.text(Wlr[0].Make)
 		str Model = Wlr[0].Model.is_none ? "" : addresses.text(Wlr[0].Model)
-		Out = Out + screen_name(O) + " " + B.X.text + " " + B.Y.text + " " + B.Width.text + " " + B.Height.text + " " + scale_text(Wlr[0].Scale) + " " + Now + " " + Has + " " + (Make + " " + Model).trim + "\n"
+		Out = Out + screen_name(O) + " " + B.X.text + " " + B.Y.text + " " + B.Width.text + " " + B.Height.text + " " + scale_text(Wlr[0].Scale) + " " + Now + " " + Has + " " + transform_text((int)Wlr[0].Transform) + " " + (Make + " " + Model).trim + "\n"
 	}
 	return Out
 }
@@ -727,6 +765,9 @@ str output_sized const str &Name, const str &What, const str &Value {
 	}
 	if What == "scale" && (Value.to_double < 0.5 || Value.to_double > 4.0) {
 		return "output NAME scale SCALE (0.5 to 4): output eDP-1 scale 1.5\n"
+	}
+	if What == "transform" && transform_of(Value) < 0 {
+		return "output NAME transform 0|90|180|270|flipped|flipped-90|flipped-180|flipped-270: output HDMI-A-1 transform 90\n"
 	}
 	shell.set "CABPATCH_" + What.upper + "_" + Name.replace("-", "_"), Value
 	for O in outputs {
@@ -2597,6 +2638,10 @@ void on_new_input address Listener, address Data {
 	address wlr_input_device Device = (address wlr_input_device)Data
 	if Device[0].Type == WLR_INPUT_DEVICE_KEYBOARD {
 		new_keyboard Device, false
+	} else if Device[0].Type == WLR_INPUT_DEVICE_TABLET {
+		add_mapped_input Device, false
+	} else if Device[0].Type == WLR_INPUT_DEVICE_TOUCH {
+		add_mapped_input Device, true
 	} else if Device[0].Type == WLR_INPUT_DEVICE_POINTER {
 		wlr_cursor_attach_input_device S[0].Cursor, Device
 		address pointer P = addresses.allocate sizeof(pointer)
@@ -2613,6 +2658,477 @@ void on_pointer_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(P[0].Destroy)
 	wl_list_remove addresses.of(P[0].Link)
 	addresses.free P
+}
+
+// ---- pens (drawing tablets, pen displays) and touchscreens
+//
+// A tablet's pen, and a touchscreen's fingers, are put on the screen
+// they're for: a pen display's (a Huion Kamvas: the screen made by its
+// maker) or a laptop's touchscreen on its own screen, or the one
+// cabpatch.pen_screen and cabpatch.touch_screen say; else across every
+// screen. Where the screen's turned (output NAME transform 90), where the
+// pen and fingers go is turned with it, so the pen stays under the tip.
+//
+// A program that takes tablets' pens (tablet-v2: Krita, GIMP, Inkscape,
+// Xournal++) is given the pen itself, its pressure, tilt and buttons; any
+// other, a mouse: the tip a left click, the pen's buttons right and middle.
+// A program that takes touch is given the fingers; any other, the first
+// finger as a mouse.
+
+// a tablet or a touchscreen, and the screen it's put on
+struct mapped_input {
+	wl_list Link
+	address wlr_input_device Device
+	bool Touch
+	address wlr_tablet_v2_tablet Tablet   // tablet-v2's for it (a tablet's)
+	address wlr_output Screen     // where it's put (none: every screen)
+	wl_listener Destroy
+}
+
+// a tablet's pen (or eraser, or airbrush), as the program's told of it
+struct pen {
+	address wlr_tablet_tool Tool
+	address wlr_tablet_v2_tablet_tool V2   // tablet-v2's for it
+	address wlr_surface Over      // the surface told it's near (tablet-v2's), none if a mouse instead
+	double X                      // where it is on the tablet, 0 to 1 (as wlroots says it, before turning)
+	double Y
+	bool Down
+	bool AsMouse                  // its tip's a mouse's button, now
+	wl_listener Destroy
+}
+
+list address mapped_input mapped_inputs {
+	list address mapped_input All
+	address wl_list Head = addresses.of S[0].MappedInputs
+	address wl_list At = Head[0].Next
+	while (address char)At != (address char)Head {
+		All.add (address mapped_input)wayland.owner((address)At, offsetof(mapped_input, Link))
+		At = At[0].Next
+	}
+	return All
+}
+
+// a word of a device's or a screen's, lowercased, for matching them
+str lower_text address char Text {
+	return Text.is_none ? "" : addresses.text(Text).lower
+}
+
+// the screen a tablet or touchscreen's for: the one said (pen_screen,
+// touch_screen: a name, or "all"), else one made by its maker (a pen
+// display; a laptop's touchscreen is its built-in screen's), else none:
+// every screen. Skip: a screen going, not to be chosen
+address wlr_output input_screen address mapped_input M, address wlr_output Skip {
+	address wlr_output None = addresses.none
+	str Key = M[0].Touch ? "CABPATCH_TOUCH_SCREEN" : "CABPATCH_PEN_SCREEN"
+	str Said = shell.has(Key) ? shell.get(Key) : "auto"
+	if Said == "all" {
+		return None
+	}
+	list address output Here
+	for O in outputs {
+		if (address char)O[0].Wlr != (address char)Skip {
+			Here.add O
+		}
+	}
+	if Said != "auto" {
+		for O in Here {
+			if screen_name(O) == Said {
+				return O[0].Wlr
+			}
+		}
+		return None
+	}
+	// (its maker's: the device's first word, "huion", "wacom", "xp-pen",
+	// in the screen's make or model, or the screen's make in its name)
+	str Name = lower_text M[0].Device[0].Name
+	list str Words = Name.split " "
+	str Maker = Words.length > 0 ? Words[0].copy : ""
+	for O in Here {
+		str Make = lower_text O[0].Wlr[0].Make
+		str Model = lower_text O[0].Wlr[0].Model
+		bool Same = Maker.length >= 3 && (Make.contains(Maker) || Model.contains(Maker))
+		Same = Same || (Make.length >= 3 && Name.contains(Make)) || (Name.contains("kamvas") && Model.contains("kamvas"))
+		if Same {
+			return O[0].Wlr
+		}
+	}
+	// (a touchscreen, and one built-in screen: that one)
+	if M[0].Touch {
+		address wlr_output Built = addresses.none
+		int Count = 0
+		for O in Here {
+			str N = screen_name O
+			if N.starts_with("eDP") || N.starts_with("LVDS") || N.starts_with("DSI") {
+				Built = O[0].Wlr
+				Count++
+			}
+		}
+		if Count == 1 {
+			return Built
+		}
+	}
+	return None
+}
+
+// every tablet and touchscreen put on its screen again (a screen come or
+// gone, or pen_screen said): Skip, a screen going
+void map_inputs address wlr_output Skip {
+	for M in mapped_inputs {
+		M[0].Screen = input_screen M, Skip
+		wlr_cursor_map_input_to_output S[0].Cursor, M[0].Device, M[0].Screen
+	}
+}
+
+address mapped_input mapped_of address wlr_input_device Device {
+	for M in mapped_inputs {
+		if (address char)M[0].Device == (address char)Device {
+			return M
+		}
+	}
+	return addresses.none
+}
+
+void on_mapped_input_destroy address Listener, address Data {
+	address mapped_input M = (address mapped_input)wayland.owner(Listener, offsetof(mapped_input, Destroy))
+	wayland.unlisten addresses.of(M[0].Destroy)
+	wl_list_remove addresses.of(M[0].Link)
+	addresses.free M
+	seat_capabilities
+}
+
+// a tablet or a touchscreen plugged in: on the cursor, and put on its screen
+void add_mapped_input address wlr_input_device Device, bool Touch {
+	wlr_cursor_attach_input_device S[0].Cursor, Device
+	address mapped_input M = addresses.allocate sizeof(mapped_input)
+	M[0].Device = Device
+	M[0].Touch = Touch
+	if !Touch {
+		M[0].Tablet = wlr_tablet_create S[0].TabletManager, S[0].Seat, Device
+	}
+	wl_list_insert addresses.of(S[0].MappedInputs), addresses.of(M[0].Link)
+	wayland.listen addresses.of(Device[0].Events.Destroy), addresses.of(M[0].Destroy), on_mapped_input_destroy
+	M[0].Screen = input_screen M, addresses.none
+	wlr_cursor_map_input_to_output S[0].Cursor, Device, M[0].Screen
+	println "cabpatch: " + (Touch ? "a touchscreen, " : "a tablet, ") + addresses.text(Device[0].Name) + (M[0].Screen.is_none ? ", on every screen" : ", on " + addresses.text(M[0].Screen[0].Name))
+}
+
+// where on its screen a pen or finger is, 0 to 1 each way, from where on
+// the tablet (or touchscreen) it is: turned as the screen's turned
+list double turned address mapped_input M, double X, double Y {
+	list double Out = {X, Y}
+	if M.is_none || M[0].Screen.is_none || M[0].Screen[0].Transform == WL_OUTPUT_TRANSFORM_NORMAL {
+		return Out
+	}
+	// (the screen's own pixels, as it's drawn without turning, sixteen to a
+	// pixel each way; turned as wlroots turns the screen's picture)
+	address wlr_output Wlr = M[0].Screen
+	int W = Wlr[0].Width * 16
+	int H = Wlr[0].Height * 16
+	address wlr_box Box = addresses.allocate 2
+	Box[0].X = (int)(X * (double)W)
+	Box[0].Y = (int)(Y * (double)H)
+	Box[0].Width = 1
+	Box[0].Height = 1
+	wlr_box_transform addresses.of(Box[1]), addresses.of(Box[0]), (int)Wlr[0].Transform, W, H
+	bool Sideways = ((int)Wlr[0].Transform % 2) == 1
+	double Tw = (double)(Sideways ? H : W)
+	double Th = (double)(Sideways ? W : H)
+	Out[0] = ((double)Box[1].X + 0.5) / Tw
+	Out[1] = ((double)Box[1].Y + 0.5) / Th
+	addresses.free Box
+	return Out
+}
+
+// ---- pens
+
+void on_pen_destroy address Listener, address Data {
+	address pen P = (address pen)wayland.owner(Listener, offsetof(pen, Destroy))
+	wayland.unlisten addresses.of(P[0].Destroy)
+	P[0].Tool[0].Data = addresses.none
+	addresses.free P
+}
+
+// a tablet's tool, as Cabpatch keeps it (made the first time it's near)
+address pen pen_of address wlr_tablet_tool Tool {
+	if !Tool[0].Data.is_none {
+		return (address pen)Tool[0].Data
+	}
+	address pen P = addresses.allocate sizeof(pen)
+	P[0].Tool = Tool
+	P[0].V2 = wlr_tablet_tool_create S[0].TabletManager, S[0].Seat, Tool
+	Tool[0].Data = (address)P
+	wayland.listen addresses.of(Tool[0].Events.Destroy), addresses.of(P[0].Destroy), on_pen_destroy
+	return P
+}
+
+// the pen moved (or came near, or touched): the cursor where it is, and
+// the program under it told: the pen itself, if it takes tablets' pens,
+// else a mouse
+void pen_moved address pen P, address wlr_tablet Tablet, unsigned int Time {
+	address wlr_input_device Device = addresses.of Tablet[0].Base
+	address mapped_input M = mapped_of Device
+	list double At = turned M, P[0].X, P[0].Y
+	wlr_cursor_warp_absolute S[0].Cursor, Device, At[0], At[1]
+	idle_activity
+	address wlr_surface Surface
+	address window W = under Surface
+	bool Takes = !Surface.is_none && !M.is_none && !M[0].Tablet.is_none && versions.accepts_tablet(Surface, M[0].Tablet)
+	// (a line being drawn stays with the surface it began on)
+	if P[0].Down && !P[0].AsMouse && !P[0].Over.is_none && (address char)Surface != (address char)P[0].Over {
+		return
+	}
+	if !Takes {
+		if !P[0].Over.is_none {
+			wlr_tablet_v2_tablet_tool_notify_proximity_out P[0].V2
+			P[0].Over = addresses.none
+		}
+		pointer_moved Time
+		wlr_seat_pointer_notify_frame S[0].Seat
+		return
+	}
+	if (address char)Surface != (address char)P[0].Over {
+		if !P[0].Over.is_none {
+			wlr_tablet_v2_tablet_tool_notify_proximity_out P[0].V2
+		}
+		wlr_tablet_v2_tablet_tool_notify_proximity_in P[0].V2, M[0].Tablet, Surface
+		P[0].Over = Surface
+		// (the pointer's not there too)
+		wlr_seat_pointer_notify_clear_focus S[0].Seat
+		if (address char)W != (address char)S[0].Hovered {
+			S[0].Hovered = W
+			follow_mouse W
+		}
+	}
+	wlr_tablet_v2_tablet_tool_notify_motion P[0].V2, S[0].Sx, S[0].Sy
+}
+
+void on_tablet_proximity address Listener, address Data {
+	address wlr_tablet_tool_proximity_event E = (address wlr_tablet_tool_proximity_event)Data
+	address pen P = pen_of E[0].Tool
+	if (int)E[0].State == (int)WLR_TABLET_TOOL_PROXIMITY_OUT {
+		if !P[0].Over.is_none {
+			wlr_tablet_v2_tablet_tool_notify_proximity_out P[0].V2
+			P[0].Over = addresses.none
+		}
+		if P[0].AsMouse && P[0].Down {
+			button_event E[0].TimeMsec, 0x110, (int)WL_POINTER_BUTTON_STATE_RELEASED
+			wlr_seat_pointer_notify_frame S[0].Seat
+		}
+		P[0].Down = false
+		P[0].AsMouse = false
+		return
+	}
+	P[0].X = E[0].X
+	P[0].Y = E[0].Y
+	pen_moved P, E[0].Tablet, E[0].TimeMsec
+}
+
+void on_tablet_axis address Listener, address Data {
+	address wlr_tablet_tool_axis_event E = (address wlr_tablet_tool_axis_event)Data
+	address pen P = pen_of E[0].Tool
+	unsigned int Axes = E[0].UpdatedAxes
+	if (Axes & (unsigned int)WLR_TABLET_TOOL_AXIS_X) != 0 {
+		P[0].X = E[0].X
+	}
+	if (Axes & (unsigned int)WLR_TABLET_TOOL_AXIS_Y) != 0 {
+		P[0].Y = E[0].Y
+	}
+	pen_moved P, E[0].Tablet, E[0].TimeMsec
+	if P[0].Over.is_none {
+		return
+	}
+	if (Axes & (unsigned int)WLR_TABLET_TOOL_AXIS_PRESSURE) != 0 {
+		wlr_tablet_v2_tablet_tool_notify_pressure P[0].V2, E[0].Pressure
+	}
+	if (Axes & (unsigned int)WLR_TABLET_TOOL_AXIS_DISTANCE) != 0 {
+		wlr_tablet_v2_tablet_tool_notify_distance P[0].V2, E[0].Distance
+	}
+	if (Axes & ((unsigned int)WLR_TABLET_TOOL_AXIS_TILT_X | (unsigned int)WLR_TABLET_TOOL_AXIS_TILT_Y)) != 0 {
+		wlr_tablet_v2_tablet_tool_notify_tilt P[0].V2, E[0].TiltX, E[0].TiltY
+	}
+	if (Axes & (unsigned int)WLR_TABLET_TOOL_AXIS_ROTATION) != 0 {
+		wlr_tablet_v2_tablet_tool_notify_rotation P[0].V2, E[0].Rotation
+	}
+	if (Axes & (unsigned int)WLR_TABLET_TOOL_AXIS_SLIDER) != 0 {
+		wlr_tablet_v2_tablet_tool_notify_slider P[0].V2, E[0].Slider
+	}
+	if (Axes & (unsigned int)WLR_TABLET_TOOL_AXIS_WHEEL) != 0 {
+		wlr_tablet_v2_tablet_tool_notify_wheel P[0].V2, E[0].WheelDelta, 0
+	}
+}
+
+void on_tablet_tip address Listener, address Data {
+	address wlr_tablet_tool_tip_event E = (address wlr_tablet_tool_tip_event)Data
+	address pen P = pen_of E[0].Tool
+	bool Down = (int)E[0].State == (int)WLR_TABLET_TOOL_TIP_DOWN
+	P[0].X = E[0].X
+	P[0].Y = E[0].Y
+	if Down {
+		pen_moved P, E[0].Tablet, E[0].TimeMsec
+	}
+	if !P[0].Over.is_none {
+		if Down {
+			// (the window touched has the keys, as one clicked has)
+			address wlr_surface Surface
+			address window W = under Surface
+			if !W.is_none {
+				focus W
+			}
+			wlr_tablet_v2_tablet_tool_notify_down P[0].V2
+		} else {
+			wlr_tablet_v2_tablet_tool_notify_up P[0].V2
+		}
+		P[0].Down = Down
+		P[0].AsMouse = false
+		return
+	}
+	// (as a mouse: the tip's its left button)
+	P[0].Down = Down
+	P[0].AsMouse = Down
+	button_event E[0].TimeMsec, 0x110, Down ? (int)WL_POINTER_BUTTON_STATE_PRESSED : (int)WL_POINTER_BUTTON_STATE_RELEASED
+	wlr_seat_pointer_notify_frame S[0].Seat
+}
+
+void on_tablet_button address Listener, address Data {
+	address wlr_tablet_tool_button_event E = (address wlr_tablet_tool_button_event)Data
+	address pen P = pen_of E[0].Tool
+	bool Pressed = (int)E[0].State != 0
+	if !P[0].Over.is_none {
+		wlr_tablet_v2_tablet_tool_notify_button P[0].V2, E[0].Button, Pressed ? 1 : 0
+		return
+	}
+	// (as a mouse: the pen's lower button its right, the upper its middle)
+	unsigned int Button = E[0].Button == 0x14c ? (unsigned int)0x112 : (unsigned int)0x111
+	button_event E[0].TimeMsec, Button, Pressed ? (int)WL_POINTER_BUTTON_STATE_PRESSED : (int)WL_POINTER_BUTTON_STATE_RELEASED
+	wlr_seat_pointer_notify_frame S[0].Seat
+}
+
+// ---- fingers
+
+// a finger's place on the desktop (the touchscreen's put on its screen, and turned)
+list double finger_at address wlr_input_device Device, double X, double Y {
+	address mapped_input M = mapped_of Device
+	list double At = turned M, X, Y
+	address double Lx = addresses.allocate 2
+	wlr_cursor_absolute_to_layout_coords S[0].Cursor, Device, At[0], At[1], addresses.of(Lx[0]), addresses.of(Lx[1])
+	list double Out = {Lx[0], Lx[1]}
+	addresses.free Lx
+	return Out
+}
+
+// the touch point I's slot (-1: none): one of ten
+int finger_slot int Id {
+	for i in 10 {
+		if S[0].FingerUsed[i] && S[0].FingerId[i] == Id {
+			return (int)i
+		}
+	}
+	return -1
+}
+
+void on_touch_down address Listener, address Data {
+	address wlr_touch_down_event E = (address wlr_touch_down_event)Data
+	address wlr_input_device Device = addresses.of E[0].Touch[0].Base
+	list double At = finger_at Device, E[0].X, E[0].Y
+	idle_activity
+	int Slot = -1
+	for i in 10 {
+		if Slot < 0 && !S[0].FingerUsed[i] {
+			Slot = (int)i
+		}
+	}
+	if Slot < 0 {
+		return
+	}
+	address wlr_scene_node Root = addresses.of S[0].Scene[0].Tree.Node
+	address double Sx = addresses.allocate 2
+	address wlr_scene_node Node = wlr_scene_node_at Root, At[0], At[1], addresses.of(Sx[0]), addresses.of(Sx[1])
+	address wlr_surface Surface = addresses.none
+	if !Node.is_none && Node[0].Type == WLR_SCENE_NODE_BUFFER {
+		address wlr_scene_surface Found = wlr_scene_surface_try_from_buffer wlr_scene_buffer_from_node(Node)
+		if !Found.is_none {
+			Surface = Found[0].Surface
+		}
+	}
+	S[0].FingerUsed[Slot] = true
+	S[0].FingerId[Slot] = E[0].TouchId
+	S[0].FingerOx[Slot] = At[0] - Sx[0]
+	S[0].FingerOy[Slot] = At[1] - Sx[1]
+	S[0].FingerMouse[Slot] = false
+	bool Takes = !Surface.is_none && versions.accepts_touch(Surface, S[0].Seat)
+	if Takes {
+		wlr_seat_touch_notify_down S[0].Seat, Surface, E[0].TimeMsec, E[0].TouchId, Sx[0], Sx[1]
+	} else if S[0].MouseFinger < 0 {
+		// (the first finger, as a mouse: moved there, and its button pressed)
+		S[0].MouseFinger = E[0].TouchId
+		S[0].FingerMouse[Slot] = true
+		list double Put = turned mapped_of(Device), E[0].X, E[0].Y
+		wlr_cursor_warp_absolute S[0].Cursor, Device, Put[0], Put[1]
+		pointer_moved E[0].TimeMsec
+		button_event E[0].TimeMsec, 0x110, (int)WL_POINTER_BUTTON_STATE_PRESSED
+		wlr_seat_pointer_notify_frame S[0].Seat
+	}
+	addresses.free Sx
+	// (the window touched has the keys)
+	if !Surface.is_none {
+		address wlr_scene_tree Tree = Node[0].Parent
+		while !Tree.is_none && Tree[0].Node.Data.is_none {
+			Tree = Tree[0].Node.Parent
+		}
+		if !Tree.is_none {
+			focus (address window)Tree[0].Node.Data
+		}
+	}
+}
+
+void on_touch_motion address Listener, address Data {
+	address wlr_touch_motion_event E = (address wlr_touch_motion_event)Data
+	int Slot = finger_slot E[0].TouchId
+	if Slot < 0 {
+		return
+	}
+	address wlr_input_device Device = addresses.of E[0].Touch[0].Base
+	idle_activity
+	if S[0].FingerMouse[Slot] {
+		list double At = turned mapped_of(Device), E[0].X, E[0].Y
+		wlr_cursor_warp_absolute S[0].Cursor, Device, At[0], At[1]
+		pointer_moved E[0].TimeMsec
+		wlr_seat_pointer_notify_frame S[0].Seat
+		return
+	}
+	list double At = finger_at Device, E[0].X, E[0].Y
+	wlr_seat_touch_notify_motion S[0].Seat, E[0].TimeMsec, E[0].TouchId, At[0] - S[0].FingerOx[Slot], At[1] - S[0].FingerOy[Slot]
+}
+
+void on_touch_up address Listener, address Data {
+	address wlr_touch_up_event E = (address wlr_touch_up_event)Data
+	int Slot = finger_slot E[0].TouchId
+	if Slot < 0 {
+		return
+	}
+	S[0].FingerUsed[Slot] = false
+	if S[0].FingerMouse[Slot] {
+		S[0].MouseFinger = -1
+		button_event E[0].TimeMsec, 0x110, (int)WL_POINTER_BUTTON_STATE_RELEASED
+		wlr_seat_pointer_notify_frame S[0].Seat
+		return
+	}
+	wlr_seat_touch_notify_up S[0].Seat, E[0].TimeMsec, E[0].TouchId
+}
+
+void on_touch_frame address Listener, address Data {
+	wlr_seat_touch_notify_frame S[0].Seat
+}
+
+// msg inputs: the tablets and touchscreens, a line each, and the screen
+// each's on ("-": every screen): "tablet HDMI-A-1 HUION Kamvas Pro 16 Pen"
+str inputs_said {
+	str Out = ""
+	for M in mapped_inputs {
+		str On = M[0].Screen.is_none ? "-" : addresses.text(M[0].Screen[0].Name)
+		Out += (M[0].Touch ? "touch " : "tablet ") + On + " " + addresses.text(M[0].Device[0].Name) + "\n"
+	}
+	return Out
 }
 
 // ---- the mouse's and touchpad's settings (libinput's), and the cursor
@@ -2746,6 +3262,11 @@ void seat_capabilities {
 	unsigned int Caps = WL_SEAT_CAPABILITY_POINTER
 	if wl_list_empty(addresses.of(S[0].Keyboards)) == 0 {
 		Caps = Caps | WL_SEAT_CAPABILITY_KEYBOARD
+	}
+	for M in mapped_inputs {
+		if M[0].Touch {
+			Caps = Caps | WL_SEAT_CAPABILITY_TOUCH
+		}
 	}
 	wlr_seat_set_capabilities S[0].Seat, Caps
 }
@@ -3265,6 +3786,13 @@ str run_command str Line {
 			wl_list_swap F, With
 			arrange
 		}
+	} else if Verb == "inputs" {
+		return inputs_said
+	} else if (Verb == "pen_screen" || Verb == "touch_screen") && Words.length == 2 {
+		// pen_screen HDMI-A-1 (or auto, all): the screen a tablet's pen is
+		// put on; touch_screen, a touchscreen's fingers
+		shell.set Verb == "pen_screen" ? "CABPATCH_PEN_SCREEN" : "CABPATCH_TOUCH_SCREEN", Words[1]
+		map_inputs addresses.none
 	} else if Verb == "idle" && Words.length == 1 {
 		return idle.describe
 	} else if Verb == "idle" {
@@ -3330,7 +3858,7 @@ str run_command str Line {
 			}
 			set_keymap K[0].Wlr
 		}
-	} else if Verb == "output" && Words.length == 4 && (Words[2] == "mode" || Words[2] == "scale") {
+	} else if Verb == "output" && Words.length == 4 && (Words[2] == "mode" || Words[2] == "scale" || Words[2] == "transform") {
 		// output NAME mode 1920x1080@60, output NAME scale 1.5
 		return output_sized Words[1], Words[2], Words[3]
 	} else if Verb == "output" {
@@ -3897,6 +4425,18 @@ int main int Argc, str Argv[] {
 	wayland.listen addresses.of(Pointer[0].Button), addresses.of(S[0].CursorButton), on_cursor_button
 	wayland.listen addresses.of(Pointer[0].Axis), addresses.of(S[0].CursorAxis), on_cursor_axis
 	wayland.listen addresses.of(Pointer[0].Frame), addresses.of(S[0].CursorFrame), on_cursor_frame
+	// (pens and fingers: the cursor's too, put on their screens)
+	wl_list_init addresses.of(S[0].MappedInputs)
+	S[0].MouseFinger = -1
+	S[0].TabletManager = wlr_tablet_v2_create S[0].Display
+	wayland.listen addresses.of(Pointer[0].TabletToolAxis), addresses.of(S[0].CursorTabletAxis), on_tablet_axis
+	wayland.listen addresses.of(Pointer[0].TabletToolProximity), addresses.of(S[0].CursorTabletProximity), on_tablet_proximity
+	wayland.listen addresses.of(Pointer[0].TabletToolTip), addresses.of(S[0].CursorTabletTip), on_tablet_tip
+	wayland.listen addresses.of(Pointer[0].TabletToolButton), addresses.of(S[0].CursorTabletButton), on_tablet_button
+	wayland.listen addresses.of(Pointer[0].TouchDown), addresses.of(S[0].CursorTouchDown), on_touch_down
+	wayland.listen addresses.of(Pointer[0].TouchUp), addresses.of(S[0].CursorTouchUp), on_touch_up
+	wayland.listen addresses.of(Pointer[0].TouchMotion), addresses.of(S[0].CursorTouchMotion), on_touch_motion
+	wayland.listen addresses.of(Pointer[0].TouchFrame), addresses.of(S[0].CursorTouchFrame), on_touch_frame
 
 	wayland.listen addresses.of(S[0].Backend[0].Events.NewInput), addresses.of(S[0].NewInput), on_new_input
 	S[0].Seat = wlr_seat_create S[0].Display, "seat0"
@@ -3997,6 +4537,14 @@ int main int Argc, str Argv[] {
 	wayland.unlisten addresses.of(S[0].CursorButton)
 	wayland.unlisten addresses.of(S[0].CursorAxis)
 	wayland.unlisten addresses.of(S[0].CursorFrame)
+	wayland.unlisten addresses.of(S[0].CursorTabletAxis)
+	wayland.unlisten addresses.of(S[0].CursorTabletProximity)
+	wayland.unlisten addresses.of(S[0].CursorTabletTip)
+	wayland.unlisten addresses.of(S[0].CursorTabletButton)
+	wayland.unlisten addresses.of(S[0].CursorTouchDown)
+	wayland.unlisten addresses.of(S[0].CursorTouchUp)
+	wayland.unlisten addresses.of(S[0].CursorTouchMotion)
+	wayland.unlisten addresses.of(S[0].CursorTouchFrame)
 	wayland.unlisten addresses.of(S[0].NewInput)
 	wayland.unlisten addresses.of(S[0].NewVirtualKeyboard)
 	wayland.unlisten addresses.of(S[0].RequestCursor)

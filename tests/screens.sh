@@ -108,6 +108,18 @@ case $(msg output "$FIRST" mode big) in "output NAME mode"*) ;; *) fail "a mode 
 case $(msg output "$FIRST" scale 9) in "output NAME scale"*) ;; *) fail "a scale too big is answered" ;; esac
 echo "ok   a screen's mode and scale (output NAME mode, scale), and msg outputs"
 
+# a screen turned: laid out the other way round; and where a tablet's pen
+# goes (no tablet here: none said)
+msg output "$FIRST" scale 1 >/dev/null
+msg output "$FIRST" transform 90 >/dev/null
+msg outputs | grep -q "^$FIRST 0 0 720 1280 1 1280x720@60 - 90 " || fail "output NAME transform 90: turned: $(msg outputs)"
+msg output "$FIRST" transform 0 >/dev/null
+msg outputs | grep -q "^$FIRST 0 0 1280 720 1 1280x720@60 - 0 " || fail "output NAME transform 0: as it was: $(msg outputs)"
+case $(msg output "$FIRST" transform 45) in "output NAME transform"*) ;; *) fail "a turn that isn't one is answered" ;; esac
+[ -z "$(msg pen_screen "$FIRST")" ] && [ -z "$(msg touch_screen auto)" ] || fail "pen_screen, touch_screen taken"
+[ -z "$(msg inputs)" ] || fail "no tablets here: $(msg inputs)"
+echo "ok   a screen turned (output NAME transform), and pen_screen and touch_screen"
+
 msg exit >/dev/null || true
 n=0
 while kill -0 "$PID" 2>/dev/null; do

@@ -187,6 +187,28 @@ str config.this_computer const str &Style {
 	if Layout.length > 0 && !(Layout == "us" && Variant.length == 0 && Options.length == 0) {
 		Out.add "\tcabpatch.keyboard " + quoted(Layout) + ", " + quoted(Variant) + ", " + quoted(Options)
 	}
+	// a tablet's pen and a touchscreen: Sway's map_to_output, in an input
+	// block (or line) for a tablet's tool, or a touchscreen
+	str Input = ""
+	for Line in Sway {
+		list str W = words_of Line
+		if W.length >= 2 && W[0] == "input" {
+			Input = W[1].lower
+		}
+		for i in W.length {
+			if W[i] == "map_to_output" && i + 1 < W.length {
+				str Screen = W[i + 1].replace("{", "").replace "}", ""
+				if Input.contains("tablet") || Input.contains("pen") || Input.contains("stylus") || Input.contains("huion") || Input.contains("wacom") {
+					Out.add "\tcabpatch.pen_screen " + quoted(Screen)
+				} else if Input.contains "touch" {
+					Out.add "\tcabpatch.touch_screen " + quoted(Screen)
+				}
+			}
+		}
+		if Line.contains "}" {
+			Input = ""
+		}
+	}
 	// the mouse and touchpad: Sway's input blocks' pointer_accel, natural_scroll,
 	// left_handed and tap (for every one, as Cabpatch's are); the cursor:
 	// its seat * xcursor_theme THEME SIZE
@@ -228,6 +250,9 @@ str config.this_computer const str &Style {
 				i += 2
 			} else if What == "scale" {
 				Out.add "\tcabpatch.output_scale " + quoted(W[1]) + ", " + W[i + 1]
+				i += 2
+			} else if What == "transform" && W[i + 1].is_int {
+				Out.add "\tcabpatch.output_rotation " + quoted(W[1]) + ", " + W[i + 1]
 				i += 2
 			} else {
 				i++
@@ -494,7 +519,7 @@ static bool literal const str &Line {
 // settings there can be many of (a key bound, a rule, a program
 // started), not added: yours are yours
 static bool many const str &Name {
-	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "color", "keyboard", "idle"}
+	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "output_rotation", "color", "keyboard", "idle"}
 	for M in Many {
 		if M == Name {
 			return true
