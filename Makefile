@@ -11,7 +11,7 @@
 #   make test       start it with no screen (wlroots' headless backend),
 #                   with one pretend screen and then two, and check what it does
 #
-# Needs Cabby 1.94.0 or newer (dbus.try_system; cabby bind), clang, pkg-config, and
+# Needs Cabby 1.98.0 or newer (camera, for the cameras' kept settings; dbus.try_system; cabby bind), clang, pkg-config, and
 # wlroots 0.20, 0.19 or 0.18 with its headers (wlroots0.20 on Arch,
 # libwlroots-0.18-dev on Debian 13), Wayland,
 # wayland-protocols and xkbcommon. X11 programs are shown (XWayland) if
