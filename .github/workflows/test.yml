@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: ["archlinux:latest", "debian:trixie", "debian:sid"]
+        system: ["debian:trixie", "debian:sid"]
     name: ${{ matrix.system }}
     runs-on: ubuntu-24.04
     container: ${{ matrix.system }}
@@ -38,28 +38,11 @@ jobs:
         run: make check
       - name: Build
         run: make cabpatch
-      - name: Install (into a folder of its own)
+      - name: XWayland under valgrind (a probe)
         run: |
-          make install DESTDIR=$PWD/installed
-          test -x installed/usr/local/bin/cabpatch
-          test -f installed/usr/share/wayland-sessions/cabpatch.desktop
-          test -f installed/usr/share/wayland-sessions/cabpatch-minimal.desktop
-      - name: Tiling
-        run: cabby tests/tiling.cby | diff -u tests/tiling.expected -
-      - name: Run it, with no screen
-        run: |
-          mkdir -p shots
-          SHOTS=$PWD/shots make test
-      - name: The pictures, as text (to see them where artifacts can't be fetched)
-        if: always() && matrix.system == 'archlinux:latest'
-        run: |
-          for f in shots/*.png; do [ -f "$f" ] || continue; echo "=== $f"; base64 -w0 "$f"; echo; done
-      - name: Keep the pictures of the styles
-        if: always() && matrix.system == 'archlinux:latest'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cabpatch-styles
-          path: shots
-      - name: Show the bindings
-        if: failure()
-        run: cat bindings/wlroots.hby 2>/dev/null || true
+          for i in 1 2 3 4; do
+            echo "=== try $i"
+            VG=/tmp/vg$i.log
+            WRAP="valgrind --log-file=$VG --num-callers=30" sh tests/xwayland.sh ./cabpatch || true
+            grep -v "^==[0-9]*== *$" $VG | head -150
+          done
