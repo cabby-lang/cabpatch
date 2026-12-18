@@ -50,16 +50,16 @@ open c
 [ "$(x c)" = "$(x b)" ] && [ "$(y c)" -gt "$(y b)" ] || fail "c below b: b $(at b), c $(at c)"
 echo "ok   a tall window split one above the other, the new one on the pointer's side (below)"
 
-# the pointer in a's left half: d on its left
-point a 25 50
+# a's tall too now: the pointer high in it, d above it
+point a 50 20
 open d
-[ "$(x d)" -lt "$(x a)" ] && [ "$(y d)" = "$(y a)" ] || fail "d on a's left: a $(at a), d $(at d)"
-echo "ok   and on the left, the pointer there"
+[ "$(x d)" = "$(x a)" ] && [ "$(y d)" -lt "$(y a)" ] || fail "d above a: a $(at a), d $(at d)"
+echo "ok   and above, the pointer high in it"
 # d closed (the pointer into it gives it the keys)
 point d 50 50
 msg close >/dev/null
 wait_for 3
-[ "$(x a)" = 10 ] || fail "d closed: a has its room back: $(at a)"
+[ "$(y a)" = 10 ] || fail "d closed: a has its room back: $(at a)"
 echo "ok   a window closed: the one beside it has the room back"
 
 # said beforehand: next up, the pointer anywhere; then as it was
