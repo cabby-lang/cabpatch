@@ -3454,7 +3454,7 @@ void pointer_rebase {
 
 void on_rebase_idle address Data {
 	S[0].RebaseSoon = false
-	if S[0].Grab != NO_GRAB || S[0].Holding || S[0].Locked || !S[0].DragIcon.is_none {
+	if S[0].Grab != NO_GRAB || S[0].Holding || S[0].Locked || !S[0].DragIcon.is_none || dragging_between || S[0].ButtonsDown > 0 {
 		return
 	}
 	address wlr_surface Surface
