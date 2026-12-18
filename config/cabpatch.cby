@@ -194,6 +194,55 @@ void cabpatch.focus_follows_mouse bool On {
 	set "focus_follows_mouse " + (On ? "on" : "off")
 }
 
+// how fast the pointer moves: -1 slowest to 1 fastest, 0 as it is (every
+// mouse and touchpad)
+void cabpatch.mouse_speed double Speed {
+	set "mouse speed " + Speed.text
+}
+
+// scrolling as on a phone: the page follows your fingers
+void cabpatch.natural_scrolling bool On {
+	set "mouse natural_scrolling " + (On ? "yes" : "no")
+}
+
+// the buttons swapped, for the left hand
+void cabpatch.left_handed bool On {
+	set "mouse left_handed " + (On ? "yes" : "no")
+}
+
+// a touchpad tapped to click (two fingers: the right button)
+void cabpatch.tap_to_click bool On {
+	set "mouse tap " + (On ? "yes" : "no")
+}
+
+// the cursor: its theme (a folder in ~/.icons or /usr/share/icons with a
+// cursors folder: "Adwaita", "Bibata-Modern-Ice"; "default" as it is) and
+// its size in pixels (24 as it is). Programs started after it use it too
+// (XCURSOR_THEME, XCURSOR_SIZE).
+void cabpatch.cursor const str &Theme, int Size {
+	set "mouse cursor_theme " + Theme
+	set "mouse cursor_size " + Size.text
+}
+
+// what's done when nothing's been pressed or moved for Seconds, as
+// swayidle does: "lock" (cablock, or cabpatch.lock_command's), "screens off"
+// (on again at a key or the mouse), or a command ("systemctl suspend").
+// None happens while a program asks it not to (a video playing).
+void cabpatch.idle int Seconds, const str &Action {
+	set "idle " + Seconds.text + " " + Action
+}
+
+// locked before the computer sleeps (the lid closed, suspended)
+void cabpatch.lock_before_sleep bool On {
+	set "lock_before_sleep " + (On ? "yes" : "no")
+}
+
+// the lock program ("cablock || swaylock -f" as it is: cablock, or swaylock
+// if there's no cablock)
+void cabpatch.lock_command const str &Command {
+	set "lock_command " + Command
+}
+
 // accessibility: true starts the screen reader (Orca, if it's installed),
 // asks the programs started after it to be readable, plays a sound once
 // the desktop's ready, and turns animations off. Put it first in

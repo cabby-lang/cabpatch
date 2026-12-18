@@ -1,0 +1,83 @@
+// idle.cby -- what's done when nothing's been pressed or moved for a while,
+// as swayidle does: `idle 300 lock` (cabpatch.idle 300, "lock" in
+// config.cby), `idle 600 screens off`, `idle 1800 systemctl suspend`.
+// "lock" runs the lock program (cablock, or the lock_command's); "screens
+// off" turns every screen off, on again at a key or the mouse; anything
+// else is a command. None happens while a program asks it not to (a video
+// playing: idle-inhibit). Kept as plain data, a fixed table, as every
+// global is; the clock and what's done are Cabpatch's.
+
+const int MOST_IDLE_STEPS = 16
+const int IDLE_ROOM = 256
+
+struct idle_step {
+	int Seconds
+	char Action[256]
+	bool Done          // done since the last key or move
+}
+
+idle_step IdleSteps[16]
+int IdleCount
+
+// a step added (false: too many, or too long); steps with the same seconds and action once
+bool idle.add int Seconds, const str &Action {
+	if Seconds <= 0 || Action.length == 0 || Action.length >= IDLE_ROOM {
+		return false
+	}
+	for i in IdleCount {
+		if IdleSteps[i].Seconds == Seconds && idle.action((int)i) == Action {
+			return true
+		}
+	}
+	if IdleCount >= MOST_IDLE_STEPS {
+		return false
+	}
+	IdleSteps[IdleCount].Seconds = Seconds
+	for c in Action.length {
+		IdleSteps[IdleCount].Action[c] = Action[c]
+	}
+	IdleSteps[IdleCount].Action[Action.length] = '\0'
+	IdleSteps[IdleCount].Done = false
+	IdleCount++
+	return true
+}
+
+void idle.clear {
+	IdleCount = 0
+}
+
+int idle.count {
+	return IdleCount
+}
+
+int idle.seconds int I {
+	return IdleSteps[I].Seconds
+}
+
+str idle.action int I {
+	str Out = ""
+	for c in IDLE_ROOM {
+		if IdleSteps[I].Action[c] == '\0' {
+			break
+		}
+		Out = Out + IdleSteps[I].Action[c]
+	}
+	return Out
+}
+
+bool idle.done int I {
+	return IdleSteps[I].Done
+}
+
+void idle.set_done int I, bool Done {
+	IdleSteps[I].Done = Done
+}
+
+// the steps, a line each: "300 lock"
+str idle.describe {
+	str Out = ""
+	for i in IdleCount {
+		Out = Out + IdleSteps[i].Seconds.text + " " + idle.action((int)i) + "\n"
+	}
+	return Out
+}
