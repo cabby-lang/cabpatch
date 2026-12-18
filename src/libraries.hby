@@ -56,3 +56,6 @@ extern int libinput_device_config_left_handed_is_available address Device
 extern int libinput_device_config_left_handed_set address Device, int On
 extern int libinput_device_config_tap_get_finger_count address Device
 extern int libinput_device_config_tap_set_enabled address Device, int On
+
+// wp_viewporter: wlroots does it all, once it's made
+extern address wlr_viewporter_create address Display

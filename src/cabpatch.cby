@@ -3836,6 +3836,9 @@ int main int Argc, str Argv[] {
 	}
 	S[0].Compositor = wlr_compositor_create S[0].Display, 5, S[0].Renderer
 	wlr_subcompositor_create S[0].Display
+	// (a surface's size apart from its buffer's: SDL's programs, mpv and
+	// Firefox scale with it; and a lock screen's, sized as it's told)
+	wlr_viewporter_create (address)S[0].Display
 	wlr_data_device_manager_create S[0].Display
 
 	S[0].OutputLayout = wlr_output_layout_create S[0].Display
