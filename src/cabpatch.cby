@@ -1136,8 +1136,9 @@ void on_lock_new_surface address Listener, address Data {
 	wlr_output_layout_get_box S[0].OutputLayout, Wlr[0].Output, addresses.of(S[0].Box)
 	wlr_scene_node_set_position addresses.of(Tree[0].Node), S[0].Box.X, S[0].Box.Y
 	wlr_session_lock_surface_v1_configure Wlr, (unsigned int)S[0].Box.Width, (unsigned int)S[0].Box.Height
-	// the screen worked on's has the keys (where the password's typed)
-	if S[0].Active.is_none || (address char)S[0].Active[0].Wlr == (address char)Wlr[0].Output {
+	// the screen worked on's has the keys (where the password's typed), or
+	// the first, if the lock program has none there
+	if S[0].Active.is_none || (address char)S[0].Active[0].Wlr == (address char)Wlr[0].Output || S[0].Seat[0].KeyboardState.FocusedSurface.is_none {
 		lock_keyboard Wlr[0].Surface
 	}
 }
