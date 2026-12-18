@@ -93,6 +93,9 @@ struct server {
 	int Natural                         // scrolling as on a phone: 1 yes, 0 no, -1 as the device is
 	int LeftHanded
 	int Tap                             // a touchpad tapped to click
+	int RepeatDelay                     // a held key repeats after this (ms), this many a second
+	int RepeatRate
+	unsigned int Group                  // the keyboard layout typed with (0: the first), as last told
 	address IdleTimer                   // when the next idle step's due
 	long LastActive                     // the last key or move (ms)
 	long StartedAt                      // when Cabpatch started (ms), for msg startup
@@ -523,6 +526,7 @@ void on_output_frame address Listener, address Data {
 	if animate {
 		more_frames
 	}
+	keep_opacity
 	wlr_scene_output_commit Scene, addresses.none
 	clock_gettime CLOCK_MONOTONIC, addresses.of(S[0].Now)
 	wlr_scene_output_send_frame_done Scene, addresses.of(S[0].Now)
@@ -1760,6 +1764,19 @@ void apply_opacity address window W, float Opacity {
 	wlr_scene_node_for_each_buffer addresses.of(W[0].Tree[0].Node), fade_buffer, addresses.none
 }
 
+// each see-through window's parts as see-through as it, before a frame's
+// drawn: a part a program's made since (Firefox draws in subsurfaces of
+// its own, made and remade as it goes, which come solid) is caught before
+// it's seen. (A part already so is left alone: wlroots does nothing then.)
+void keep_opacity {
+	for W in windows {
+		if W[0].Mapped && W[0].Opacity < 1.0 && shown(W) {
+			S[0].Fade = W[0].Opacity
+			wlr_scene_node_for_each_buffer addresses.of(W[0].Tree[0].Node), fade_buffer, addresses.none
+		}
+	}
+}
+
 // how opaque it is at rest: solid full screen, else as set (the focused
 // one's, or the rest's)
 float resting address window W {
@@ -2596,6 +2613,72 @@ void on_modifiers address Listener, address Data {
 	address keyboard K = keyboard_of Listener, offsetof(keyboard, Modifiers)
 	wlr_seat_set_keyboard S[0].Seat, K[0].Wlr
 	wlr_seat_keyboard_notify_modifiers S[0].Seat, addresses.of(K[0].Wlr[0].Modifiers)
+	// another layout (Ctrl+Space): the bar told, for its sign of which
+	if !K[0].Virtual && K[0].Wlr[0].Modifiers.Group != S[0].Group {
+		S[0].Group = K[0].Wlr[0].Modifiers.Group
+		ipc.notify "keyboard"
+	}
+}
+
+// ---- keyboard layouts: those to choose between, and which is typed with
+
+// the layouts, as XKB_DEFAULT_LAYOUT and _VARIANT say them: "us", "cabby(greek)"
+list str keyboard_layouts {
+	list str Out
+	str Layouts = shell.has("XKB_DEFAULT_LAYOUT") ? shell.get("XKB_DEFAULT_LAYOUT") : "us"
+	list str Variants = (shell.has("XKB_DEFAULT_VARIANT") ? shell.get("XKB_DEFAULT_VARIANT") : "").split ","
+	int I = 0
+	for L in Layouts.split "," {
+		str Name = L.trim
+		if I < (int)Variants.length && Variants[I].trim.length > 0 {
+			Name = Name + "(" + Variants[I].trim + ")"
+		}
+		if Name.length > 0 {
+			Out.add Name
+		}
+		I++
+	}
+	if Out.length == 0 {
+		Out.add "us"
+	}
+	return Out
+}
+
+// keyboard?: a line a layout, the one typed with "active"; then how a
+// held key repeats: "us active", "cabby(greek)", "repeat 600 25"
+str keyboard_said {
+	str Out = ""
+	list str All = keyboard_layouts
+	for i in All.length {
+		Out = Out + All[i] + ((unsigned int)i == S[0].Group ? " active" : "") + "\n"
+	}
+	return Out + "repeat " + S[0].RepeatDelay.text + " " + S[0].RepeatRate.text + "\n"
+}
+
+// another layout typed with: "next", "prev", or its number from 1
+str keyboard_switch const str &Which {
+	int Count = (int)keyboard_layouts.length
+	int To = (int)S[0].Group
+	if Which == "next" {
+		To = (To + 1) % Count
+	} else if Which == "prev" {
+		To = (To + Count - 1) % Count
+	} else if Which.is_int && Which.to_int >= 1 && Which.to_int <= Count {
+		To = Which.to_int - 1
+	} else {
+		return "keyboard next|prev|N: the layout typed with (keyboard? lists them)\n"
+	}
+	for K in keyboards {
+		if !K[0].Virtual {
+			address wlr_keyboard_modifiers M = addresses.of K[0].Wlr[0].Modifiers
+			wlr_keyboard_notify_modifiers K[0].Wlr, M[0].Depressed, M[0].Latched, M[0].Locked, (unsigned int)To
+		}
+	}
+	if (unsigned int)To != S[0].Group {
+		S[0].Group = (unsigned int)To
+		ipc.notify "keyboard"
+	}
+	return ""
 }
 
 // the keys xkb gives Ctrl+Alt+F1 to F12 (XKB_KEY_XF86Switch_VT_1 to 12)
@@ -2700,10 +2783,36 @@ void give_keys_again {
 	}
 }
 
+// xkbcommon's, for keymaps: the usual places, where `make install` puts
+// Cabby's keyboards (/etc/xkb/symbols/cabby: cabby(greek), cabby(latin),
+// cabby(german), cabby(oldenglish)), and, run from where it's built, the
+// ones beside it (data/xkb)
+address xkb_context_here {
+	address Context = xkb_context_new XKB_CONTEXT_NO_FLAGS
+	if Context.is_none {
+		return Context
+	}
+	list str Ask = {"readlink", "/proc/" + os.pid.text + "/exe"}
+	str Exe = shell.run_program(Ask).trim
+	int Slash = -1
+	for i in Exe.length {
+		if Exe[i] == '/' {
+			Slash = (int)i
+		}
+	}
+	if Slash > 0 {
+		str Beside = Exe[0 to Slash - 1] + "/data/xkb"
+		if directories.exists Beside {
+			xkb_context_include_path_append Context, Beside
+		}
+	}
+	return Context
+}
+
 // a keyboard's keys, as XKB_DEFAULT_LAYOUT, _VARIANT and _OPTIONS say
 // (`keyboard` sets them; xkbcommon reads them when no names are given)
 void set_keymap address wlr_keyboard Wlr {
-	address Context = xkb_context_new XKB_CONTEXT_NO_FLAGS
+	address Context = xkb_context_here
 	address Keymap = xkb_keymap_new_from_names Context, addresses.none, XKB_KEYMAP_COMPILE_NO_FLAGS
 	if Keymap.is_none {
 		// (a layout that isn't there: the usual one, not none)
@@ -2723,7 +2832,7 @@ void new_keyboard address wlr_input_device Device, bool Virtual {
 	// (a program's keyboard brings its own keymap, and repeats nothing)
 	if !Virtual {
 		set_keymap Wlr
-		wlr_keyboard_set_repeat_info Wlr, 25, 600
+		wlr_keyboard_set_repeat_info Wlr, S[0].RepeatRate, S[0].RepeatDelay
 	}
 	address keyboard K = addresses.allocate 1
 	K[0].Wlr = Wlr
@@ -3974,6 +4083,22 @@ str run_command str Line {
 	} else if Verb == "mouse" && Words.length == 3 {
 		// mouse speed 0.3, mouse natural_scrolling yes, mouse cursor_size 32
 		return mouse_set Words[1], Words[2]
+	} else if Verb == "keyboard?" {
+		return keyboard_said
+	} else if Verb == "keyboard" && Words.length == 2 && (Rest == "next" || Rest == "prev" || Rest.is_int) {
+		return keyboard_switch Rest
+	} else if Verb == "repeat" {
+		// repeat DELAY RATE: a held key repeats after DELAY ms, RATE a second
+		if Words.length != 3 || !Words[1].is_int || !Words[2].is_int || Words[1].to_int < 100 || Words[1].to_int > 2000 || Words[2].to_int < 1 || Words[2].to_int > 100 {
+			return "repeat DELAY RATE: after 100 to 2000 ms, 1 to 100 a second (repeat 600 25)\n"
+		}
+		S[0].RepeatDelay = Words[1].to_int
+		S[0].RepeatRate = Words[2].to_int
+		for K in keyboards {
+			if !K[0].Virtual {
+				wlr_keyboard_set_repeat_info K[0].Wlr, S[0].RepeatRate, S[0].RepeatDelay
+			}
+		}
 	} else if Verb == "keyboard" {
 		// keyboard LAYOUT [VARIANT [OPTIONS]]: "us,gr", ",polytonic", "grp:ctrl_space_toggle"
 		list str Names = {"XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT", "XKB_DEFAULT_OPTIONS"}
@@ -3987,7 +4112,7 @@ str run_command str Line {
 			}
 		}
 		// (one that isn't there: said, and the one before kept)
-		address Context = xkb_context_new XKB_CONTEXT_NO_FLAGS
+		address Context = xkb_context_here
 		address Keymap = xkb_keymap_new_from_names Context, addresses.none, XKB_KEYMAP_COMPILE_NO_FLAGS
 		bool There = !Keymap.is_none
 		if There {
@@ -4010,6 +4135,9 @@ str run_command str Line {
 			}
 			set_keymap K[0].Wlr
 		}
+		// (a new keymap starts on its first layout)
+		S[0].Group = 0
+		ipc.notify "keyboard"
 	} else if Verb == "output" && Words.length == 4 && (Words[2] == "mode" || Words[2] == "scale" || Words[2] == "transform") {
 		// output NAME mode 1920x1080@60, output NAME scale 1.5
 		return output_sized Words[1], Words[2], Words[3]
@@ -4508,6 +4636,8 @@ int main int Argc, str Argv[] {
 	S[0].WindowOpacity = 1.0
 	S[0].UnfocusedOpacity = 1.0
 	S[0].MenuFade = 1.0
+	S[0].RepeatDelay = 600
+	S[0].RepeatRate = 25
 	S[0].MenuDim = 1.0
 	S[0].MenuDimTo = 1.0
 	wl_list_init addresses.of(S[0].Outputs)
