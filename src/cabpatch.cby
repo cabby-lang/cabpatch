@@ -32,6 +32,7 @@ use local keys
 use local config
 use local rules
 use local idle
+use local startup
 use local a11y
 use local look
 use local ../build/versions
@@ -94,6 +95,7 @@ struct server {
 	int Tap                             // a touchpad tapped to click
 	address IdleTimer                   // when the next idle step's due
 	long LastActive                     // the last key or move (ms)
+	long StartedAt                      // when Cabpatch started (ms), for msg startup
 	bool ScreensOff
 	bool LockBeforeSleep
 	long SleepFd                        // logind's wait before sleeping, till locked (-1: none held)
@@ -989,7 +991,8 @@ void idle_arm {
 // playing), and the timer set for the next
 int on_idle_timer address Data {
 	long Idle = now_ms - S[0].LastActive
-	if S[0].Inhibitors > 0 {
+	idle_held_tell
+	if S[0].Inhibitors > 0 && idle_holders.length > 0 {
 		S[0].LastActive = now_ms
 		idle_arm
 		return 0
@@ -1126,12 +1129,42 @@ void sleep_let_go {
 	}
 }
 
+// the programs holding idling off now: each asking whose window's on a
+// screen (as Sway has it: a film on a workspace not shown, a bar, or a
+// program left open behind the others on another workspace, doesn't)
+list str idle_holders {
+	list str Out
+	address wl_list Head = addresses.of S[0].IdleInhibit[0].Inhibitors
+	address wl_list At = Head[0].Next
+	while (address char)At != (address char)Head {
+		address wlr_idle_inhibitor_v1 I = (address wlr_idle_inhibitor_v1)wayland.owner((address)At, offsetof(wlr_idle_inhibitor_v1, Link))
+		At = At[0].Next
+		if I[0].Surface.is_none {
+			continue
+		}
+		address wlr_surface Root = wlr_surface_get_root_surface I[0].Surface
+		for W in windows {
+			if shown(W) && (address char)surface_of(W) == (address char)Root {
+				Out.add app_id(W)
+			}
+		}
+	}
+	return Out
+}
+
+// swayidle told whether it's held off, as it is now
+void idle_held_tell {
+	if !S[0].IdleNotifier.is_none {
+		wlr_idle_notifier_v1_set_inhibited S[0].IdleNotifier, idle_holders.length > 0
+	}
+}
+
 void on_inhibitor_destroy address Listener, address Data {
 	address inhibitor I = (address inhibitor)wayland.owner(Listener, offsetof(inhibitor, Destroy))
 	wayland.unlisten addresses.of(I[0].Destroy)
 	addresses.free I
 	S[0].Inhibitors--
-	wlr_idle_notifier_v1_set_inhibited S[0].IdleNotifier, S[0].Inhibitors > 0
+	idle_held_tell
 }
 
 void on_new_inhibitor address Listener, address Data {
@@ -1139,7 +1172,7 @@ void on_new_inhibitor address Listener, address Data {
 	address inhibitor I = addresses.allocate 1
 	wayland.listen addresses.of(Wlr[0].Events.Destroy), addresses.of(I[0].Destroy), on_inhibitor_destroy
 	S[0].Inhibitors++
-	wlr_idle_notifier_v1_set_inhibited S[0].IdleNotifier, true
+	idle_held_tell
 }
 
 // the cover over every screen while locked: black, under the lock's own
@@ -1677,6 +1710,11 @@ long now_ms {
 	return S[0].Now.TvSec * 1000 + S[0].Now.TvNsec / 1000000
 }
 
+// what happened as it started, noted with when (msg startup)
+void started const str &What {
+	startup.note now_ms - S[0].StartedAt, What
+}
+
 // how far along an animation is: 0 to 1, quick at first, then settling
 double eased long Start, long Now {
 	if animation_ms <= 0 {
@@ -1902,6 +1940,7 @@ void on_layer_map address Listener, address Data {
 	address layer L = layer_of Listener, offsetof(layer, Map)
 	L[0].Mapped = true
 	println "cabpatch: a layer surface,", addresses.text(L[0].Wlr[0].Namespace)
+	startup.first now_ms - S[0].StartedAt, "panel", addresses.text(L[0].Wlr[0].Namespace)
 	arrange_layers
 	layer_keyboard_check
 }
@@ -2088,6 +2127,7 @@ void on_map address Listener, address Data {
 		more_frames
 	}
 	println "cabpatch: a window,", app_id(W)
+	startup.first now_ms - S[0].StartedAt, "window", app_id(W)
 	// a rule for the program: no border of Cabpatch's, floating, or tiled
 	str App = app_id W
 	W[0].Borderless = rules.borderless App
@@ -3611,6 +3651,7 @@ void spawn_once str Command {
 	str Ran = "Began=$(date +%s)\necho $$ >" + Kept + "\n{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1\n"
 	str After = "if [ $(( $(date +%s) - Began )) -lt 5 ]; then echo done >" + Kept + "; else rm -f " + Kept + "; fi"
 	println "cabpatch: starting " + Command + " (unless it's running)"
+	started "started " + Command + " (unless it's running)"
 	process P
 	P.detach
 	P.start Check + Ran + After
@@ -3619,6 +3660,7 @@ void spawn_once str Command {
 void spawn str Command {
 	// (in the log: what was started, and so what it says after is whose)
 	println "cabpatch: starting " + Command
+	started "started " + Command
 	process P
 	P.detach
 	P.start "{ " + Command + "\n} >>/dev/fd/" + Output.text + " 2>&1"
@@ -3794,7 +3836,13 @@ str run_command str Line {
 		shell.set Verb == "pen_screen" ? "CABPATCH_PEN_SCREEN" : "CABPATCH_TOUCH_SCREEN", Words[1]
 		map_inputs addresses.none
 	} else if Verb == "idle" && Words.length == 1 {
-		return idle.describe
+		// the steps; then how long nothing's been pressed, and who holds it off
+		str Out = idle.describe
+		Out = Out + "idle for " + ((now_ms - S[0].LastActive) / 1000).text + " seconds\n"
+		for Holder in idle_holders {
+			Out = Out + "held off by " + Holder + "\n"
+		}
+		return Out
 	} else if Verb == "idle" {
 		// idle 300 lock, idle 600 screens off, idle 1800 systemctl suspend
 		str Action = Words.length > 2 ? Words[2 to].join(" ") : ""
@@ -3802,6 +3850,12 @@ str run_command str Line {
 			return "idle SECONDS lock|screens off|COMMAND: idle 300 lock\n"
 		}
 		idle_arm
+	} else if Verb == "startup" {
+		// what happened as it started, and when
+		return startup.said
+	} else if Verb == "note" {
+		// (said by the config run, when it's done: in msg startup)
+		started Rest
 	} else if Verb == "lock" {
 		lock_now
 	} else if Verb == "screens" && Words.length == 2 && (Words[1] == "off" || Words[1] == "on") {
@@ -4334,6 +4388,8 @@ int main int Argc, str Argv[] {
 	address Nothing = addresses.none
 	wlr_log_init WLR_INFO, (wlr_log_func_t)Nothing   // (wlroots' own way of logging)
 	S = addresses.allocate 1
+	S[0].StartedAt = now_ms
+	started "Cabpatch started"
 	S[0].Ratio = 0.55
 	S[0].Gap = 8
 	S[0].Border = 2
@@ -4473,6 +4529,7 @@ int main int Argc, str Argv[] {
 	if !wlr_backend_start(S[0].Backend) {
 		fail "can't start the backend"
 	}
+	started "the screens on (" + outputs.length.text + ")"
 	shell.set "WAYLAND_DISPLAY", Name
 	shell.set "XDG_CURRENT_DESKTOP", "cabpatch"
 	if !shell.has "XDG_SESSION_TYPE" {
@@ -4498,12 +4555,14 @@ int main int Argc, str Argv[] {
 	sleep_ears Sleep
 	Sleep.open
 	S[0].LastActive = now_ms
+	started "logind and the session bus asked"
 	S[0].IdleTimer = wl_event_loop_add_timer S[0].Loop, on_idle_timer, addresses.none
 	a11y.watch_files S[0].Loop
 	println "cabpatch: running on WAYLAND_DISPLAY=" + Name
 	Output = dup 2
 	// (the look for Cabby programs, as the style is till config.cby says)
 	look.write_for S[0].Style
+	started "config.cby run"
 	str Said = config.run Output
 	if Said.length > 0 {
 		print "cabpatch: " + Said

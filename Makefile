@@ -163,6 +163,7 @@ test: cabpatch
 	tests/focus_mouse.sh ./cabpatch
 	tests/once.sh ./cabpatch
 	tests/dnd.sh ./cabpatch
+	tests/idle.sh ./cabpatch
 	tests/pass.sh ./cabpatch
 	tests/look.sh ./cabpatch
 
