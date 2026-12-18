@@ -129,6 +129,8 @@ Shift+Print for a picture of the screen, or of a part of it (`cabbar shot
 screen` and `cabbar shot`'s chooser, with grim; or grim and slurp); and
 idling (locked after five minutes, the screens off after ten). The screens
 are placed side by side, and Cabsettings' Screens page arranges them.
+The first start shows a short tour, too (`cabbar welcome`: the keys,
+the bar and the settings, three cards, with Skip).
 Install something later, and `cabpatch --new-config` writes it in;
 `cabpatch --print-config minimal` (or `cabby`) shows what it would write,
 writing nothing.

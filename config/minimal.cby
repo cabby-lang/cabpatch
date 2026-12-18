@@ -104,5 +104,7 @@ int main {
 
 	// ---- programs started with it (once: not again when it reloads)
 	cabpatch.spawn_once "cabbar minimal"
+	// (a tour of Cabpatch, the first time: the keys, the bar and the settings; cabbar welcome shows it again)
+	cabpatch.spawn_once "cabbar welcome --first"
 	return 0
 }
