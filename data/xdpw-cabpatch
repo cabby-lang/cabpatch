@@ -1,0 +1,5 @@
+# xdg-desktop-portal-wlr in Cabpatch's session: which screen's shared is
+# chosen with cabbar's picker (a card on each screen; one screen: that one).
+[screencast]
+chooser_type=simple
+chooser_cmd=cabbar pick-screen

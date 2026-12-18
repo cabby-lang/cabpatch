@@ -152,9 +152,12 @@ install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch
 	install -Dm644 cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch.desktop
 	install -Dm644 cabpatch-minimal.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
+	install -Dm644 data/cabpatch-portals.conf $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf
+	install -Dm644 data/xdpw-cabpatch $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
+	rm -f $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch

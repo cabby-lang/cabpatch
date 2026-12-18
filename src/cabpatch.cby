@@ -3935,6 +3935,19 @@ int main int Argc, str Argv[] {
 	}
 	shell.set "WAYLAND_DISPLAY", Name
 	shell.set "XDG_CURRENT_DESKTOP", "cabpatch"
+	if !shell.has "XDG_SESSION_TYPE" {
+		shell.set "XDG_SESSION_TYPE", "wayland"
+	}
+	// (what D-Bus and systemd start for the session, told where it is: the
+	// desktop portal, for sharing the screen and choosing files; a
+	// notification server; as Sway's config does. Not when it's nested in
+	// another, or headless: that one's are kept)
+	if !S[0].Session.is_none {
+		str Names = "WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY XCURSOR_THEME XCURSOR_SIZE"
+		process Tell
+		Tell.detach
+		Tell.start "dbus-update-activation-environment --systemd " + Names + " 2>/dev/null || dbus-update-activation-environment " + Names + " 2>/dev/null || true"
+	}
 	ipc.start S[0].Loop, Name
 	// (the session bus, for a screen reader's keys once accessibility's on)
 	a11y_ears Ears

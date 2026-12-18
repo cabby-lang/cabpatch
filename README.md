@@ -69,6 +69,15 @@ and Cabpatch's session in `/usr/share/wayland-sessions`, so a login screen
 in each takes it out again. After a `git pull`, the same lines again bring
 them up to date.
 
+Sharing the screen (a video call, a browser's "share your screen") and
+pictures of it through the desktop portal are xdg-desktop-portal-wlr's, as
+in Sway: install it (`xdg-desktop-portal-wlr`, and `xdg-desktop-portal-gtk`
+for choosing files, on Arch and Debian). Cabpatch's `make install` says
+which portals its session uses (`cabpatch-portals.conf`) and that cabbar's
+picker chooses the screen to share (`/etc/xdg/xdg-desktop-portal-wlr/cabpatch`:
+a card on each screen, Share or Cancel); and Cabpatch tells D-Bus and
+systemd where it is as it starts, so they start the portal for it.
+
 ## Running
 
 From a text console (not inside another desktop), logged in as yourself,
