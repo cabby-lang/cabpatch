@@ -1806,7 +1806,9 @@ void menu_check const str &Why {
 		show_focus
 		return
 	}
-	S[0].MenuDimStart = now_ms
+	// (solid again a moment after, not at once: one menu going as another
+	// comes, the launcher for the session, doesn't flash the windows solid)
+	S[0].MenuDimStart = To < 1.0 ? now_ms : now_ms + 120
 	more_frames
 }
 
