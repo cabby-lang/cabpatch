@@ -160,6 +160,25 @@ void cabpatch.output_scale const str &Name, double Scale {
 	set "output " + Name + " scale " + Scale.text
 }
 
+// a screen turned: "HDMI-A-1", 90 (0, 90, 180 or 270 degrees, clockwise as
+// you look at it); a tablet's pen, or a touchscreen, on it is turned with it
+void cabpatch.output_rotation const str &Name, int Degrees {
+	set "output " + Name + " transform " + Degrees.text
+}
+
+// the screen a tablet's pen goes over: "HDMI-A-1" (a pen display's own),
+// "all" (every screen, a tablet beside the keyboard), or "auto" (as it is:
+// a pen display on the screen made by its maker, else every screen)
+void cabpatch.pen_screen const str &Name {
+	set "pen_screen " + Name
+}
+
+// the screen a touchscreen's fingers go on: as pen_screen ("auto": a
+// laptop's on its own screen)
+void cabpatch.touch_screen const str &Name {
+	set "touch_screen " + Name
+}
+
 // a program started the first time the config runs, not each time it's
 // run again (a bar, swayidle: as Sway's exec, where spawn is exec_always)
 void cabpatch.spawn_once const str &Command {

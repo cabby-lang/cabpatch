@@ -249,6 +249,21 @@ and the one before. Each screen has its own bars. Where each is, its
 mode and its scale are config.cby's (`cabpatch.output "HDMI-A-1", 1920, 0`,
 `cabpatch.output_mode "HDMI-A-1", "2560x1440@144"`,
 `cabpatch.output_scale "eDP-1", 1.5`), or Cabsettings' Screens page's.
+A screen can be turned (`cabpatch.output_rotation "HDMI-A-1", 90`).
+
+**Pens and touchscreens.** A drawing tablet's pen goes over the screen
+it's for: a pen display (a Huion Kamvas, a Wacom Cintiq) over the screen
+made by its maker, found by itself, or the one `cabpatch.pen_screen
+"HDMI-A-1"` says (`"all"`: every screen, for a tablet beside the
+keyboard). A touchscreen's fingers likewise (`cabpatch.touch_screen`; a
+laptop's goes on its own screen). Turn the screen, and the pen and fingers
+turn with it: the tip stays where the pen is, with nothing to set again.
+A program that takes a tablet's pen (Krita, GIMP, Inkscape, Xournal++) is
+given it, with its pressure, tilt and buttons; any other, a mouse (the tip
+the left button, the pen's buttons the right and middle). A program that
+takes touch is given the fingers; any other, the first finger as a mouse.
+`cabpatch msg inputs` says which tablets and touchscreens there are, and
+each one's screen.
 
 Bars, launchers and backgrounds work as in Sway (layer-shell): Waybar keeps
 its room at the edge and windows tile in the rest, a fullscreen window
@@ -350,6 +365,7 @@ cabpatch msg windows        # one line a window: app, workspace, x y width heigh
 cabpatch msg workspaces     # one line a workspace: 1 HDMI-A-1 focused 2 (its screen, state, windows)
 cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focused
 cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A-1 0 0 1920 1080 1 1920x1080@60 1920x1080@60,1280x720@60 Dell U2419H
+cabpatch msg inputs         # the tablets and touchscreens, and their screens: tablet HDMI-A-1 HUION Kamvas Pro 16 Pen
 cabpatch msg mouse          # the mouse's and touchpad's settings and the cursor's: speed 0, natural_scrolling no, ... cursor_size 24
 cabpatch msg mouse cursor_size 32   # (and speed, natural_scrolling, left_handed, tap, cursor_theme)
 cabpatch msg idle 300 lock   # idling's steps (msg idle says them); msg lock locks now; msg screens off|on

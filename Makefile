@@ -41,7 +41,8 @@ HEADERS := wayland-server-core.h xkbcommon/xkbcommon.h \
 	wlr/types/wlr_xdg_shell.h wlr/types/wlr_layer_shell_v1.h wlr/types/wlr_xdg_output_v1.h \
 	wlr/interfaces/wlr_buffer.h wlr/types/wlr_xdg_decoration_v1.h wlr/types/wlr_screencopy_v1.h \
 	wlr/types/wlr_session_lock_v1.h wlr/types/wlr_idle_notify_v1.h wlr/types/wlr_idle_inhibit_v1.h \
-	wlr/types/wlr_virtual_keyboard_v1.h
+	wlr/types/wlr_virtual_keyboard_v1.h wlr/types/wlr_tablet_tool.h wlr/types/wlr_tablet_v2.h \
+	wlr/types/wlr_touch.h
 ifeq ($(XWAYLAND),true)
 HEADERS += wlr/xwayland.h
 XWAYLAND_CODE := src/xwayland/with.cby.in
@@ -69,6 +70,15 @@ $(INCLUDE)/ext-idle-notify-v1-protocol.h:
 $(INCLUDE)/idle-inhibit-unstable-v1-protocol.h:
 	mkdir -p $(INCLUDE)
 	$(SCANNER) server-header $(PROTOCOLS)/unstable/idle-inhibit/idle-inhibit-unstable-v1.xml $@
+
+# (tablet-v2's, for wlroots' tablet header: the stable protocol's name, as
+# 0.19 on includes it, and the unstable one's, as 0.18 does)
+$(INCLUDE)/tablet-v2-protocol.h:
+	mkdir -p $(INCLUDE)
+	if [ -f $(PROTOCOLS)/stable/tablet/tablet-v2.xml ]; then \
+		$(SCANNER) server-header $(PROTOCOLS)/stable/tablet/tablet-v2.xml $@; \
+	else $(SCANNER) server-header $(PROTOCOLS)/unstable/tablet/tablet-unstable-v2.xml $@; fi
+	cp $@ $(INCLUDE)/tablet-unstable-v2-protocol.h
 
 $(INCLUDE)/xdg-decoration-unstable-v1-protocol.h:
 	mkdir -p $(INCLUDE)
@@ -101,7 +111,14 @@ $(BUILD)/versions.cby: Makefile
 	{ echo "// written by make, for $(WLROOTS)"; echo; echo "use local ../bindings/wlroots"; echo; \
 	  echo "void versions.finish_buffer address wlr_buffer Buffer {"; \
 	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	// (wlroots 0.18 does it itself)"; \
-	  else echo "	wlr_buffer_finish Buffer"; fi; echo "}"; } > $@
+	  else echo "	wlr_buffer_finish Buffer"; fi; echo "}"; echo; \
+	  echo "// whether a surface's program takes touch, and tablets' pens (0.18: the seat or tablet first)"; \
+	  echo "bool versions.accepts_touch address wlr_surface Surface, address wlr_seat Seat {"; \
+	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	return wlr_surface_accepts_touch Seat, Surface"; \
+	  else echo "	return wlr_surface_accepts_touch Surface, Seat"; fi; echo "}"; echo; \
+	  echo "bool versions.accepts_tablet address wlr_surface Surface, address Tablet {"; \
+	  if [ "$(WLROOTS)" = wlroots-0.18 ]; then echo "	return wlr_surface_accepts_tablet_v2 (address wlr_tablet_v2_tablet)Tablet, Surface"; \
+	  else echo "	return wlr_surface_accepts_tablet_v2 Surface, (address wlr_tablet_v2_tablet)Tablet"; fi; echo "}"; } > $@
 
 # Cabpatch's use of XWayland: its own, or the same functions doing nothing
 # (and what an X window says it is, which wlroots 0.19 and newer tell)
@@ -119,7 +136,8 @@ bindings: bindings/wlroots.hby
 
 bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h \
 		$(INCLUDE)/xdg-decoration-unstable-v1-protocol.h $(INCLUDE)/ext-session-lock-v1-protocol.h \
-		$(INCLUDE)/ext-idle-notify-v1-protocol.h $(INCLUDE)/idle-inhibit-unstable-v1-protocol.h Makefile
+		$(INCLUDE)/ext-idle-notify-v1-protocol.h $(INCLUDE)/idle-inhibit-unstable-v1-protocol.h \
+		$(INCLUDE)/tablet-v2-protocol.h Makefile
 	mkdir -p bindings
 	$(CABBY) bind $(HEADERS) --pkg $(WLROOTS) --from wlr/ --from wayland-server --from wayland-util --from xkbcommon/xkbcommon.h \
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
