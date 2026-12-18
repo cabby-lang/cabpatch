@@ -13,4 +13,7 @@ five bigger:  5 at 8 8 948 633 |  1 at 8 649 948 423 |  2 at 964 8 948 528 |  4 
 five and four swapped:  4 at 8 8 948 633 |  1 at 8 649 948 423 |  2 at 964 8 948 528 |  5 at 964 544 948 528 |
 4 anywhere: false false
 four forgotten:  1 at 8 8 948 1064 |  2 at 964 8 948 528 |  5 at 964 544 948 528 |
+two the master:  2 at 8 8 948 1064 |  1 at 964 8 948 528 |  5 at 964 544 948 528 |
+two the master again: as it was:  2 at 8 8 948 1064 |  1 at 964 8 948 528 |  5 at 964 544 948 528 |
+five's lines dragged:  2 at 8 8 848 1064 |  1 at 864 8 1048 578 |  5 at 864 594 1048 478 |
 all gone:
