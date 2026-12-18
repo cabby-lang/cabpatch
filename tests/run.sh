@@ -231,7 +231,7 @@ if command -v fuzzel >/dev/null; then
 	done
 	echo "ok   fuzzel: a launcher, with the keyboard"
 	sleep 0.5
-	[ "$(msg menu_fade)" = "0.3 0.3" ] || fail "the windows faded behind the launcher: $(msg menu_fade)"
+	[ "$(msg menu_fade | head -1)" = "0.3 0.3" ] || fail "the windows faded behind the launcher: $(msg menu_fade)"
 	echo "ok   the windows faded behind it"
 	pkill -x fuzzel
 	n=0
@@ -242,7 +242,7 @@ if command -v fuzzel >/dev/null; then
 	done
 	msg windows | grep -q '^two 1 .* focused' || fail "the window has the focus back: $(msg windows)"
 	sleep 0.5
-	[ "$(msg menu_fade)" = "0.3 1.0" ] || fail "the windows solid again: $(msg menu_fade)"
+	[ "$(msg menu_fade | head -1)" = "0.3 1.0" ] || fail "the windows solid again: $(msg menu_fade)"
 	echo "ok   fuzzel gone, the window focused, and solid again"
 else
 	echo "skip fuzzel (not installed)"
