@@ -16,7 +16,7 @@ WRAP="valgrind --log-file=$VG_LOG --error-exitcode=9"
 STARTING=600
 . "$(dirname "$0")/lib.sh"
 
-wait_until "style?" '^cabby 10 30$'
+wait_until "style?" '^cabby 6 30$'
 msg spawn foot --app-id one >/dev/null
 msg spawn foot --app-id two >/dev/null
 n=0
