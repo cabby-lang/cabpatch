@@ -54,8 +54,7 @@ int main {
 	str Terminal = "foot"         // (the one found on this computer, below)
 	// @THIS COMPUTER@
 
-	// ---- keys: your Sway ones, where Cabpatch has the same
-	// (Alt, as in your Sway config; "Super" if you'd rather)
+	// ---- keys (Alt with each; "Super" if you'd rather)
 	str Mod = "Alt"
 	cabpatch.unbind_all
 	cabpatch.drag Mod             // held, the mouse moves (left) or resizes (right) a window

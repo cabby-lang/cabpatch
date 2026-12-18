@@ -15,15 +15,19 @@ SHOTS=${SHOTS:-}
 grep -q 'cabpatch.style "cabby"' "$CONFIG/config.cby" || fail "--style cabby writes the Cabby config: $(head -3 "$CONFIG/config.cby")"
 cabby --check "$CONFIG/config.cby" || fail "the Cabby config checks"
 grep -q "this computer's, worked out by Cabpatch" "$CONFIG/config.cby" || fail "the config has this computer's part"
-# (the first of Cabpatch's list this computer has: foot here, Cabemu on a
-# computer with it)
-WANT=${TERMINAL:-}
-[ -n "$WANT" ] || for T in cabemu alacritty foot kitty wezterm ghostty gnome-terminal konsole xfce4-terminal xterm; do
+# (Cabemu, else foot, else $TERMINAL, else the first of the rest this
+# computer has: foot here)
+WANT=
+for T in cabemu foot; do
+	command -v "$T" >/dev/null && { WANT=$T; break; }
+done
+[ -n "$WANT" ] || WANT=${TERMINAL:-}
+[ -n "$WANT" ] || for T in alacritty kitty wezterm ghostty gnome-terminal konsole xfce4-terminal xterm; do
 	command -v "$T" >/dev/null && { WANT=$T; break; }
 done
 grep -q "^	Terminal = \"$WANT\"" "$CONFIG/config.cby" || fail "the terminal found: $WANT ($(grep Terminal "$CONFIG/config.cby"))"
 echo "ok   --style cabby: the first config.cby is Cabby style's, with this computer's part ($WANT, found)"
-# a Sway config's keyboard, screens and keys, taken into one
+# a Sway config's left alone: Cabpatch's first config is its own
 mkdir -p "$XDG_CONFIG_HOME/sway"
 cat >"$XDG_CONFIG_HOME/sway/config" <<'SWAY'
 set $mod Mod1
@@ -38,11 +42,9 @@ output eDP-1 mode 1920x1080@60.000Hz scale 1.5
 bindsym XF86AudioRaiseVolume exec $vol +10%
 SWAY
 PRINTED=$("$CABPATCH" --print-config minimal)
-echo "$PRINTED" | grep -q 'cabpatch.keyboard "us,gr", ",polytonic", "grp:ctrl_space_toggle"' || fail "Sway's keyboard taken: $(echo "$PRINTED" | grep keyboard)"
-echo "$PRINTED" | grep -q 'cabpatch.output "HDMI-1", 1920, 0' || fail "Sway's screens taken"
-echo "$PRINTED" | grep -q 'cabpatch.output_mode "eDP-1", "1920x1080@60.000"' && echo "$PRINTED" | grep -q 'cabpatch.output_scale "eDP-1", 1.5' || fail "Sway's screens' modes and scales taken: $(echo "$PRINTED" | grep output)"
-echo "$PRINTED" | grep -q 'cabpatch.bind "XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +10%"' || fail "Sway's sound key taken, its \$variable filled in: $(echo "$PRINTED" | grep XF86)"
-echo "ok   --print-config: a Sway config's keyboard, screens and keys taken in"
+! echo "$PRINTED" | grep -q 'us,gr\|HDMI-1\|+10%' || fail "a Sway config taken in: $(echo "$PRINTED" | grep 'us,gr\|HDMI-1\|+10%')"
+echo "$PRINTED" | grep -q 'cabpatch.idle 300, "lock"' || fail "Cabpatch's own idling: $(echo "$PRINTED" | grep idle)"
+echo "ok   --print-config: Cabpatch's own, a Sway config left alone"
 
 # (the config runs in the background: until it's set the style)
 wait_until "style?" '^cabby 6 30$'

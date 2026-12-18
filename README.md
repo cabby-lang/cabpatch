@@ -114,22 +114,24 @@ there's no one to ask, it's the minimal one):
   it, which most do); windows sliding and fading in; and a wallpaper
   (`cabbar wallpaper`).
 
-Either config is written for the computer it's on. Cabpatch works out,
-as it writes it: the terminal (your Sway config's `$term`, or one that's
-installed); the keyboard's layout (Sway's `xkb_` lines, or Debian's
-`/etc/default/keyboard`); where the screens are, their modes and scales (Sway's `output ... pos`, `mode`, `scale`);
-the sound keys (Sway's `bindsym XF86...` lines as they are, or else
-`cabbar osd volume up` and the rest, which change it and show a card for a
-moment, or whichever of wpctl, pactl or amixer is installed); the
-brightness keys (a laptop's backlight: `cabbar osd brightness up`, or
-brightnessctl); the media keys (playerctl); Print and Shift+Print for a
-picture of the screen, or of a part of it (`cabbar shot screen` and
-`cabbar shot`'s chooser, with grim; or grim and slurp); idling (Sway's `exec swayidle` line's timeouts, as Cabpatch's own
-`cabpatch.idle` lines, or else locked after five minutes and the screens
-off after ten); and in Cabby style the wallpaper (Sway's
-`output ... bg`). Install something later, and `cabpatch --new-config`
-writes it in; `cabpatch --print-config minimal` (or `cabby`) shows what it
-would write, writing nothing.
+Either config is written for the computer it's on, from what's installed
+there, the Cabby programs first (a Sway config isn't read: Cabpatch's are
+its own): the terminal (Cabemu, else foot, else `$TERMINAL`, else one
+that's installed); CabRider as what opens folders and Cabview as what opens
+pictures, where they're installed (`xdg-mime`, for every program that
+asks); the keyboard's layout (Debian's `/etc/default/keyboard`, or X's
+`/etc/X11/xorg.conf.d/00-keyboard.conf`, which Arch's localectl writes);
+the sound keys (`cabbar osd volume up` and the rest, which change it and
+show a card for a moment, or whichever of wpctl, pactl or amixer is
+installed); the brightness keys (a laptop's backlight: `cabbar osd
+brightness up`, or brightnessctl); the media keys (playerctl); Print and
+Shift+Print for a picture of the screen, or of a part of it (`cabbar shot
+screen` and `cabbar shot`'s chooser, with grim; or grim and slurp); and
+idling (locked after five minutes, the screens off after ten). The screens
+are placed side by side, and Cabsettings' Screens page arranges them.
+Install something later, and `cabpatch --new-config` writes it in;
+`cabpatch --print-config minimal` (or `cabby`) shows what it would write,
+writing nothing.
 
 Either way, the keys are the same: Alt as the modifier, as in a usual Sway
 config (see Keys). `./cabpatch --style minimal` or `--style cabby` chooses

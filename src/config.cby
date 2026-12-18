@@ -66,35 +66,10 @@ static str unquoted const str &Word {
 	return W.copy
 }
 
-// ~ for the home folder, as the shell does, at the start of a path
-static str homed const str &Path {
-	if Path.starts_with "~/" {
-		return directories.home + Path[1 to]
-	}
-	return Path.copy
-}
-
-// the Sway config, if there's one: its lines, trimmed ("": none)
-static list str sway_lines {
-	list str Lines
-	str Config = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
-	str Path = Config + "/sway/config"
-	if !files.exists(Path) {
-		return Lines
-	}
-	for Line in files.lines Path {
-		str T = Line.trim
-		if T.length > 0 && !T.starts_with("#") {
-			Lines.add T
-		}
-	}
-	return Lines
-}
-
-// a Sway line's words after its first few: "output HDMI-1 pos 1920 0" from 1: HDMI-1 pos 1920 0
+// a line's words: "XKBLAYOUT=gb" as it is, "Option  \"XkbLayout\" \"gb\"" as three
 static list str words_of const str &Line {
 	list str Out
-	for W in Line.split " " {
+	for W in Line.replace("\t", " ").split " " {
 		if W.length > 0 {
 			Out.add W.copy
 		}
@@ -102,51 +77,27 @@ static list str words_of const str &Line {
 	return Out
 }
 
-// Sway's $variables in a line, as its set lines say: $term -> alacritty
-static str with_variables const str &Line, const list str &Names, const list str &Values {
-	str Out = Line.copy
-	// (the longest names first: $mod before $m)
-	for i in Names.length {
-		Out = Out.replace Names[i], Values[i]
-	}
-	return Out
-}
-
 // what's this computer's, as config.cby lines (each a tab in, ending a
-// line): the terminal, the keyboard, the screens, the hardware's keys
-// (sound, brightness, media, a picture of the screen), locking, and in
-// Cabby style the wallpaper. Your Sway config's, where it has them; else
-// what's installed here.
+// line): the terminal, the Cabby programs as the defaults, the keyboard,
+// the hardware's keys (sound, brightness, media, a picture of the
+// screen), and locking. What's installed here decides: Cabpatch's own
+// choices, the Cabby programs first.
 str config.this_computer const str &Style {
 	list str Out
 	Out.add "\t// ---- this computer's, worked out by Cabpatch when it wrote this file (from"
-	Out.add "\t// your Sway config, where there is one, and what's installed here)"
-	list str Sway = sway_lines
-	// Sway's variables, for the lines that use them
-	list str Names
-	list str Values
-	for Line in Sway {
-		list str W = words_of Line
-		if W.length >= 3 && W[0] == "set" && W[1].starts_with("$") {
-			Names.add W[1].copy
-			Values.add W[2 to].join(" ")
-		}
-	}
-	// the terminal: Sway's $term, else $TERMINAL, else the first one installed
+	Out.add "\t// what's installed here: the Cabby programs first)"
+	// the terminal: Cabemu, else foot, else $TERMINAL, else the first one installed
 	str Terminal = ""
-	for i in Names.length {
-		if Names[i] == "$term" {
-			list str W = words_of Values[i]
-			if W.length > 0 && installed(W[0]) {
-				Terminal = Values[i].copy
-			}
+	list str First = {"cabemu", "foot"}
+	for T in First {
+		if Terminal.length == 0 && installed(T) {
+			Terminal = T.copy
 		}
 	}
 	if Terminal.length == 0 && shell.has("TERMINAL") && installed(shell.get("TERMINAL")) {
 		Terminal = shell.get "TERMINAL"
 	}
-	// (Cabemu, when it's installed: the terminal in the Cabby look)
-	list str Terminals = {"cabemu", "alacritty", "foot", "kitty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"}
+	list str Terminals = {"alacritty", "kitty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"}
 	for T in Terminals {
 		if Terminal.length == 0 && installed(T) {
 			Terminal = T.copy
@@ -155,23 +106,25 @@ str config.this_computer const str &Style {
 	if Terminal.length > 0 {
 		Out.add "\tTerminal = " + quoted(Terminal)
 	} else {
-		Out.add "\t// (no terminal found: foot, alacritty, kitty... install one)"
+		Out.add "\t// (no terminal found: install Cabemu, or foot)"
 	}
-	// the keyboard: Sway's xkb_ lines, else Debian's /etc/default/keyboard
+	// the Cabby programs, where they're installed, as what opens folders and
+	// pictures (xdg-mime: for every program that asks, as a browser's
+	// downloads' folder; once a session)
+	if installed "xdg-mime" {
+		if installed "cabrider" {
+			Out.add "\tcabpatch.spawn_once \"xdg-mime default cabrider.desktop inode/directory\"   // (CabRider opens folders)"
+		}
+		if installed "cabview" {
+			Out.add "\tcabpatch.spawn_once \"xdg-mime default cabview.desktop image/jpeg image/png image/gif image/bmp image/webp\"   // (Cabview opens pictures)"
+		}
+	}
+	// the keyboard: Debian's /etc/default/keyboard, else X's (Arch's
+	// localectl writes it: /etc/X11/xorg.conf.d/00-keyboard.conf)
 	str Layout = ""
 	str Variant = ""
 	str Options = ""
-	for Line in Sway {
-		list str W = words_of Line
-		if W.length >= 2 && W[0] == "xkb_layout" {
-			Layout = unquoted W[1 to].join(" ")
-		} else if W.length >= 2 && W[0] == "xkb_variant" {
-			Variant = unquoted W[1 to].join(" ")
-		} else if W.length >= 2 && W[0] == "xkb_options" {
-			Options = unquoted W[1 to].join(" ")
-		}
-	}
-	if Layout.length == 0 && files.exists("/etc/default/keyboard") {
+	if files.exists "/etc/default/keyboard" {
 		for Line in files.lines "/etc/default/keyboard" {
 			if Line.starts_with "XKBLAYOUT=" {
 				str Rest = Line[10 to]
@@ -184,134 +137,48 @@ str config.this_computer const str &Style {
 				Options = unquoted Rest
 			}
 		}
+	} else if files.exists "/etc/X11/xorg.conf.d/00-keyboard.conf" {
+		for Line in files.lines "/etc/X11/xorg.conf.d/00-keyboard.conf" {
+			list str W = words_of Line.trim
+			if W.length >= 3 && W[0] == "Option" {
+				str Value = unquoted W[2 to].join(" ")
+				if W[1] == "\"XkbLayout\"" {
+					Layout = Value
+				} else if W[1] == "\"XkbVariant\"" {
+					Variant = Value
+				} else if W[1] == "\"XkbOptions\"" {
+					Options = Value
+				}
+			}
+		}
 	}
 	if Layout.length > 0 && !(Layout == "us" && Variant.length == 0 && Options.length == 0) {
 		Out.add "\tcabpatch.keyboard " + quoted(Layout) + ", " + quoted(Variant) + ", " + quoted(Options)
 	}
-	// a tablet's pen and a touchscreen: Sway's map_to_output, in an input
-	// block (or line) for a tablet's tool, or a touchscreen
-	str Input = ""
-	for Line in Sway {
-		list str W = words_of Line
-		if W.length >= 2 && W[0] == "input" {
-			Input = W[1].lower
-		}
-		for i in W.length {
-			if W[i] == "map_to_output" && i + 1 < W.length {
-				str Screen = W[i + 1].replace("{", "").replace "}", ""
-				if Input.contains("tablet") || Input.contains("pen") || Input.contains("stylus") || Input.contains("huion") || Input.contains("wacom") {
-					Out.add "\tcabpatch.pen_screen " + quoted(Screen)
-				} else if Input.contains "touch" {
-					Out.add "\tcabpatch.touch_screen " + quoted(Screen)
-				}
-			}
-		}
-		if Line.contains "}" {
-			Input = ""
-		}
+	// the sound keys, with whatever's here to set it
+	list str Up
+	if installed "wpctl" {
+		Up = {"wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}
+	} else if installed "pactl" {
+		Up = {"pactl set-sink-volume @DEFAULT_SINK@ +5%", "pactl set-sink-volume @DEFAULT_SINK@ -5%", "pactl set-sink-mute @DEFAULT_SINK@ toggle", "pactl set-source-mute @DEFAULT_SOURCE@ toggle"}
+	} else if installed "amixer" {
+		Up = {"amixer -q set Master 5%+ unmute", "amixer -q set Master 5%-", "amixer -q set Master toggle", "amixer -q set Capture toggle"}
 	}
-	// the mouse and touchpad: Sway's input blocks' pointer_accel, natural_scroll,
-	// left_handed and tap (for every one, as Cabpatch's are); the cursor:
-	// its seat * xcursor_theme THEME SIZE
-	for Line in Sway {
-		list str W = words_of Line
-		if W.length == 2 && W[0] == "pointer_accel" {
-			Out.add "\tcabpatch.mouse_speed " + W[1]
-		} else if W.length == 2 && W[0] == "natural_scroll" {
-			Out.add "\tcabpatch.natural_scrolling " + (W[1] == "enabled" ? "true" : "false")
-		} else if W.length == 2 && W[0] == "left_handed" {
-			Out.add "\tcabpatch.left_handed " + (W[1] == "enabled" ? "true" : "false")
-		} else if W.length == 2 && W[0] == "tap" {
-			Out.add "\tcabpatch.tap_to_click " + (W[1] == "enabled" ? "true" : "false")
-		} else if W.length >= 4 && W[0] == "seat" && W[2] == "xcursor_theme" {
-			str Size = W.length >= 5 && W[4].is_int ? W[4].copy : "24"
-			Out.add "\tcabpatch.cursor " + quoted(W[3]) + ", " + Size
-		}
+	// (with cabbar here: changed by it, and shown, a card for a moment)
+	if Up.length == 4 && installed("cabbar") {
+		Up[0] = "cabbar osd volume up"
+		Up[1] = "cabbar osd volume down"
+		Up[2] = "cabbar osd volume mute"
 	}
-	// the screens: Sway's output NAME pos X Y, mode WxH@RHz, scale S
-	for Line in Sway {
-		list str W = words_of Line
-		if W.length < 4 || W[0] != "output" || W[1] == "*" {
-			continue
-		}
-		long i = 2
-		while i + 1 < W.length {
-			str What = W[i].copy
-			if (What == "pos" || What == "position") && i + 2 < W.length && W[i + 1].is_int && W[i + 2].is_int {
-				Out.add "\tcabpatch.output " + quoted(W[1]) + ", " + W[i + 1] + ", " + W[i + 2]
-				i += 3
-			} else if What == "mode" || What == "resolution" || What == "res" {
-				str Mode = W[i + 1].replace "Hz", ""
-				if Mode.starts_with("--") && i + 2 < W.length {
-					// (--custom: its mode's the next word)
-					i++
-					Mode = W[i + 1].replace "Hz", ""
-				}
-				Out.add "\tcabpatch.output_mode " + quoted(W[1]) + ", " + quoted(Mode)
-				i += 2
-			} else if What == "scale" {
-				Out.add "\tcabpatch.output_scale " + quoted(W[1]) + ", " + W[i + 1]
-				i += 2
-			} else if What == "transform" && W[i + 1].is_int {
-				Out.add "\tcabpatch.output_rotation " + quoted(W[1]) + ", " + W[i + 1]
-				i += 2
-			} else {
-				i++
-			}
-		}
+	list str Names4 = {"XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioMicMute"}
+	for i in Up.length {
+		Out.add "\tcabpatch.bind " + quoted(Names4[i]) + ", " + quoted("spawn " + Up[i])
 	}
-	// the hardware's keys: Sway's bindsym XF86... exec lines, as they are
-	list str Keys
-	for Line in Sway {
-		str L = with_variables Line, Names, Values
-		list str W = words_of L
-		if W.length >= 4 && W[0] == "bindsym" && W[1].starts_with("XF86") && W[2] == "exec" {
-			Keys.add W[1].copy
-			Out.add "\tcabpatch.bind " + quoted(W[1]) + ", " + quoted("spawn " + W[3 to].join(" "))
-		}
-	}
-	bool HasSound = false
-	for K in Keys {
-		if K.starts_with "XF86Audio" {
-			HasSound = true
-		}
-	}
-	if !HasSound {
-		// (else the sound, with whatever's here to set it)
-		list str Up
-		if installed "wpctl" {
-			Up = {"wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"}
-		} else if installed "pactl" {
-			Up = {"pactl set-sink-volume @DEFAULT_SINK@ +5%", "pactl set-sink-volume @DEFAULT_SINK@ -5%", "pactl set-sink-mute @DEFAULT_SINK@ toggle", "pactl set-source-mute @DEFAULT_SOURCE@ toggle"}
-		} else if installed "amixer" {
-			Up = {"amixer -q set Master 5%+ unmute", "amixer -q set Master 5%-", "amixer -q set Master toggle", "amixer -q set Capture toggle"}
-		}
-		// (with cabbar here: changed by it, and shown, a card for a moment)
-		if Up.length == 4 && installed("cabbar") {
-			Up[0] = "cabbar osd volume up"
-			Up[1] = "cabbar osd volume down"
-			Up[2] = "cabbar osd volume mute"
-		}
-		list str Names4 = {"XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioMicMute"}
-		for i in Up.length {
-			Out.add "\tcabpatch.bind " + quoted(Names4[i]) + ", " + quoted("spawn " + Up[i])
-		}
-		if Up.length == 0 {
-			Out.add "\t// (the sound keys: nothing found to set the volume with: wpctl, pactl or amixer)"
-		}
-	}
-	bool HasBright = false
-	bool HasMedia = false
-	for K in Keys {
-		if K.starts_with "XF86MonBrightness" {
-			HasBright = true
-		}
-		if K == "XF86AudioPlay" || K == "XF86AudioNext" {
-			HasMedia = true
-		}
+	if Up.length == 0 {
+		Out.add "\t// (the sound keys: nothing found to set the volume with: wpctl, pactl or amixer)"
 	}
 	bool Backlight = directories.exists("/sys/class/backlight") && directories.list("/sys/class/backlight").length > 0
-	if !HasBright && Backlight {
+	if Backlight {
 		if installed "cabbar" {
 			Out.add "\tcabpatch.bind \"XF86MonBrightnessUp\", \"spawn cabbar osd brightness up\""
 			Out.add "\tcabpatch.bind \"XF86MonBrightnessDown\", \"spawn cabbar osd brightness down\""
@@ -322,7 +189,7 @@ str config.this_computer const str &Style {
 			Out.add "\t// (the brightness keys: install brightnessctl, and write this file again)"
 		}
 	}
-	if !HasMedia && installed("playerctl") {
+	if installed "playerctl" {
 		Out.add "\tcabpatch.bind \"XF86AudioPlay\", \"spawn playerctl play-pause\""
 		Out.add "\tcabpatch.bind \"XF86AudioNext\", \"spawn playerctl next\""
 		Out.add "\tcabpatch.bind \"XF86AudioPrev\", \"spawn playerctl previous\""
@@ -339,48 +206,14 @@ str config.this_computer const str &Style {
 			Out.add "\tcabpatch.bind \"Shift+Print\", \"spawn grim -g \\\"$(slurp)\\\" " + Name + "\""
 		}
 	}
-	// idling, Cabpatch's own: Sway's swayidle line's timeouts (a swaylock
-	// one locks, one turning the screens off turns them off), else locked
-	// after five minutes and the screens off after ten
-	list str Steps
-	for Line in Sway {
-		str L = with_variables Line, Names, Values
-		list str W = words_of L
-		if W.length < 2 || W[0] != "exec" || W[1] != "swayidle" {
-			continue
-		}
-		for i in W.length {
-			if W[i] != "timeout" || i + 2 >= W.length || !W[i + 1].is_int {
-				continue
-			}
-			str Command = W[i + 2].replace("'", "").replace "\"", ""
-			str Action = Command.contains("lock") ? "lock" : Command.contains("power off") || Command.contains("dpms off") ? "screens off" : Command
-			Steps.add "\tcabpatch.idle " + W[i + 1] + ", " + quoted(Action)
-		}
-	}
-	if Steps.length == 0 {
-		Steps.add "\tcabpatch.idle 300, \"lock\""
-		Steps.add "\tcabpatch.idle 600, \"screens off\""
-	}
-	Out.add "\t// (idling: locked, and the screens off, when it's left; Cabsettings' Idle page)"
-	for St in Steps {
-		Out.add St.copy
-	}
+	// idling, Cabpatch's own: locked after five minutes, the screens off after ten
+	Out.add "\t// (idling: locked, and the screens off, when it's left; Cabsettings' Locking page)"
+	Out.add "\tcabpatch.idle 300, \"lock\""
+	Out.add "\tcabpatch.idle 600, \"screens off\""
 	Out.add "\tcabpatch.lock_before_sleep true"
-	// the wallpaper (Cabby style): Sway's output ... bg PICTURE
+	// the wallpaper (Cabby style): one to choose (Cabsettings' Background page)
 	if Style == "cabby" {
-		str Picture = ""
-		for Line in Sway {
-			list str W = words_of Line
-			if W.length >= 4 && W[0] == "output" && W[2] == "bg" && !W[3].starts_with("#") {
-				Picture = W[3].copy
-			}
-		}
-		if Picture.length > 0 && files.exists(homed(Picture)) {
-			Out.add "\tcabpatch.spawn_once " + quoted("cabbar wallpaper " + Picture)
-		} else {
-			Out.add "\t// cabpatch.spawn_once \"cabbar wallpaper ~/Pictures/wallpaper.jpg\""
-		}
+		Out.add "\t// cabpatch.spawn_once \"cabbar wallpaper ~/Pictures/wallpaper.jpg\""
 	}
 	return Out.join("\n") + "\n"
 }
