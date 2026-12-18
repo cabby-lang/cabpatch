@@ -55,3 +55,44 @@ str startup.said {
 	}
 	return Out
 }
+
+// ---- the windows faded behind a menu, and back: the last changes, and
+// why ("12.31 cabbar-launcher shown: faded (cabbar-launcher)"), for msg
+// menu_fade. The oldest go as there's no room.
+
+const int MENU_ROOM = 2048
+
+char MenuLines[2048]
+int MenuLength
+
+void menu_said long Ms, const str &What {
+	long Hundredths = Ms / 10
+	str Line = (Hundredths / 100).text + "." + (Hundredths % 100 < 10 ? "0" : "") + (Hundredths % 100).text + " " + What + "\n"
+	if Line.length >= MENU_ROOM {
+		return
+	}
+	// (room made: the oldest lines go)
+	while MenuLength + Line.length >= MENU_ROOM {
+		int Cut = 0
+		while Cut < MenuLength && MenuLines[Cut] != '\n' {
+			Cut++
+		}
+		Cut++
+		for c in MenuLength - Cut {
+			MenuLines[c] = MenuLines[c + Cut]
+		}
+		MenuLength = MenuLength - Cut
+	}
+	for c in Line.length {
+		MenuLines[MenuLength] = Line[c]
+		MenuLength++
+	}
+}
+
+str menu_changes {
+	str Out = ""
+	for c in MenuLength {
+		Out = Out + MenuLines[c]
+	}
+	return Out
+}

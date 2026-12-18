@@ -1775,21 +1775,29 @@ float resting address window W {
 // the keyboard (a bar, a notification's popup or the wallpaper doesn't)
 
 bool menu_open {
-	for L in layers {
-		if L[0].Mapped && L[0].Layer >= 2 && L[0].Wlr[0].Current.KeyboardInteractive != KEYBOARD_NONE {
-			return true
-		}
-	}
-	return false
+	return menu_holder.length > 0
 }
 
-// faded, or not, as a menu's open or not: gently, with animations
-void menu_check {
+// the menu's name ("cabbar-launcher"; "": none open)
+str menu_holder {
+	for L in layers {
+		if L[0].Mapped && L[0].Layer >= 2 && L[0].Wlr[0].Current.KeyboardInteractive != KEYBOARD_NONE {
+			return addresses.text L[0].Wlr[0].Namespace
+		}
+	}
+	return ""
+}
+
+// faded, or not, as a menu's open or not: gently, with animations. Why:
+// what changed ("cabbar-launcher shown"), kept with each change (msg
+// menu_fade says the last few)
+void menu_check const str &Why {
 	pointer_rebase
 	float To = menu_open ? S[0].MenuFade : (float)1.0
 	if To == S[0].MenuDimTo {
 		return
 	}
+	menu_said now_ms - S[0].StartedAt, Why + ": " + (To < 1.0 ? "faded (" + menu_holder + ")" : "solid")
 	S[0].MenuDimFrom = S[0].MenuDim
 	S[0].MenuDimTo = To
 	if animation_ms <= 0 {
@@ -1798,7 +1806,9 @@ void menu_check {
 		show_focus
 		return
 	}
-	S[0].MenuDimStart = now_ms
+	// (solid again a moment after, not at once: one menu going as another
+	// comes, the launcher for the session, doesn't flash the windows solid)
+	S[0].MenuDimStart = To < 1.0 ? now_ms : now_ms + 120
 	more_frames
 }
 
@@ -1993,7 +2003,7 @@ void on_layer_map address Listener, address Data {
 	startup.first now_ms - S[0].StartedAt, "panel", addresses.text(L[0].Wlr[0].Namespace)
 	arrange_layers
 	layer_keyboard_check
-	menu_check
+	menu_check addresses.text(L[0].Wlr[0].Namespace) + " shown"
 }
 
 void on_layer_unmap address Listener, address Data {
@@ -2001,7 +2011,7 @@ void on_layer_unmap address Listener, address Data {
 	L[0].Mapped = false
 	arrange_layers
 	layer_keyboard_check
-	menu_check
+	menu_check addresses.text(L[0].Wlr[0].Namespace) + " hidden"
 }
 
 void on_layer_commit address Listener, address Data {
@@ -2016,6 +2026,8 @@ void on_layer_commit address Listener, address Data {
 	if Wlr[0].InitialCommit || Wlr[0].Current.Committed != 0 {
 		arrange_layers
 		layer_keyboard_check
+		// (its keyboard or layer may have changed: a menu now, or not)
+		menu_check addresses.text(Wlr[0].Namespace) + " changed"
 	}
 }
 
@@ -2028,12 +2040,13 @@ void on_layer_destroy address Listener, address Data {
 	wayland.unlisten addresses.of(L[0].NewPopup)
 	wl_list_remove addresses.of(L[0].Link)
 	bool Had = (address char)L == (address char)S[0].KeyboardLayer
+	str Name = addresses.text L[0].Wlr[0].Namespace
 	addresses.free L
 	if Had {
 		layer_keyboard addresses.none
 	}
 	arrange_layers
-	menu_check
+	menu_check Name + " gone"
 }
 
 void on_layer_popup address Listener, address Data {
@@ -3441,7 +3454,7 @@ void pointer_rebase {
 
 void on_rebase_idle address Data {
 	S[0].RebaseSoon = false
-	if S[0].Grab != NO_GRAB || S[0].Holding || S[0].Locked || !S[0].DragIcon.is_none {
+	if S[0].Grab != NO_GRAB || S[0].Holding || S[0].Locked || !S[0].DragIcon.is_none || dragging_between || S[0].ButtonsDown > 0 {
 		return
 	}
 	address wlr_surface Surface
@@ -4167,8 +4180,9 @@ str run_command str Line {
 		S[0].UnfocusedOpacity = (float)V
 		show_focus
 	} else if Verb == "menu_fade" && Rest.length == 0 {
-		// as set, and as faded now: "0.3 1.0" (no menu open), "0.3 0.3" (one is)
-		return S[0].MenuFade.text + " " + S[0].MenuDim.text + "\n"
+		// as set, and as faded now: "0.3 1.0" (no menu open), "0.3 0.3" (one
+		// is); then the last changes, and why
+		return S[0].MenuFade.text + " " + S[0].MenuDim.text + "\n" + menu_changes
 	} else if Verb == "menu_fade" {
 		// menu_fade 0.3: windows that opaque while a menu's open (1: not faded)
 		if !Rest.is_number || Rest.to_double < 0.0 || Rest.to_double > 1.0 {
@@ -4176,7 +4190,7 @@ str run_command str Line {
 		}
 		S[0].MenuFade = (float)Rest.to_double
 		S[0].MenuDimTo = -1.0
-		menu_check
+		menu_check "menu_fade " + Rest
 	} else if Verb == "gap" || Verb == "border" {
 		if !Rest.is_int || Rest.to_int < 0 || Rest.to_int > 200 {
 			return "pixels, 0 to 200\n"
