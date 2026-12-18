@@ -17,3 +17,14 @@ two the master:  2 at 8 8 948 1064 |  1 at 964 8 948 528 |  5 at 964 544 948 528
 two the master again: as it was:  2 at 8 8 948 1064 |  1 at 964 8 948 528 |  5 at 964 544 948 528 |
 five's lines dragged:  2 at 8 8 848 1064 |  1 at 864 8 1048 578 |  5 at 864 594 1048 478 |
 all gone:
+2 and 3 as tabs:  1 at 8 8 948 1064 |  2 at 964 34 948 1038 |  3 at 964 34 948 1038 |
+tabs 2 (side by side):  2 shown  3 hidden | bar at 964 8 948 26
+tabs 3 (side by side):  2 hidden  4 shown  3 hidden | bar at 964 8 948 26
+the tab after 4: 3 before 2: 0
+tabs 3 (side by side):  2 hidden  4 hidden  3 shown | bar at 964 8 948 26
+stacked, 3 gone:  1 at 8 8 948 1064 |  2 at 964 60 948 1012 |  4 at 964 60 948 1012 |
+tabs 2 (stacked):  2 hidden  4 shown | bar at 964 8 948 52
+1 and 4 swapped:  4 at 8 8 948 1064 |  2 at 964 60 948 1012 |  1 at 964 60 948 1012 |
+tabs 2 (stacked):  2 hidden  1 shown | bar at 964 8 948 52
+split again:  4 at 8 8 948 1064 |  2 at 964 8 948 528 |  1 at 964 544 948 528 |
+tabs: 0

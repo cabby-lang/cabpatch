@@ -75,7 +75,27 @@ struct split_node {
 	int Parent
 	int Way
 	double Share    // A's share of the room (0.1 to 0.9)
+	int Group       // a leaf of tabs: its group (one more than its place; 0: one window)
 }
+
+// tabs (or stacked): several windows in one place, one shown, the rest
+// behind it, their titles in a bar above. The leaf's Window is the one shown.
+const int TABS = 1
+const int STACKED = 2
+const int GROUP_MOST = 32
+const int GROUPS = 128
+
+struct tab_group {
+	bool Used
+	int Style       // TABS (titles side by side) or STACKED (one above another)
+	int Count
+	int Members[32]
+	int Leaf        // the leaf it's in
+	tile Bar        // where its bar was last laid out
+}
+
+tab_group Groups[128]
+int TabHigh = 26        // a tab's height
 
 split_node Nodes[1024]
 int Roots[16]
@@ -92,6 +112,7 @@ int tiling.new_node {
 			Nodes[i].Parent = 0
 			Nodes[i].Way = AUTO
 			Nodes[i].Share = 0.5
+			Nodes[i].Group = 0
 			return (int)i + 1
 		}
 	}
@@ -118,6 +139,15 @@ int tiling.find_in int N, int Window {
 		return N
 	}
 	if Nodes[N - 1].Window != 0 {
+		// (tabs: any of them)
+		int G = Nodes[N - 1].Group
+		if G != 0 {
+			for i in Groups[G - 1].Count {
+				if Groups[G - 1].Members[i] == Window {
+					return N
+				}
+			}
+		}
 		return 0
 	}
 	int Found = tiling.find_in Nodes[N - 1].A, Window
@@ -142,7 +172,14 @@ void tiling.collect int N, list int &Out {
 		return
 	}
 	if Nodes[N - 1].Window != 0 {
-		Out.add Nodes[N - 1].Window
+		int G = Nodes[N - 1].Group
+		if G != 0 {
+			for i in Groups[G - 1].Count {
+				Out.add Groups[G - 1].Members[i]
+			}
+		} else {
+			Out.add Nodes[N - 1].Window
+		}
 		return
 	}
 	tiling.collect Nodes[N - 1].A, Out
@@ -181,6 +218,11 @@ bool tiling.add int Space, int Window, int Beside, int Way, bool Before {
 	if !tiling.space_ok(Space) || Window <= 0 || tiling.has(Space, Window) {
 		return false
 	}
+	// (beside a window in tabs, as it's chosen: another tab, after it, shown)
+	int In = tiling.leaf_of Space, Beside
+	if In != 0 && Nodes[In - 1].Group != 0 && Way == AUTO {
+		return tiling.join Nodes[In - 1].Group, Window, Beside
+	}
 	int Leaf = tiling.new_node
 	if Leaf == 0 {
 		return false
@@ -214,6 +256,24 @@ void tiling.remove int Space, int Window {
 	if Leaf == 0 {
 		return
 	}
+	int G = Nodes[Leaf - 1].Group
+	if G != 0 {
+		// (one of tabs: the rest stay, the one beside it shown)
+		int At = tiling.member_at G, Window
+		for i in At to Groups[G - 1].Count - 2 {
+			Groups[G - 1].Members[i] = Groups[G - 1].Members[i + 1]
+		}
+		Groups[G - 1].Count -= 1
+		if Groups[G - 1].Count > 0 {
+			if Nodes[Leaf - 1].Window == Window {
+				int Next = At < Groups[G - 1].Count ? At : Groups[G - 1].Count - 1
+				Nodes[Leaf - 1].Window = Groups[G - 1].Members[Next]
+			}
+			return
+		}
+		Groups[G - 1].Used = false
+		Nodes[Leaf - 1].Group = 0
+	}
 	int P = Nodes[Leaf - 1].Parent
 	if P == 0 {
 		Roots[Space] = 0
@@ -234,13 +294,30 @@ void tiling.forget int Window {
 
 // two windows' places swapped (on the same workspace)
 void tiling.swap int Space, int One, int Two {
-	int L1 = tiling.leaf_of Space, One
-	int L2 = tiling.leaf_of Space, Two
-	if L1 == 0 || L2 == 0 {
+	if !tiling.has(Space, One) || !tiling.has(Space, Two) {
 		return
 	}
-	Nodes[L1 - 1].Window = Two
-	Nodes[L2 - 1].Window = One
+	// (by way of an id no window has)
+	int Spare = 1000000000
+	tiling.rename Space, One, Spare
+	tiling.rename Space, Two, One
+	tiling.rename Space, Spare, Two
+}
+
+// a window's id, in its leaf (or its tabs), changed to another's
+void tiling.rename int Space, int From, int To {
+	int Leaf = tiling.leaf_of Space, From
+	if Leaf == 0 {
+		return
+	}
+	int G = Nodes[Leaf - 1].Group
+	if G != 0 {
+		int At = tiling.member_at G, From
+		Groups[G - 1].Members[At] = To
+	}
+	if Nodes[Leaf - 1].Window == From {
+		Nodes[Leaf - 1].Window = To
+	}
 }
 
 // a window's share of the split it's in: bigger (By more than 0) or smaller
@@ -268,6 +345,9 @@ void tiling.set_share int Space, int Window, double Share {
 void tiling.clear {
 	for i in TREE_NODES {
 		Nodes[i].Used = false
+	}
+	for g in GROUPS {
+		Groups[g].Used = false
 	}
 	for s in TREE_SPACES {
 		Roots[s] = 0
@@ -304,7 +384,22 @@ void tiling.lay int N, tile Room, int Gap, list tile &Tiles {
 		return
 	}
 	if Nodes[N - 1].Window != 0 {
-		Tiles.add Room
+		int G = Nodes[N - 1].Group
+		if G == 0 {
+			Tiles.add Room
+			return
+		}
+		// tabs: their bar above (stacked: a row each), the window below it
+		int Rows = Groups[G - 1].Style == STACKED ? Groups[G - 1].Count : 1
+		tile Bar = Room
+		Bar.Height = TabHigh * Rows
+		Groups[G - 1].Bar = Bar
+		tile Under = Room
+		Under.Y = Room.Y + Bar.Height
+		Under.Height = Room.Height - Bar.Height
+		for i in Groups[G - 1].Count {
+			Tiles.add Under
+		}
 		return
 	}
 	Rooms[N - 1] = Room
@@ -379,4 +474,182 @@ void tiling.drag int Space, int Window, int Dx, int Dy, int Gap {
 		}
 		N = P
 	}
+}
+
+// ---- tabs
+
+void tiling.set_tab_high int Pixels {
+	TabHigh = Pixels < 16 ? 16 : Pixels
+}
+
+// where a window is among its tabs (0 if it isn't)
+int tiling.member_at int G, int Window {
+	for i in Groups[G - 1].Count {
+		if Groups[G - 1].Members[i] == Window {
+			return (int)i
+		}
+	}
+	return 0
+}
+
+// another tab, after Beside, and shown
+bool tiling.join int G, int Window, int Beside {
+	if Groups[G - 1].Count >= GROUP_MOST {
+		return false
+	}
+	int At = tiling.member_at(G, Beside) + 1
+	int i = Groups[G - 1].Count
+	while i > At {
+		Groups[G - 1].Members[i] = Groups[G - 1].Members[i - 1]
+		i -= 1
+	}
+	Groups[G - 1].Members[At] = Window
+	Groups[G - 1].Count += 1
+	Nodes[Groups[G - 1].Leaf - 1].Window = Window
+	return true
+}
+
+// a window's tabs (0: it isn't in any)
+int tiling.group_of int Space, int Window {
+	int Leaf = tiling.leaf_of Space, Window
+	return Leaf == 0 ? 0 : Nodes[Leaf - 1].Group
+}
+
+// a window behind another, in tabs: not shown
+bool tiling.hidden int Space, int Window {
+	int Leaf = tiling.leaf_of Space, Window
+	return Leaf != 0 && Nodes[Leaf - 1].Group != 0 && Nodes[Leaf - 1].Window != Window
+}
+
+// its tabs' shown one made it (true if that changed)
+bool tiling.show int Space, int Window {
+	int Leaf = tiling.leaf_of Space, Window
+	if Leaf == 0 || Nodes[Leaf - 1].Group == 0 || Nodes[Leaf - 1].Window == Window {
+		return false
+	}
+	Nodes[Leaf - 1].Window = Window
+	return true
+}
+
+// the tab Step along from a window (0: none that way)
+int tiling.tab_step int Space, int Window, int Step {
+	int G = tiling.group_of Space, Window
+	if G == 0 {
+		return 0
+	}
+	int To = tiling.member_at(G, Window) + Step
+	return To >= 0 && To < Groups[G - 1].Count ? Groups[G - 1].Members[To] : 0
+}
+
+// a window's place made tabs (or STACKED): it and the windows beside it
+// in its split, one place; tabs already, their style changed, or, the
+// same style, made a split again (true if it changed)
+bool tiling.make_tabs int Space, int Window, int Style {
+	int Leaf = tiling.leaf_of Space, Window
+	if Leaf == 0 {
+		return false
+	}
+	int G = Nodes[Leaf - 1].Group
+	if G != 0 {
+		if Groups[G - 1].Style == Style {
+			tiling.split_tabs Space, Window
+		} else {
+			Groups[G - 1].Style = Style
+		}
+		return true
+	}
+	// (its split: it and those beside it; alone, itself)
+	int Place = Nodes[Leaf - 1].Parent != 0 ? Nodes[Leaf - 1].Parent : Leaf
+	list int Ws
+	tiling.collect Place, Ws
+	int New = 0
+	for g in GROUPS {
+		if !Groups[g].Used && New == 0 {
+			New = (int)g + 1
+		}
+	}
+	int Into = tiling.new_node
+	if New == 0 || Into == 0 {
+		return false
+	}
+	tiling.replace Space, Place, Into
+	tiling.free Place
+	Groups[New - 1].Used = true
+	Groups[New - 1].Style = Style
+	Groups[New - 1].Leaf = Into
+	Groups[New - 1].Count = 0
+	for W in Ws {
+		if Groups[New - 1].Count < GROUP_MOST {
+			Groups[New - 1].Members[Groups[New - 1].Count] = W
+			Groups[New - 1].Count += 1
+		}
+	}
+	Nodes[Into - 1].Group = New
+	Nodes[Into - 1].Window = Window
+	return true
+}
+
+// a node and all under it let go of (its tabs, too)
+void tiling.free int N {
+	if N == 0 {
+		return
+	}
+	if Nodes[N - 1].Window == 0 {
+		tiling.free Nodes[N - 1].A
+		tiling.free Nodes[N - 1].B
+	} else if Nodes[N - 1].Group != 0 {
+		Groups[Nodes[N - 1].Group - 1].Used = false
+	}
+	Nodes[N - 1].Used = false
+}
+
+// tabs made a split again: each splits the one before, a spiral
+void tiling.split_tabs int Space, int Window {
+	int Leaf = tiling.leaf_of Space, Window
+	if Leaf == 0 || Nodes[Leaf - 1].Group == 0 {
+		return
+	}
+	int G = Nodes[Leaf - 1].Group
+	list int Ws
+	for i in Groups[G - 1].Count {
+		Ws.add Groups[G - 1].Members[i]
+	}
+	Groups[G - 1].Used = false
+	Nodes[Leaf - 1].Group = 0
+	Nodes[Leaf - 1].Window = Ws[0]
+	for i in 1 to Ws.length - 1 {
+		tiling.add Space, Ws[i], Ws[i - 1], AUTO, false
+	}
+}
+
+// the tabs on a workspace (their groups), as laid out last
+list int tiling.groups int Space {
+	list int Out
+	for W in tiling.windows Space {
+		int G = tiling.group_of Space, W
+		if G != 0 && !Out.contains(G) {
+			Out.add G
+		}
+	}
+	return Out
+}
+
+list int tiling.members int G {
+	list int Out
+	for i in Groups[G - 1].Count {
+		Out.add Groups[G - 1].Members[i]
+	}
+	return Out
+}
+
+int tiling.shown_of int G {
+	return Nodes[Groups[G - 1].Leaf - 1].Window
+}
+
+int tiling.style_of int G {
+	return Groups[G - 1].Style
+}
+
+tile tiling.bar_of int G {
+	return Groups[G - 1].Bar
 }

@@ -139,6 +139,8 @@ void keys.defaults {
 	keys.bind "Super+b", "next right"
 	keys.bind "Super+v", "next down"
 	keys.bind "Super+e", "layout toggle"
+	keys.bind "Super+w", "tabs"
+	keys.bind "Super+s", "stacking"
 	keys.bind "Super+f", "fullscreen"
 	keys.bind "Super+space", "float"
 	keys.bind "Super+Shift+e", "exit"
