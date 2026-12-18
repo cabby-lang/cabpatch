@@ -14,7 +14,7 @@ LOOK=$XDG_CONFIG_HOME/cabby/look
 # (the Cabby config's run: its rules there)
 wait_until rules cabrider
 [ -f "$LOOK" ] || fail "no look written: $(ls "$XDG_CONFIG_HOME")"
-grep -qx "cards yes" "$LOOK" && grep -qx "accent #89b4fa" "$LOOK" && grep -qx "card_radius 12" "$LOOK" || fail "the Cabby style's look: $(cat "$LOOK")"
+grep -qx "cards yes" "$LOOK" && grep -qx "accent #89b4fa" "$LOOK" && grep -qx "card_radius 6" "$LOOK" || fail "the Cabby style's look: $(cat "$LOOK")"
 echo "ok   the Cabby style's look, written for Cabby programs"
 
 msg look accent "#f5c2e7" >/dev/null

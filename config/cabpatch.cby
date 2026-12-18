@@ -287,6 +287,13 @@ void cabpatch.unfocused_opacity double Opacity {
 	set "opacity unfocused " + Opacity.text
 }
 
+// windows faded while a menu's open (cabbar's launcher, control centre and
+// notifications; fuzzel), so it stands out: their opacity times this, 0.3
+// mostly see-through, 1.0 not faded
+void cabpatch.menu_fade double Opacity {
+	set "menu_fade " + Opacity.text
+}
+
 // the master's share of the screen's width (0.1 to 0.9)
 void cabpatch.ratio double Share {
 	set "ratio " + Share.text
