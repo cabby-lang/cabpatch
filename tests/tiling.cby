@@ -74,6 +74,46 @@ int main {
 	tiling.remove 1, 1
 	smart "all gone"
 	tiling.clear
+
+	// tabs: 1 | 2 over 3; 2's split (2 and 3) made tabs, 2 shown
+	tiling.add 1, 1, 0, AUTO, false
+	tiling.add 1, 2, 1, AUTO, false
+	tiling.add 1, 3, 2, AUTO, false
+	tiling.make_tabs 1, 2, TABS
+	smart "2 and 3 as tabs"
+	tabs_said
+	// a new one beside 2: another tab, after it, shown
+	tiling.add 1, 4, 2, AUTO, false
+	tabs_said
+	println "the tab after 4:", tiling.tab_step(1, 4, 1), "before 2:", tiling.tab_step(1, 2, -1)
+	tiling.show 1, 3
+	tabs_said
+	// stacked; one gone; swapped with 1
+	tiling.make_tabs 1, 3, STACKED
+	tiling.remove 1, 3
+	smart "stacked, 3 gone"
+	tabs_said
+	tiling.swap 1, 1, 4
+	smart "1 and 4 swapped"
+	tabs_said
+	// split again: a spiral where the tabs were
+	tiling.make_tabs 1, 2, STACKED
+	smart "split again"
+	println "tabs:", tiling.groups(1).length
+	tiling.clear
+}
+
+// the tabs on workspace 1: who's in them, who's shown, who's hidden
+void tabs_said {
+	for G in tiling.groups(1) {
+		list int Ws = tiling.members G
+		print "tabs", Ws.length, "(" + (tiling.style_of(G) == TABS ? "side by side" : "stacked") + "):"
+		for W in Ws {
+			print " ", W, tiling.hidden(1, W) ? "hidden" : "shown"
+		}
+		tile Bar = tiling.bar_of G
+		println " | bar at", Bar.X, Bar.Y, Bar.Width, Bar.Height
+	}
 }
 
 //> 0 windows:

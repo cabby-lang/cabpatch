@@ -112,6 +112,8 @@ struct server {
 	bool SmartGaps                      // a window alone on its workspace: no gaps round it, nor a border
 	int Next                            // where the next window goes, said beforehand (NEXT_...; 0: as it's chosen)
 	address wlr_scene_rect NextHint     // (and that half shown, lit)
+	address wlr_scene_buffer TabBars[128]   // tabs' bars, by their group in tiling.cby
+	bool TabBarUsed[128]                // (each drawn this arrange)
 	int NextId                          // windows' ids, for the smart layout's tree
 	int Gap
 	int Border
@@ -218,6 +220,8 @@ struct window {
 	wl_list Link
 	int Id                                // (its own, 1 and up: the smart layout's tree has it)
 	bool Alone                            // (the only one on its workspace, with smart gaps: no border)
+	bool Tabbed                           // (in tabs: no header of its own, the tabs' bar instead)
+	bool Hidden                           // (in tabs, behind the one shown)
 	address wlr_xdg_toplevel Toplevel     // a Wayland program's (none: an X program's)
 	address Xw                            // an X program's (XWayland's wlr_xwayland_surface; none: a Wayland program's)
 	wl_listener Associate                 // (an X window's: its surface comes, and goes)
@@ -456,7 +460,7 @@ address output showing int Ws {
 
 // on a screen now
 bool shown address window W {
-	return W[0].Mapped && !showing(W[0].Workspace).is_none
+	return W[0].Mapped && !W[0].Hidden && !showing(W[0].Workspace).is_none
 }
 
 str screen_name address output O {
@@ -871,8 +875,18 @@ void arrange {
 		// (one sliding off as its workspace goes stays, until it's gone)
 		wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), shown(W) || W[0].LeaveStart != 0
 	}
+	for i in 128 {
+		S[0].TabBarUsed[i] = false
+	}
+	tiling.set_tab_high S[0].HeaderHigh > 0 ? S[0].HeaderHigh - 4 : 22
 	for O in Screens {
 		arrange_screen O
+	}
+	// (tabs not on show: their bars hidden)
+	for i in 128 {
+		if !S[0].TabBars[i].is_none && !S[0].TabBarUsed[i] {
+			wlr_scene_node_set_enabled addresses.of(S[0].TabBars[i][0].Node), false
+		}
 	}
 	if S[0].Locked {
 		cover_screens
@@ -907,9 +921,18 @@ void arrange_screen address output O {
 	}
 	bool AnyFullscreen = false
 	list address window Tiled
+	// (smart: a fullscreen window keeps its place in the tree, for when it's not)
+	list address window InTree
 	for W in windows {
 		if !W[0].Mapped || W[0].Workspace != O[0].Workspace {
 			continue
+		}
+		if W[0].Floating || W[0].Fullscreen || S[0].Layout != SMART {
+			W[0].Hidden = false
+			W[0].Tabbed = false
+		}
+		if !W[0].Floating {
+			InTree.add W
 		}
 		if W[0].Fullscreen {
 			AnyFullscreen = true
@@ -938,14 +961,32 @@ void arrange_screen address output O {
 	}
 	list tile Tiles
 	if S[0].Layout == SMART {
-		Tiled = smart_order O[0].Workspace, Tiled
-		Tiles = tiling.smart O[0].Workspace, Area, Gap
+		int Space = O[0].Workspace
+		Tiled = smart_order Space, InTree
+		Tiles = tiling.smart Space, Area, Gap
+		// tabs: those behind hidden, their own headers none, their bars drawn
+		for W in Tiled {
+			bool Hidden = tiling.hidden Space, W[0].Id
+			bool Tabbed = tiling.group_of(Space, W[0].Id) != 0
+			if W[0].Tabbed != Tabbed {
+				W[0].Tabbed = Tabbed
+				W[0].DrawnWidth = -1
+			}
+			W[0].Hidden = Hidden && !W[0].Fullscreen
+			wlr_scene_node_set_enabled addresses.of(W[0].Tree[0].Node), shown(W) || W[0].LeaveStart != 0
+		}
+		for G in tiling.groups Space {
+			draw_tab_bar G
+		}
 	} else {
 		Tiles = tiling.master_stack Count, Area, S[0].Ratio, Gap
 	}
 	for i in Tiled.length {
 		if i >= Tiles.length {
 			break
+		}
+		if Tiled[i][0].Fullscreen {
+			continue
 		}
 		place Tiled[i], Tiles[i].X, Tiles[i].Y, Tiles[i].Width, Tiles[i].Height
 		if Tiled[i][0].Xw.is_none {
@@ -1031,7 +1072,8 @@ void smart_add int Space, address window W {
 		Before = S[0].Next == NEXT_LEFT || S[0].Next == NEXT_UP
 		S[0].Next = 0
 		show_next_hint
-	} else if !T.is_none && pointer_over(T) {
+	} else if !T.is_none && pointer_over(T) && tiling.group_of(Space, T[0].Id) == 0 {
+		// (in tabs: another tab; else by the pointer's half)
 		Way = T[0].Width >= T[0].Height ? ACROSS : DOWN
 		if Way == ACROSS {
 			Before = S[0].Cursor[0].X < (double)T[0].X + (double)T[0].Width / 2.0
@@ -1082,6 +1124,125 @@ void show_next_hint {
 	wlr_scene_node_raise_to_top addresses.of(S[0].NextHint[0].Node)
 }
 
+// the tab that way from a window in tabs (0: none; not in tabs, or the
+// way isn't the tabs')
+int tab_way address window W, const str &Way {
+	int G = tiling.group_of W[0].Workspace, W[0].Id
+	if G == 0 {
+		return 0
+	}
+	bool Stacked = tiling.style_of(G) == STACKED
+	int Step = 0
+	if !Stacked && (Way == "left" || Way == "right") {
+		Step = Way == "left" ? -1 : 1
+	} else if Stacked && (Way == "up" || Way == "down") {
+		Step = Way == "up" ? -1 : 1
+	}
+	return Step == 0 ? 0 : tiling.tab_step(W[0].Workspace, W[0].Id, Step)
+}
+
+// a window by its id (none: no such)
+address window window_with_id int Id {
+	for W in windows {
+		if W[0].Id == Id {
+			return W
+		}
+	}
+	return addresses.none
+}
+
+// tabs' bar: a tab for each (side by side, or stacked one above another),
+// the one shown lit (the focused color if it has the keys)
+void draw_tab_bar int G {
+	tile Bar = tiling.bar_of G
+	if Bar.Width < 1 || Bar.Height < 1 || G < 1 || G > 128 {
+		return
+	}
+	S[0].TabBarUsed[G - 1] = true
+	if S[0].TabBars[G - 1].is_none {
+		S[0].TabBars[G - 1] = wlr_scene_buffer_create S[0].Tiled, addresses.none
+	}
+	address wlr_scene_buffer Buffer = S[0].TabBars[G - 1]
+	list int Ids = tiling.members G
+	int Shown = tiling.shown_of G
+	bool Stacked = tiling.style_of(G) == STACKED
+	int N = (int)Ids.length
+	int W = Bar.Width
+	int H = Bar.Height
+	int Each = Stacked ? H / N : W / N
+	address window F = S[0].Focused
+	bool Has = !F.is_none && Ids.contains(F[0].Id)
+	images.picture Words = images.new W, H
+	images.set_font "Sans", 12
+	list int Starts
+	for i in N {
+		int From = i * Each
+		Starts.add From
+		address window Tab = window_with_id Ids[i]
+		str Title = Tab.is_none ? "" : title_of(Tab)
+		bool Lit = Ids[i] == Shown
+		Words.set_color Lit && Has ? "#11111b" : Lit ? "#cdd6f4" : "#a6adc8"
+		int Room = (Stacked ? W : Each) - 16
+		while Title.length > 1 && images.text_width(Title) > Room {
+			Title = Title[0 to Title.length - 2]
+		}
+		int Tx = Stacked ? 8 : From + 8
+		int Ty = (Stacked ? From : 0) + (TabHigh - 15) / 2
+		Words.text Tx, Ty, Title
+	}
+	address pixels P = new_pixels W, H
+	for Y in H {
+		for X in W {
+			int At = Stacked ? Y / (Each > 0 ? Each : 1) : X / (Each > 0 ? Each : 1)
+			At = At >= N ? N - 1 : At
+			int Within = Stacked ? Y - At * Each : X - At * Each
+			bool Lit = Ids[At] == Shown
+			// (a line between tabs: the border's color)
+			unsigned int Px = Within == 0 && At > 0 ? pixel_of(4, 1.0) : Lit && Has ? pixel_of(8, 1.0) : Lit ? pixel_of(4, 1.0) : pixel_of(12, 1.0)
+			long Ink = Words.pixel X, Y
+			unsigned int A = (unsigned int)(Ink & 255)
+			if A > 0 {
+				unsigned int Red = (unsigned int)((Ink >> 24) & 255) * A / 255
+				unsigned int Green = (unsigned int)((Ink >> 16) & 255) * A / 255
+				unsigned int Blue = (unsigned int)((Ink >> 8) & 255) * A / 255
+				Px = over((A << 24) | (Red << 16) | (Green << 8) | Blue, Px)
+			}
+			P[0].Data[Y * W + X] = Px
+		}
+	}
+	show_pixels Buffer, P
+	wlr_scene_node_set_position addresses.of(Buffer[0].Node), Bar.X, Bar.Y
+	wlr_scene_node_set_enabled addresses.of(Buffer[0].Node), true
+	wlr_scene_node_raise_to_top addresses.of(Buffer[0].Node)
+}
+
+// a click on tabs' bar: that tab shown, and focused (true if it was one)
+bool tab_clicked {
+	double X = S[0].Cursor[0].X
+	double Y = S[0].Cursor[0].Y
+	for i in 128 {
+		if !S[0].TabBarUsed[i] {
+			continue
+		}
+		int G = (int)i + 1
+		tile Bar = tiling.bar_of G
+		if X < (double)Bar.X || X >= (double)(Bar.X + Bar.Width) || Y < (double)Bar.Y || Y >= (double)(Bar.Y + Bar.Height) {
+			continue
+		}
+		list int Ids = tiling.members G
+		int N = (int)Ids.length
+		bool Stacked = tiling.style_of(G) == STACKED
+		int At = Stacked ? (int)((Y - (double)Bar.Y) / (double)(Bar.Height / N)) : (int)((X - (double)Bar.X) / (double)(Bar.Width / N))
+		At = At >= N ? N - 1 : At < 0 ? 0 : At
+		address window W = window_with_id Ids[At]
+		if !W.is_none {
+			focus W
+		}
+		return true
+	}
+	return false
+}
+
 // two windows' places swapped: in the window list (master and stack's
 // order), and in their workspace's tree
 void swap_places address window One, address window Two {
@@ -1106,6 +1267,12 @@ void show_focus {
 		show_border W
 	}
 	show_next_hint
+	// (tabs' bars: the shown one lit as it has the keys, or not)
+	for i in 128 {
+		if S[0].TabBarUsed[i] {
+			draw_tab_bar (int)i + 1
+		}
+	}
 }
 
 // its border's color: the focused one's, or the rest's, as faded in as the window is
@@ -1568,6 +1735,10 @@ void on_set_title address Listener, address Data {
 	if top_of(W, B) != B && W[0].Width > 0 {
 		draw_header W, W[0].Width, B
 	}
+	// (in tabs: its title on their bar)
+	if W[0].Tabbed {
+		show_focus
+	}
 }
 
 // a program asks how its title's drawn: by Cabpatch in Cabby style, by
@@ -1644,7 +1815,7 @@ void on_new_decoration address Listener, address Data {
 // header, if it has one (with a border or without: borderless and
 // headerless are each their own), else its border
 int top_of address window W, int B {
-	return !W[0].Fullscreen && W[0].Decorated && S[0].HeaderHigh > 0 ? S[0].HeaderHigh : B
+	return !W[0].Fullscreen && !W[0].Tabbed && W[0].Decorated && S[0].HeaderHigh > 0 ? S[0].HeaderHigh : B
 }
 
 // the frame, for a window Width by Height with a border B wide: its edges,
@@ -2298,6 +2469,11 @@ void focus address window W {
 		}
 		show_focus
 		return
+	}
+	// (one behind others, in tabs: shown)
+	if S[0].Layout == SMART && !W[0].Floating && tiling.show(W[0].Workspace, W[0].Id) {
+		W[0].Hidden = false
+		arrange
 	}
 	address wlr_surface Surface = surface_of W
 	if Surface.is_none {
@@ -3830,6 +4006,10 @@ void button_event unsigned int Time, unsigned int Button, int State {
 		end_grab
 		return
 	}
+	// a tab clicked: shown
+	if Pressed && !S[0].Locked && Button == LEFT_BUTTON && tab_clicked {
+		return
+	}
 	// the drag modifier held (Alt): the window under the pointer moved
 	// (the left button) or resized (the right), not clicked
 	if Pressed && !S[0].Locked && drag_held && (Button == LEFT_BUTTON || Button == RIGHT_BUTTON) {
@@ -4223,6 +4403,12 @@ str run_command str Line {
 		if !F.is_none {
 			close_window F
 		}
+	} else if Verb == "focus" && is_way(Rest) && !F.is_none && S[0].Layout == SMART && tab_way(F, Rest) != 0 {
+		// (in tabs: the next tab that way, left and right; stacked, up and down)
+		address window To = window_with_id tab_way(F, Rest)
+		if !To.is_none {
+			focus To
+		}
 	} else if Verb == "focus" && is_way(Rest) {
 		// focus left|right|up|down: the window that way
 		address window To = toward F, Rest
@@ -4558,6 +4744,16 @@ str run_command str Line {
 		} else {
 			return "smart, master or toggle\n"
 		}
+	} else if Verb == "tabs" || Verb == "stacking" {
+		// the focused window and those beside it in its split as tabs (or
+		// stacked); said again, a split again
+		if S[0].Layout != SMART {
+			return "tabs are smart tiling's: layout smart\n"
+		}
+		if !F.is_none && !F[0].Floating {
+			tiling.make_tabs F[0].Workspace, F[0].Id, Verb == "tabs" ? TABS : STACKED
+			arrange
+		}
 	} else if Verb == "layout?" {
 		return (S[0].Layout == SMART ? "smart" : "master") + "\n"
 	} else if Verb == "smart_gaps" {
@@ -4676,6 +4872,7 @@ str run_command str Line {
 				str Where = W[0].X.text + " " + W[0].Y.text + " " + W[0].Width.text + " " + W[0].Height.text
 				str How = ((address char)W == (address char)F ? " focused" : "") + (W[0].Floating ? " floating" : "")
 				How = How + (W[0].Fullscreen ? " fullscreen" : "") + (W[0].Borderless ? " borderless" : "") + (W[0].Headerless ? " headerless" : "")
+				How = How + (W[0].Tabbed ? " tabbed" : "") + (W[0].Hidden ? " hidden" : "")
 				Out = Out + app_id(W) + " " + W[0].Workspace.text + " " + Where + How + "\n"
 			}
 		}

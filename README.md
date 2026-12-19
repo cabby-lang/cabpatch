@@ -169,6 +169,7 @@ config.cby for the Super key instead):
 | Alt+Ctrl+Left, Alt+Ctrl+Right | the window narrower, wider (its share of its split; master and stack: the master's) |
 | Alt+b, Alt+v | the next window opens beside this one (right), or below it; again to leave it to the layout |
 | Alt+e | smart tiling, or master and stack |
+| Alt+w, Alt+s | tabs, or stacked: the window and those beside it in one place, one shown at a time; again, a split again |
 | Alt+Shift+Return | the window the master: half the screen, on the left (smart: the rest on the right, as they were) |
 | Alt+f | fullscreen |
 | Alt+Shift+space | floating, or tiled again |
@@ -194,8 +195,8 @@ idle` says the steps, how long it's been idle, and what's holding it off.
 Mod+Escape locks now. (Cabby programs before Cabby 1.96.0 held it off
 whenever they were open: a bar, for good. Build them again with 1.96.0.)
 
-Sway's stacking and tabs (Alt+s, w, a) have no Cabpatch match; its
-splits are Alt+b and Alt+v here (below). With no config at all, Cabpatch's
+Sway's tabs and stacking are Alt+w and Alt+s here too, and its splits
+Alt+b and Alt+v (below). With no config at all, Cabpatch's
 own keys are Super with j, k, h, l and the rest (`cabpatch msg keys` lists
 what's bound).
 
@@ -210,6 +211,11 @@ down, Sway's splith and splitv; said again, it's left to the layout). A
 window closed gives its room to the one beside it. With smart gaps
 (`cabpatch.smart_gaps true`), a window alone on its workspace has no gaps
 round it, nor a border. Alt with the right button, on a tiled window, drags the lines beside it.
+**Tabs** (`tabs`, Alt+w): the window and those beside it in its split,
+in one place, one shown at a time, their titles on a bar above (click
+one, or Alt+Left and Right, to show it); a new window opened there is
+another tab. **Stacked** (`stacking`, Alt+s): the same, a title on a row
+of its own each (Alt+Up and Down). Said again, they're a split again.
 `cabpatch.layout "master"` (or Alt+e, or `layout
 toggle`) tiles as a master and a stack instead: the new window the master,
 on the left, the rest stacked on the right.
@@ -429,7 +435,7 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `master`, `workspace N` (1 to 10), `move N`, `screen next|prev|NAME`,
 `move screen next|prev|NAME`, `fullscreen`, `float`, `ratio N` or
 `ratio ±N` (smart: the window's share of its split), `layout smart|master|toggle` (`layout?`),
-`next left|right|up|down|none` (`next?`), `smart_gaps true|false`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
+`next left|right|up|down|none` (`next?`), `tabs`, `stacking`, `smart_gaps true|false`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
 `style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y` (`output NAME mode 1920x1080@60`, `output NAME scale 1.5`),
 `animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `button down|up` (the left button pressed or let go, as the mouse's would be), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `keys?` (what the keys go to now), `opacity N` (`opacity unfocused N`), `menu_fade N` (`menu_fade` alone: as set, and as faded now), `rule APP borderless|border|headerless|header|float|tile|workspace N|follow` (how a program's
@@ -457,7 +463,7 @@ GitHub runs it on Arch, Debian 13 and Debian's next for every change.
 
 ## Still to come
 
-Tabs and stacking, as Sway's.
+More of Sway's: tabs within tabs.
 
 For accessibility: the mouse's place, for a screen reader to read what's
 under it (`org.freedesktop.a11y.PointerLocator`); high contrast, larger

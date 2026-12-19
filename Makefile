@@ -167,6 +167,7 @@ test: cabpatch
 	tests/pass.sh ./cabpatch
 	tests/look.sh ./cabpatch
 	tests/smart.sh ./cabpatch
+	tests/tabs.sh ./cabpatch
 	STYLE=minimal tests/suite.sh ./cabpatch
 	STYLE=cabby tests/suite.sh ./cabpatch
 	STYLE=minimal BARE=1 tests/suite.sh ./cabpatch
