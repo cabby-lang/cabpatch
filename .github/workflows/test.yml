@@ -38,6 +38,18 @@ jobs:
         run: make check
       - name: Build
         run: make cabpatch
+      - name: Build the Cabby programs (CabRider, Cabemu, Cabview, Cabsettings)
+        run: |
+          # (all of Cabby's libraries: the programs use more than Cabpatch)
+          make -C /opt/cabby -j"$(nproc)" > /tmp/cabby-all.log 2>&1 || { tail -40 /tmp/cabby-all.log; exit 1; }
+          mkdir -p /opt/suite
+          for P in cabrider cabemu cabview cabsettings; do
+            git clone --depth 1 --branch "${GITHUB_HEAD_REF:-main}" "https://github.com/cabby-lang/$P" "/tmp/$P" \
+              || git clone --depth 1 "https://github.com/cabby-lang/$P" "/tmp/$P"
+            make -C "/tmp/$P" "$P" > "/tmp/$P.log" 2>&1 || { tail -30 "/tmp/$P.log"; exit 1; }
+            cp "/tmp/$P/$P" /opt/suite/
+          done
+          echo /opt/suite >> "$GITHUB_PATH"
       - name: Install (into a folder of its own)
         run: |
           make install DESTDIR=$PWD/installed

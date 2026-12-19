@@ -13,7 +13,7 @@ arch)
 	pacman -Syu --noconfirm --needed base-devel clang llvm git libffi pkgconf \
 		wlroots0.20 wayland wayland-protocols libxkbcommon valgrind foot ttf-dejavu \
 		fuzzel waybar procps-ng dbus grim swaylock swayidle wtype \
-		xorg-xwayland xorg-xeyes sdl3
+		xorg-xwayland xorg-xeyes sdl3 libdecor
 	;;
 debian | ubuntu)
 	export DEBIAN_FRONTEND=noninteractive
@@ -24,6 +24,8 @@ debian | ubuntu)
 		"$WLROOTS" libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
 		foot fuzzel fonts-dejavu-core waybar dbus grim swaylock swayidle wtype \
 		xwayland x11-apps libsdl3-dev
+	# (libdecor, as a desktop has it: SDL draws a window's own title with it)
+	apt-get install -y libdecor-0-0 libdecor-0-plugin-1-gtk || apt-get install -y libdecor-0-0 || true
 	;;
 *)
 	echo "install.sh: no list for $ID"

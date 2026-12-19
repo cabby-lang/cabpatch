@@ -168,6 +168,9 @@ test: cabpatch
 	tests/look.sh ./cabpatch
 	tests/smart.sh ./cabpatch
 	tests/tabs.sh ./cabpatch
+	STYLE=minimal tests/suite.sh ./cabpatch
+	STYLE=cabby tests/suite.sh ./cabpatch
+	STYLE=minimal BARE=1 tests/suite.sh ./cabpatch
 
 install: cabpatch
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch
