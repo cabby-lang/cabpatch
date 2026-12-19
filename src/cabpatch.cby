@@ -843,8 +843,9 @@ void clip_surface address window W {
 	int Gx = 0
 	int Gy = 0
 	if W[0].Xw.is_none {
-		Gx = W[0].Toplevel[0].Base[0].Geometry.X
-		Gy = W[0].Toplevel[0].Base[0].Geometry.Y
+		// (the geometry the program set: its own, in every wlroots; none, 0)
+		Gx = W[0].Toplevel[0].Base[0].Current.Geometry.X
+		Gy = W[0].Toplevel[0].Base[0].Current.Geometry.Y
 	}
 	wlr_scene_node_set_position addresses.of(W[0].Surface[0].Node), B, Top
 	if !W[0].Popups.is_none {
