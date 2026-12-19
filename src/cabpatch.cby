@@ -231,6 +231,11 @@ struct window {
 	wl_listener RequestActivate
 	address wlr_scene_tree Tree           // the window, and its frame
 	address wlr_scene_tree Surface
+	address wlr_scene_tree Popups         // (a Wayland window's menus: beside its surface, not clipped with it)
+	int ClipX                             // (its surface's clip, as last set: what's seen of it)
+	int ClipY
+	int ClipW
+	int ClipH
 	address wlr_scene_tree Frame          // its border: four edges round it, so a
 	address wlr_scene_rect Top            // see-through window shows what's behind,
 	address wlr_scene_rect Bottom         // not a border's color
@@ -828,6 +833,45 @@ str scale_text float Scale {
 
 // ---- tiling: where each window on the workspace shown goes
 
+// its surface where it goes in its frame, and clipped to it: a window
+// that won't be as small as its tile (Firefox's least width) is seen to
+// its tile's edge, not spilling over. (A program's own shadow, GTK's: the
+// scene moves the surface by its window geometry itself; the clip is in
+// the surface's own place, from there, as dwl has it.)
+void clip_surface address window W {
+	if W[0].Surface.is_none {
+		return
+	}
+	int B = border_of W
+	int Top = top_of W, B
+	int Gx = 0
+	int Gy = 0
+	if W[0].Xw.is_none {
+		// (the geometry the program set: its own, in every wlroots; none, 0)
+		Gx = W[0].Toplevel[0].Base[0].Current.Geometry.X
+		Gy = W[0].Toplevel[0].Base[0].Current.Geometry.Y
+	}
+	wlr_scene_node_set_position addresses.of(W[0].Surface[0].Node), B, Top
+	if !W[0].Popups.is_none {
+		wlr_scene_node_set_position addresses.of(W[0].Popups[0].Node), B, Top
+	}
+	int Cw = W[0].Width - 2 * B
+	int Ch = W[0].Height - Top - B
+	if Cw < 1 || Ch < 1 || (Gx == W[0].ClipX && Gy == W[0].ClipY && Cw == W[0].ClipW && Ch == W[0].ClipH) {
+		return
+	}
+	W[0].ClipX = Gx
+	W[0].ClipY = Gy
+	W[0].ClipW = Cw
+	W[0].ClipH = Ch
+	wlr_box Clip
+	Clip.X = Gx
+	Clip.Y = Gy
+	Clip.Width = Cw
+	Clip.Height = Ch
+	wlr_scene_subsurface_tree_set_clip addresses.of(W[0].Surface[0].Node), addresses.of(Clip)
+}
+
 // its border's width: none fullscreen, borderless, or alone with smart gaps
 int border_of address window W {
 	return W[0].Fullscreen || W[0].Borderless || W[0].Alone ? 0 : S[0].Border
@@ -855,9 +899,7 @@ void place address window W, int X, int Y, int Width, int Height {
 	W[0].Placed = W[0].Mapped
 	frame W, Width, Height, B
 	int Top = top_of W, B
-	if !W[0].Surface.is_none {
-		wlr_scene_node_set_position addresses.of(W[0].Surface[0].Node), B, Top
-	}
+	clip_surface W
 	if !W[0].Xw.is_none {
 		// (an X window's told where it is on the screen, as well: its menus are placed from it)
 		xwayland.configure W[0].Xw, X + B, Y + Top, Width - 2 * B, Height - Top - B
@@ -2645,6 +2687,10 @@ void on_commit address Listener, address Data {
 		// (a part drawn since, as a subsurface: as see-through as the rest)
 		apply_opacity W, W[0].Opacity
 	}
+	// (its own shadow, or its size, may have changed: where it's seen, again)
+	if W[0].Mapped {
+		clip_surface W
+	}
 }
 
 void on_window_destroy address Listener, address Data {
@@ -2755,7 +2801,10 @@ void on_new_toplevel address Listener, address Data {
 	W[0].Toplevel = Toplevel
 	wayland.listen addresses.of(Toplevel[0].Events.SetTitle), addresses.of(W[0].SetTitle), on_set_title
 	W[0].Surface = wlr_scene_xdg_surface_create W[0].Tree, Toplevel[0].Base
-	Toplevel[0].Base[0].Data = (address)W[0].Surface    // (its popups go in it)
+	// (its menus in a tree of their own, over it, where it is: the window's
+	// clipped to its tile, and a menu reaching past it isn't cut)
+	W[0].Popups = wlr_scene_tree_create W[0].Tree
+	Toplevel[0].Base[0].Data = (address)W[0].Popups
 
 	address wlr_surface Surface = Toplevel[0].Base[0].Surface
 	wayland.listen addresses.of(Surface[0].Events.Map), addresses.of(W[0].Map), on_map
@@ -2825,6 +2874,7 @@ void on_x_associate address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, Associate)
 	address wlr_surface Surface = xwayland.surface W[0].Xw
 	W[0].Surface = wlr_scene_subsurface_tree_create W[0].Tree, Surface
+	W[0].ClipW = 0    // (a new surface: its clip set again)
 	// (wlroots destroys that tree itself when the surface goes, sometimes
 	// before it says it's dissociated: newer wlroots, as Debian sid's. Told
 	// so, it's forgotten, not destroyed again)
