@@ -385,6 +385,19 @@ accent, on_accent, good, needs_you, danger, warm, radius, card_radius, gap,
 cards, see_through, animations); programs see a change within a couple of
 seconds, as they're running.
 
+**Colours: a light scheme and a dark one.** `cabpatch.scheme "daylight",
+"mocha"` gives everything its colours (Cabpatch's own, and every Cabby
+program's look): the first scheme for the light style, the second for the
+dark, and the control centre's **Dark style** tile (or `cabpatch msg dark
+on|off|toggle`) chooses which shows, remembered for next time. The schemes:
+"daylight" (light, from the Mac's), "mocha" (Catppuccin's, Cabby style's
+own), "graphite" (dark, from the Mac's), "slate" (dark, from GNOME's) and
+"i3" (minimal's own). Given one scheme alone, it's always that one. A scheme
+is colours only: the style keeps its shapes. `cabpatch.color` and
+`cabpatch.look` lines still change a part of it. Other programs are told
+whether it's light or dark too (GTK's `color-scheme` setting, which GTK
+programs and web pages' `prefers-color-scheme` follow).
+
 Alt+Shift+r (or `cabpatch msg reload`) runs it again: Cabpatch's own keys
 come back first, then yours (a first config unbinds Cabpatch's own, with
 `cabpatch.unbind_all`, and binds its own). Because it's a program, a setting can depend on

@@ -366,6 +366,8 @@ const unsigned int ARGB8888 = 0x34325241   // (DRM's ARGB8888, in its own letter
 
 int Output = 2       // where started programs' output goes (see spawn)
 float Colors[16]   // background, border, focused border, a header's fill (red, green, blue, alpha)
+int ColorOwned[4]  // said by config.cby's cabpatch.color (a scheme doesn't change it)
+int SchemeLightNow = -1   // the light style told to other programs (gsettings), as last told
 address wlr_buffer_impl Pixels   // how wlroots reads a picture of Cabpatch's (a header, a corner)
 
 // ---- the struct a listener is inside (C's wl_container_of)
@@ -4388,6 +4390,33 @@ bool is_number const str &Text {
 }
 
 // "background", "border", "focused": where in Colors (-1: none of them)
+// the scheme shown (the dark style's, or the light's) everywhere: Cabpatch's
+// colours (but those config.cby says itself), the programs' look, and
+// other programs told whether it's light or dark (GTK's and the portal's
+// color-scheme: a web page's prefers-color-scheme, GTK programs)
+void show_scheme {
+	str Now = look.scheme_now
+	if Now.length == 0 {
+		return
+	}
+	list str Frame = look.scheme_frame Now
+	for i in 4 {
+		if ColorOwned[i] == 0 {
+			set_color (int)i * 4, Frame[i]
+		}
+	}
+	for O in outputs {
+		wlr_scene_rect_set_color O[0].Background, addresses.of(Colors[0])
+	}
+	redraw_frames
+	look.write_for S[0].Style
+	int Light = look.scheme_is_light(Now) ? 1 : 0
+	if Light != SchemeLightNow {
+		SchemeLightNow = Light
+		spawn "command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface color-scheme " + (Light == 1 ? "prefer-light" : "prefer-dark")
+	}
+}
+
 int part_of const str &Part {
 	if Part == "background" {
 		return 0
@@ -4841,10 +4870,29 @@ str run_command str Line {
 		if At < 0 || !set_color(At, Words[2]) {
 			return "color background|border|focused|header #rrggbb (or #rrggbbaa)\n"
 		}
+		ColorOwned[At / 4] = 1
 		for O in outputs {
 			wlr_scene_rect_set_color O[0].Background, addresses.of(Colors[0])
 		}
 		redraw_frames
+	} else if Verb == "scheme" {
+		// scheme LIGHT [DARK]: the colours, everything's (a light scheme and
+		// a dark one, the dark style choosing; one alone, always it)
+		if Words.length < 2 || Words.length > 3 || !look.is_scheme(Words[1]) || (Words.length == 3 && !look.is_scheme(Words[2])) {
+			return "scheme " + look.schemes.join("|") + " [the dark one]\n"
+		}
+		look.set_schemes Words[1], Words.length == 3 ? Words[2] : Words[1]
+		show_scheme
+	} else if Verb == "dark" {
+		// dark on|off|toggle: the dark style, or the light (kept for next time)
+		if Rest != "on" && Rest != "off" && Rest != "toggle" {
+			return "dark on|off|toggle (dark? says which)\n"
+		}
+		look.set_dark Rest == "toggle" ? !look.dark : Rest == "on"
+		show_scheme
+	} else if Verb == "dark?" {
+		// on or off, and the light and dark schemes ("" for none)
+		return (look.dark ? "on" : "off") + " " + look.light_scheme + " " + look.dark_scheme + "\n"
 	} else if Verb == "style" {
 		// style minimal|cabby: square windows whose programs draw their own
 		// titles, or round ones with titles drawn by Cabpatch
@@ -4908,6 +4956,10 @@ str run_command str Line {
 		rules.clear
 		idle.clear
 		look.forget
+		look.forget_schemes
+		for i in 4 {
+			ColorOwned[i] = 0
+		}
 		keys.defaults
 		return config.run Output
 	} else if Verb == "bind" {

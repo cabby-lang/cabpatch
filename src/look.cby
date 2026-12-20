@@ -83,9 +83,15 @@ str look.owns {
 	return Out
 }
 
-// the look for Style, with config.cby's changes, written
+// the look for Style, in the scheme shown (if one's said), with config.cby's
+// changes, written
 void look.write_for int Style {
-	look.write look.with(look.preset(Style), look.owns)
+	str Preset = look.preset(Style)
+	str Scheme = look.scheme_now
+	if Scheme.length > 0 {
+		Preset = look.with(Preset, look.scheme_colors(Scheme))
+	}
+	look.write look.with(Preset, look.owns)
 }
 
 // a look's names, as Cabby takes them
@@ -156,4 +162,140 @@ void look.write const str &Text {
 		return
 	}
 	files.rename Path + ".new", Path
+}
+
+// ---- colour schemes: config.cby's cabpatch.scheme, a light one and a dark
+// one, and the dark style (cabpatch msg dark on|off|toggle) choosing which
+// is shown. A scheme is colours alone: the programs' look's, and Cabpatch's
+// own four (the desktop, a border, the focused one, a header). The style
+// keeps its shapes (cards, corners, gaps).
+
+char SchemeLight[16]
+char SchemeDark[16]
+int SchemeOn                // a scheme said (0: the style's own colours)
+int DarkStyle = -1          // the dark one shown (1) or the light (0); -1: not yet read
+
+// the schemes there are, light ones first
+list str look.schemes {
+	list str Out = {"daylight", "mocha", "graphite", "slate", "i3"}
+	return Out
+}
+
+bool look.is_scheme const str &Name {
+	return look.schemes.contains Name
+}
+
+bool look.scheme_is_light const str &Name {
+	return Name == "daylight"
+}
+
+// a scheme's colours for the programs' look, a line each
+str look.scheme_colors const str &Name {
+	if Name == "daylight" {
+		// the Mac's light colours
+		return "background #ececef\ncard #ffffff\nfield #f5f5f7\nborder #d1d1d6\nbutton #ebebf0\ntrack #d1d1d6\ntext #1d1d1f\nsubtext #6e6e73\nfaint #aeaeb2\naccent #007aff\non_accent #ffffff\ngood #248a3d\nneeds_you #c55300\ndanger #d70015\nwarm #a27100\n"
+	} else if Name == "graphite" {
+		// the Mac's dark colours
+		return "background #1e1e1e\ncard #2c2c2e\nfield #3a3a3c\nborder #48484a\nbutton #3a3a3c\ntrack #48484a\ntext #f5f5f7\nsubtext #98989d\nfaint #636366\naccent #0a84ff\non_accent #ffffff\ngood #30d158\nneeds_you #ff9f0a\ndanger #ff453a\nwarm #ffd60a\n"
+	} else if Name == "slate" {
+		// GNOME's dark colours
+		return "background #222226\ncard #2e2e32\nfield #38383d\nborder #45454a\nbutton #3a3a3f\ntrack #4a4a50\ntext #ffffff\nsubtext #a8a8ad\nfaint #6b6b71\naccent #3584e4\non_accent #ffffff\ngood #8ff0a4\nneeds_you #ffa348\ndanger #ed333b\nwarm #f6d32d\n"
+	} else if Name == "i3" {
+		return "background #222222\ncard #222222\nfield #1a1a1a\nborder #3a3a3a\nbutton #333333\ntrack #444444\ntext #dddddd\nsubtext #999999\nfaint #666666\naccent #4c7899\non_accent #ffffff\ngood #5faf5f\nneeds_you #d7875f\ndanger #d75f5f\nwarm #d7af5f\n"
+	}
+	// Catppuccin Mocha: Cabby style's own
+	return "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af\n"
+}
+
+// a scheme's colours for Cabpatch's own: the desktop, a border, the focused
+// window's, a header's
+list str look.scheme_frame const str &Name {
+	list str Out
+	if Name == "daylight" {
+		Out = {"#c9d2dc", "#d1d1d6", "#007aff", "#ffffff"}
+	} else if Name == "graphite" {
+		Out = {"#121214", "#48484a", "#0a84ff", "#2c2c2e"}
+	} else if Name == "slate" {
+		Out = {"#18181b", "#45454a", "#3584e4", "#2e2e32"}
+	} else if Name == "i3" {
+		Out = {"#333333", "#333333", "#4c7899", "#222222"}
+	} else {
+		Out = {"#11111b", "#313244", "#89b4fa", "#1e1e2e"}
+	}
+	return Out
+}
+
+static str look.kept_name int Which {
+	str Out = ""
+	for c in 16 {
+		char C = Which == 0 ? SchemeLight[c] : SchemeDark[c]
+		if C == '\0' {
+			break
+		}
+		Out = Out + C
+	}
+	return Out
+}
+
+// the schemes said: Light for the light style, Dark for the dark (the same
+// one for both, if only one's given)
+void look.set_schemes const str &Light, const str &Dark {
+	for c in 16 {
+		SchemeLight[c] = c < Light.length ? Light[c] : '\0'
+		SchemeDark[c] = c < Dark.length ? Dark[c] : '\0'
+	}
+	SchemeOn = 1
+}
+
+void look.forget_schemes {
+	SchemeOn = 0
+}
+
+bool look.has_scheme {
+	return SchemeOn == 1
+}
+
+str look.light_scheme {
+	return look.kept_name 0
+}
+
+str look.dark_scheme {
+	return look.kept_name 1
+}
+
+// where the dark style's kept between runs: ~/.local/state/cabpatch/style
+static str look.dark_path {
+	str State = shell.has("XDG_STATE_HOME") && shell.get("XDG_STATE_HOME").length > 0 ? shell.get("XDG_STATE_HOME") : directories.home + "/.local/state"
+	return State + "/cabpatch/style"
+}
+
+// whether the dark style's on (as it was left: dark, the first time)
+bool look.dark {
+	if DarkStyle < 0 {
+		str Path = look.dark_path
+		DarkStyle = files.exists(Path) && files.read(Path).trim == "light" ? 0 : 1
+	}
+	return DarkStyle == 1
+}
+
+void look.set_dark bool On {
+	DarkStyle = On ? 1 : 0
+	str Path = look.dark_path
+	str Folder = Path[0 to Path.length - 7]
+	if !directories.exists(Folder) {
+		directories.make Folder else {
+			return
+		}
+	}
+	files.write Path, On ? "dark\n" : "light\n" else {
+		return
+	}
+}
+
+// the scheme shown now ("" with none said)
+str look.scheme_now {
+	if SchemeOn != 1 {
+		return ""
+	}
+	return look.dark ? look.dark_scheme : look.light_scheme
 }
