@@ -31,7 +31,12 @@ int main {
 	// cabpatch.tap_to_click true
 	// cabpatch.cursor "Adwaita", 32
 
-	// ---- looks (Catppuccin Mocha's colors, as cabbar's)
+	// ---- looks
+	// (the colours: a light scheme, then a dark one, the control centre's Dark
+	// style choosing which shows. Dark ones: "mocha" (Catppuccin's, Cabby
+	// style's own), "graphite" (the Mac's), "slate" (GNOME's), "i3"; the light
+	// one: "daylight" (the Mac's). One alone: always that one.)
+	cabpatch.scheme "daylight", "mocha"
 	cabpatch.style "cabby"
 	cabpatch.corners 6
 	cabpatch.animations 160            // (windows slide and fade in; workspaces slide)
@@ -43,10 +48,9 @@ int main {
 	cabpatch.layout "smart"            // (each new window splits the focused one; "master" for one big on the left)
 	cabpatch.smart_gaps true           // (a window alone: no gaps, nor a border)
 	cabpatch.ratio 0.55             // (master's share, for "master")
-	cabpatch.color "background", "#11111b"
-	cabpatch.color "border", "#313244"
-	cabpatch.color "focused", "#89b4fa"
-	cabpatch.color "header", "#1e1e2e"
+	// (a part of the scheme's colours changed: "background" (the desktop),
+	// "border", "focused" (the focused window's border), "header")
+	// cabpatch.color "focused", "#89b4fa"
 	// the look CabRider, Cabemu and the other Cabby programs are drawn with is
 	// this style's; a line like this changes it (see cabpatch.cby's cabpatch.look)
 	// cabpatch.look "accent", "#f5c2e7"

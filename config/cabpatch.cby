@@ -327,6 +327,21 @@ void cabpatch.color const str &Part, const str &Color {
 	set "color " + Part + " " + Color
 }
 
+// the colours, everything's: Cabpatch's and every Cabby program's, a light
+// scheme and a dark one, the dark style choosing which shows (cabpatch.dark,
+// the control centre's Dark style): "daylight", "mocha" (Cabby style's
+// own), "graphite", "slate" (from the Mac's and GNOME's) or "i3" (minimal's).
+// One alone, it's always that one. cabpatch.color and cabpatch.look lines
+// still change a part of it.
+void cabpatch.scheme const str &Light, const str &Dark {
+	set "scheme " + Light + " " + Dark
+}
+
+// the dark style on (true) or off (the light scheme), kept for next time
+void cabpatch.dark bool On {
+	set "dark " + (On ? "on" : "off")
+}
+
 // the look every Cabby program here is drawn with (CabRider, Cabemu,
 // cabbar, ...), changed from the style's: "accent", "#f5c2e7"; "cards",
 // "no"; "card_radius", "6". Its names: background, card, field, border,

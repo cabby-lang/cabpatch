@@ -49,6 +49,25 @@ echo "ok   --print-config: Cabpatch's own, a Sway config left alone"
 # (the config runs in the background: until it's set the style)
 wait_until "style?" '^cabby 6 30$'
 echo "ok   the config ran: Cabby style, corners 6, headers 30 high"
+# the colours: the config's schemes, daylight and mocha, the dark style
+# (dark, the first time) showing mocha; switched, the look's daylight's,
+# kept for next time; a scheme alone, always it
+LOOK=$XDG_CONFIG_HOME/cabby/look
+msg "dark?" | grep -q '^on daylight mocha$' || fail "the config's schemes, dark first: $(msg 'dark?')"
+grep -q '^card #1e1e2e$' "$LOOK" || fail "dark: the look's mocha's: $(grep '^card' "$LOOK")"
+msg dark off >/dev/null
+grep -q '^card #ffffff$' "$LOOK" && grep -q '^accent #007aff$' "$LOOK" || fail "light: the look's daylight's: $(grep '^card\|^accent' "$LOOK")"
+grep -q '^cards yes$' "$LOOK" || fail "the style's shapes kept: $(grep '^cards' "$LOOK")"
+[ "$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/cabpatch/style")" = light ] || fail "the light style kept for next time"
+msg dark toggle >/dev/null
+grep -q '^card #1e1e2e$' "$LOOK" || fail "toggled back to dark: $(grep '^card' "$LOOK")"
+msg scheme slate >/dev/null
+msg dark off >/dev/null
+grep -q '^accent #3584e4$' "$LOOK" || fail "a scheme alone, dark or not: $(grep '^accent' "$LOOK")"
+msg scheme nonesuch | grep -q '^scheme daylight|mocha' || fail "a scheme that isn't one: told which there are"
+msg dark on >/dev/null
+msg scheme daylight mocha >/dev/null
+echo "ok   colour schemes: a light one and a dark one, the dark style choosing (kept), the style's shapes kept"
 msg keys | grep -q '^Alt+Return spawn' || fail "the config's keys (Alt, as in Sway): $(msg keys | head -3)"
 ! msg keys | grep -q '^Super+Return' || fail "unbind_all: Cabpatch's own keys gone: $(msg keys | grep Super | head -3)"
 msg keys | grep -q '^Alt+0 workspace 10$' || fail "Alt+0: workspace 10: $(msg keys | grep workspace | tail -2)"

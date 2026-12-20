@@ -32,6 +32,11 @@ int main {
 	// cabpatch.cursor "Adwaita", 32
 
 	// ---- looks
+	// (the colours: a light scheme, then a dark one, chosen between by
+	// `cabpatch msg dark on|off|toggle`. Dark ones: "i3" (minimal's own),
+	// "mocha", "graphite", "slate"; the light one: "daylight". One alone:
+	// always that one.)
+	cabpatch.scheme "daylight", "i3"
 	cabpatch.style "minimal"
 	cabpatch.animations 0
 	cabpatch.gap 0
@@ -39,9 +44,8 @@ int main {
 	cabpatch.layout "smart"            // (each new window splits the focused one; "master" for one big on the left)
 	cabpatch.smart_gaps true           // (a window alone: no gaps, nor a border)
 	cabpatch.ratio 0.5             // (master's share, for "master")
-	cabpatch.color "background", "#333333"
-	cabpatch.color "border", "#333333"
-	cabpatch.color "focused", "#4c7899"
+	// (a part of the scheme's colours changed: "background", "border", "focused")
+	// cabpatch.color "focused", "#4c7899"
 	// the look CabRider, Cabemu and the other Cabby programs are drawn with is
 	// this style's; a line like this changes it (see cabpatch.cby's cabpatch.look)
 	// cabpatch.look "accent", "#4c7899"
