@@ -904,11 +904,22 @@ void place address window W, int X, int Y, int Width, int Height {
 	frame W, Width, Height, B
 	int Top = top_of W, B
 	clip_surface W
+	// (never less than nothing: a window smaller than its frame, as a
+	// dialog that maps before it's said its size, made wlroots stop
+	// Cabpatch: Anki's sync, mGBA's)
+	int Inside = Width - 2 * B
+	int Below = Height - Top - B
+	if Inside < 1 {
+		Inside = 1
+	}
+	if Below < 1 {
+		Below = 1
+	}
 	if !W[0].Xw.is_none {
 		// (an X window's told where it is on the screen, as well: its menus are placed from it)
-		xwayland.configure W[0].Xw, X + B, Y + Top, Width - 2 * B, Height - Top - B
+		xwayland.configure W[0].Xw, X + B, Y + Top, Inside, Below
 	} else {
-		wlr_xdg_toplevel_set_size W[0].Toplevel, Width - 2 * B, Height - Top - B
+		wlr_xdg_toplevel_set_size W[0].Toplevel, Inside, Below
 	}
 }
 
