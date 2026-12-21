@@ -5374,7 +5374,7 @@ int main int Argc, str Argv[] {
 	// qt5ct's palette, which cabpatch-portal writes, if one's installed and
 	// nothing else is set)
 	if !shell.has "QT_QPA_PLATFORMTHEME" {
-		str Has = shell.run("command -v qt6ct || command -v qt5ct").trim
+		str Has = shell.run("command -v qt6ct || command -v qt5ct || true").trim
 		if Has.ends_with "qt6ct" {
 			shell.set "QT_QPA_PLATFORMTHEME", "qt6ct"
 		} else if Has.ends_with "qt5ct" {
