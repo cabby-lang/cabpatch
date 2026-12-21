@@ -144,6 +144,7 @@ struct server {
 	long PassUntil                      // (msg pass_next) till then, the next key goes to the window, not to what it's bound to
 	address wlr_scene_tree LockTree
 	address wlr_scene_rect LockCover
+	address wlr_surface LockKeys        // the lock surface given the keys (none: none yet), given them again if they've gone
 	wl_listener LockNewSurface
 	wl_listener LockUnlock
 	wl_listener LockDestroy
@@ -337,6 +338,7 @@ struct popup {
 // a lock program's surface on a screen
 struct lock_surface {
 	address wlr_session_lock_surface_v1 Wlr
+	address wlr_surface Surface
 	wl_listener Destroy
 }
 
@@ -1584,6 +1586,7 @@ void cover_screens {
 
 // a lock surface given the keys (and the pointer's out of everything else)
 void lock_keyboard address wlr_surface Surface {
+	S[0].LockKeys = Surface
 	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
 	wlr_seat_pointer_clear_focus S[0].Seat
 	if Keyboard.is_none {
@@ -1596,6 +1599,9 @@ void lock_keyboard address wlr_surface Surface {
 
 void on_lock_surface_destroy address Listener, address Data {
 	address lock_surface L = (address lock_surface)wayland.owner(Listener, offsetof(lock_surface, Destroy))
+	if (address char)S[0].LockKeys == (address char)L[0].Surface {
+		S[0].LockKeys = addresses.none
+	}
 	wayland.unlisten addresses.of(L[0].Destroy)
 	addresses.free L
 }
@@ -1605,6 +1611,7 @@ void on_lock_new_surface address Listener, address Data {
 	address wlr_session_lock_surface_v1 Wlr = (address wlr_session_lock_surface_v1)Data
 	address lock_surface L = addresses.allocate 1
 	L[0].Wlr = Wlr
+	L[0].Surface = Wlr[0].Surface
 	wayland.listen addresses.of(Wlr[0].Events.Destroy), addresses.of(L[0].Destroy), on_lock_surface_destroy
 	address wlr_scene_tree Tree = wlr_scene_subsurface_tree_create S[0].LockTree, Wlr[0].Surface
 	wlr_output_layout_get_box S[0].OutputLayout, Wlr[0].Output, addresses.of(S[0].Box)
@@ -1629,6 +1636,7 @@ void end_lock bool Unlocked {
 		return
 	}
 	S[0].Locked = false
+	S[0].LockKeys = addresses.none
 	wlr_scene_node_set_enabled addresses.of(S[0].LockTree[0].Node), false
 	// (its surfaces' trees go with their surfaces; the cover stays, hidden)
 	wlr_seat_keyboard_clear_focus S[0].Seat
@@ -3143,6 +3151,12 @@ void on_key address Listener, address Data {
 			return
 		}
 	}
+	// locked: the lock's surface has the keys, even if they've gone from
+	// it (back from another virtual terminal, the keyboard's come back
+	// new, or there was none when it locked: no password could be typed)
+	if S[0].Locked && !S[0].LockKeys.is_none && (address char)S[0].Seat[0].KeyboardState.FocusedSurface != (address char)S[0].LockKeys {
+		lock_keyboard S[0].LockKeys
+	}
 	// a screen reader's told of keys first, and those it grabs are its
 	// alone (the keyboard's state here is as it was before this key)
 	if S[0].Accessible && a11y.listening && !K[0].Wlr[0].XkbState.is_none {
@@ -3836,6 +3850,13 @@ void cursor_settings {
 	if !Was.is_none {
 		wlr_xcursor_manager_destroy Was
 	}
+	// (GTK's programs draw their own cursor, by what gsettings says, not
+	// XCURSOR_SIZE: told too, so the cursor's the same size over them)
+	str Tell = "command -v gsettings >/dev/null && gsettings set org.gnome.desktop.interface cursor-size " + Pixels.text
+	if Theme.length > 0 {
+		Tell += " && gsettings set org.gnome.desktop.interface cursor-theme '" + Theme.replace("'", "") + "'"
+	}
+	spawn Tell + " 2>/dev/null"
 }
 
 // msg mouse: the settings, a line each ("speed 0.4"), and how many mice
