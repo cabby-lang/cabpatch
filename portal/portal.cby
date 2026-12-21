@@ -1,0 +1,562 @@
+// look_cby -- cabpatch-portal: the desktop's half of what other programs
+// ask of it, so they're part of the suite too, whatever they're written
+// with.
+//
+//	cabpatch-portal          (started by Cabpatch's config, or by D-Bus when
+//	                          the desktop portal first asks)
+//
+// It's a backend for xdg-desktop-portal (the portal every Flatpak program,
+// Firefox, GTK and Qt ask for files and settings), as
+// org.freedesktop.impl.portal.desktop.cabpatch:
+//
+//  * Settings: light or dark, and the accent colour, from Cabpatch's look
+//    (~/.config/cabby/look), told again whenever it changes: GNOME's
+//    programs (libadwaita) and Firefox follow the scheme, and its accent.
+//  * FileChooser: choosing a file to open or where to save, with CabRider
+//    (cabrider --choose): the suite's own file browser, in every program.
+//
+// And it brings the look to programs that don't ask: GTK's (a gtk.css
+// for GTK 3 and 4, its colours the scheme's) and Qt's (a palette for qt5ct
+// and qt6ct, Anki's and mGBA's), written again as the look changes. What
+// it writes is between two lines of its own, so a gtk.css of yours keeps
+// the rest.
+
+use dbus
+use events
+use files
+use directories
+use shell
+use processes
+use time
+use json
+
+// ---- the look, as Cabpatch wrote it
+
+str look_config_home {
+	return shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+}
+
+str look_look_path {
+	if shell.has "CABBY_LOOK" {
+		return shell.get "CABBY_LOOK"
+	}
+	return look_config_home + "/cabby/look"
+}
+
+// the look's colours and sizes: "accent" "#89b4fa"
+lookup str str look_read_look const str &Text {
+	lookup str str Out
+	for Line in Text.split "\n" {
+		str L = Line.trim
+		if L.length == 0 || L.starts_with("#") {
+			continue
+		}
+		long Space = L.find " "
+		if Space > 0 {
+			Out[L[0 to Space - 1]] = L[Space + 1 to].trim
+		}
+	}
+	return Out
+}
+
+// "#89b4fa": 0 to 255 for red, green and blue (black if it isn't a colour)
+list long look_rgb const str &Hex {
+	list long Out = {0, 0, 0}
+	str H = Hex.trim
+	if H.starts_with "#" {
+		H = H[1 to]
+	}
+	if H.length != 6 {
+		return Out
+	}
+	str Digits = "0123456789abcdef"
+	str L = H.lower
+	for I in 3 {
+		long Hi = Digits.find L[I * 2 to I * 2]
+		long Lo = Digits.find L[I * 2 + 1 to I * 2 + 1]
+		if Hi >= 0 && Lo >= 0 {
+			Out[I] = Hi * 16 + Lo
+		}
+	}
+	return Out
+}
+
+// whether a colour's light (a light scheme's background)
+bool look_is_light const str &Hex {
+	list long C = look_rgb Hex
+	return C[0] * 299 + C[1] * 587 + C[2] * 114 > 128000
+}
+
+// a colour as a line between it and another: Part of the way (0 to 1)
+str look_mix const str &A, const str &B, double Part {
+	list long X = look_rgb A
+	list long Y = look_rgb B
+	str Digits = "0123456789abcdef"
+	str Out = "#"
+	for I in 3 {
+		long V = (long)((double)X[I] + ((double)Y[I] - (double)X[I]) * Part + 0.5)
+		if V < 0 {
+			V = 0
+		} else if V > 255 {
+			V = 255
+		}
+		Out += Digits[V / 16 to V / 16] + Digits[V % 16 to V % 16]
+	}
+	return Out
+}
+
+// ---- GTK's: a gtk.css block, for GTK 3 and 4 (libadwaita's names, both
+// its colours and, from 1.6, its variables)
+
+str look_gtk4_css lookup str str &L {
+	str Bg = L["background"].copy
+	str Card = L["card"].copy
+	str Text = L["text"].copy
+	str Accent = L["accent"].copy
+	str On = L["on_accent"].copy
+	str Out
+	list str Names = {"accent_color", "accent_bg_color", "accent_fg_color", "window_bg_color", "window_fg_color", "view_bg_color", "view_fg_color", "headerbar_bg_color", "headerbar_fg_color", "headerbar_backdrop_color", "card_bg_color", "card_fg_color", "popover_bg_color", "popover_fg_color", "dialog_bg_color", "dialog_fg_color", "sidebar_bg_color", "sidebar_fg_color", "sidebar_backdrop_color", "destructive_bg_color", "destructive_color", "success_color", "warning_color", "error_color"}
+	list str Values = {Accent.copy, Accent.copy, On.copy, Bg.copy, Text.copy, Card.copy, Text.copy, Card.copy, Text.copy, Card.copy, Card.copy, Text.copy, Card.copy, Text.copy, Card.copy, Text.copy, Bg.copy, Text.copy, Bg.copy, L["danger"].copy, L["danger"].copy, L["good"].copy, L["warm"].copy, L["danger"].copy}
+	for I in Names.length {
+		Out += "@define-color " + Names[I] + " " + Values[I] + ";\n"
+	}
+	Out += ":root {\n"
+	for I in Names.length {
+		Out += "\t--" + Names[I].replace("_", "-") + ": " + Values[I] + ";\n"
+	}
+	Out += "}\n"
+	return Out
+}
+
+str look_gtk3_css lookup str str &L {
+	str Out
+	Out += "@define-color theme_bg_color " + L["background"] + ";\n"
+	Out += "@define-color theme_fg_color " + L["text"] + ";\n"
+	Out += "@define-color theme_base_color " + L["card"] + ";\n"
+	Out += "@define-color theme_text_color " + L["text"] + ";\n"
+	Out += "@define-color theme_selected_bg_color " + L["accent"] + ";\n"
+	Out += "@define-color theme_selected_fg_color " + L["on_accent"] + ";\n"
+	Out += "@define-color insensitive_fg_color " + L["faint"] + ";\n"
+	Out += "@define-color borders " + L["border"] + ";\n"
+	Out += "@define-color accent_bg_color " + L["accent"] + ";\n"
+	Out += "@define-color accent_fg_color " + L["on_accent"] + ";\n"
+	return Out
+}
+
+const str BEGIN = "/* cabpatch: the look's colours, written by cabpatch-portal as the scheme changes (what's outside these two lines is yours) */"
+const str END = "/* cabpatch: end */"
+
+// Path's text with Block between Cabpatch's two lines, in place of what
+// was there between them (or added at its end)
+void look_write_block const str &Path, const str &Begin, const str &End, const str &Block {
+	str Was = files.exists(Path) ? files.read(Path) : ""
+	str Mine = Begin + "\n" + Block + End + "\n"
+	long A = Was.find Begin
+	long B = Was.find End
+	str Now
+	if A >= 0 && B > A {
+		Now = Was[0 to A - 1 >= 0 ? A - 1 : 0]
+		if A == 0 {
+			Now = ""
+		}
+		Now += Mine + Was[B + End.length + 1 to]
+	} else {
+		Now = Was.length > 0 && !Was.ends_with("\n") ? Was + "\n" + Mine : Was + Mine
+	}
+	if Now != Was {
+		list str Parts = Path.split "/"
+		directories.make Path[0 to Path.length - Parts[Parts.length - 1].length - 2]
+		files.write Path, Now
+	}
+}
+
+// ---- Qt's: a qt5ct and qt6ct colour scheme (QPalette's roles, in its
+// order), and their settings pointed at it
+
+str look_qt_colors lookup str str &L, bool Disabled {
+	str Text = Disabled ? L["faint"].copy : L["text"].copy
+	str Bg = L["background"].copy
+	str Card = L["card"].copy
+	str Button = L["button"].copy
+	// WindowText, Button, Light, Midlight, Dark, Mid, Text, BrightText,
+	// ButtonText, Base, Window, Shadow, Highlight, HighlightedText, Link,
+	// LinkVisited, AlternateBase, NoRole, ToolTipBase, ToolTipText,
+	// PlaceholderText
+	list str Roles = {Text.copy, Button.copy, look_mix(Button, "#ffffff", 0.15), look_mix(Button, "#ffffff", 0.07), look_mix(Button, "#000000", 0.35), look_mix(Button, "#000000", 0.15), Text.copy, "#ffffff", Text.copy, Card.copy, Bg.copy, "#000000", L["accent"].copy, L["on_accent"].copy, L["accent"].copy, look_mix(L["accent"], Text, 0.4), look_mix(Card, Bg, 0.5), "#000000", Card.copy, Text.copy, L["subtext"].copy}
+	list str Argb
+	for R in Roles {
+		Argb.add "#ff" + R.lower[1 to]
+	}
+	return Argb.join ", "
+}
+
+str look_qt_scheme lookup str str &L {
+	str Active = look_qt_colors L, false
+	return "[ColorScheme]\nactive_colors=" + Active + "\ninactive_colors=" + Active + "\ndisabled_colors=" + look_qt_colors(L, true) + "\n"
+}
+
+// an INI file's key set, in its section, the rest kept
+void look_set_ini const str &Path, const str &Section, const str &Key, const str &Value {
+	list str Lines
+	if files.exists Path {
+		Lines = files.read(Path).split "\n"
+	}
+	str Head = "[" + Section + "]"
+	long In = -1
+	long At = -1
+	long SectionEnd = -1
+	for I in Lines.length {
+		str T = Lines[I].trim
+		if T.starts_with "[" {
+			if In >= 0 && SectionEnd < 0 {
+				SectionEnd = (long)I
+			}
+			if T == Head {
+				In = (long)I
+			}
+		} else if In >= 0 && SectionEnd < 0 && T.starts_with(Key + "=") {
+			At = (long)I
+		}
+	}
+	str Line = Key + "=" + Value
+	if At >= 0 {
+		if Lines[At] == Line {
+			return
+		}
+		Lines[At] = Line
+	} else if In >= 0 {
+		long Put = SectionEnd >= 0 ? SectionEnd : (long)Lines.length
+		// (before the blank lines the section ends with)
+		while Put > In + 1 && Lines[Put - 1].trim.length == 0 {
+			Put--
+		}
+		Lines.insert Put, Line
+	} else {
+		if Lines.length > 0 && Lines[Lines.length - 1].trim.length > 0 {
+			Lines.add ""
+		}
+		Lines.add Head
+		Lines.add Line
+	}
+	str Text = Lines.join "\n"
+	if !Text.ends_with("\n") {
+		Text += "\n"
+	}
+	list str Parts = Path.split "/"
+	directories.make Path[0 to Path.length - Parts[Parts.length - 1].length - 2]
+	files.write Path, Text
+}
+
+// ---- the portal
+
+const str PATH = "/org/freedesktop/portal/desktop"
+const str SETTINGS = "org.freedesktop.impl.portal.Settings"
+const str CHOOSER = "org.freedesktop.impl.portal.FileChooser"
+const str REQUEST = "org.freedesktop.impl.portal.Request"
+const str APPEARANCE = "org.freedesktop.appearance"
+
+object portal {
+	dbus.bus Bus
+	str LookText
+	lookup str str Look
+	timer Watch
+	// a file chooser asked for: CabRider choosing (one at a time), and the
+	// call kept, to answer once it's done
+	process Chooser
+	bool Choosing
+	long Later
+	str Handle
+	str Chosen               // what it's printed so far: a path a line
+
+	void begin {
+		Bus = dbus.session
+		look_changed
+		if !Bus.own_name("org.freedesktop.impl.portal.desktop.cabpatch") {
+			// (one's running: this one writes the look, then goes)
+			println "cabpatch-portal: another is running"
+			return
+		}
+		Bus.serve PATH
+		Bus.on_call answer
+		Watch.on_tick look_changed
+		Watch.every time.seconds(2)
+		events.run
+	}
+
+	// ---- the look: read again, and if it's changed, told and written
+	void look_changed {
+		str Path = look_look_path
+		str Text = files.exists(Path) ? files.read(Path) : ""
+		if Text == LookText && Look.length > 0 {
+			return
+		}
+		bool First = Look.length == 0
+		LookText = Text.copy
+		Look = look_read_look Text
+		// (a look missing colours: Catppuccin Mocha's, Cabby style's own)
+		list str Names = {"background", "card", "field", "border", "button", "track", "text", "subtext", "faint", "accent", "on_accent", "good", "needs_you", "danger", "warm"}
+		list str Mocha = {"#11111b", "#1e1e2e", "#181825", "#313244", "#313244", "#45475a", "#cdd6f4", "#a6adc8", "#6c7086", "#89b4fa", "#11111b", "#a6e3a1", "#fab387", "#f38ba8", "#f9e2af"}
+		for I in Names.length {
+			if !Look.contains(Names[I]) || !Look[Names[I]].starts_with("#") {
+				Look[Names[I]] = Mocha[I].copy
+			}
+		}
+		write_toolkits
+		if !First {
+			changed_setting "color-scheme"
+			changed_setting "accent-color"
+		}
+	}
+
+	void write_toolkits {
+		str Home = look_config_home
+		look_write_block Home + "/gtk-4.0/gtk.css", BEGIN, END, look_gtk4_css(Look)
+		look_write_block Home + "/gtk-3.0/gtk.css", BEGIN, END, look_gtk3_css(Look)
+		str Scheme = look_qt_scheme Look
+		list str Qts = {"qt5ct", "qt6ct"}
+		for Qt in Qts {
+			str Colors = Home + "/" + Qt + "/colors/cabpatch.conf"
+			str Was = files.exists(Colors) ? files.read(Colors) : ""
+			if Was != Scheme {
+				directories.make Home + "/" + Qt + "/colors"
+				files.write Colors, Scheme
+			}
+			look_set_ini Home + "/" + Qt + "/" + Qt + ".conf", "Appearance", "color_scheme_path", Colors
+			look_set_ini Home + "/" + Qt + "/" + Qt + ".conf", "Appearance", "custom_palette", "true"
+		}
+	}
+
+	// 1: dark, 2: light (the portal's numbers)
+	long color_scheme {
+		return look_is_light(Look["background"]) ? 2 : 1
+	}
+
+	// a setting's value, in a variant, added to M
+	void add_setting dbus.message &M, const str &Key {
+		if Key == "color-scheme" {
+			M.begin_variant "u"
+			M.add_uint color_scheme
+			M.end_variant
+		} else if Key == "accent-color" {
+			list long C = look_rgb Look["accent"]
+			M.begin_variant "(ddd)"
+			M.begin_struct
+			for I in 3 {
+				M.add_double (double)C[I] / 255.0
+			}
+			M.end_struct
+			M.end_variant
+		} else {
+			M.begin_variant "u"
+			M.add_uint 0
+			M.end_variant
+		}
+	}
+
+	void changed_setting const str &Key {
+		dbus.message S = dbus.signal_message PATH, SETTINGS, "SettingChanged"
+		S.add_str APPEARANCE
+		S.add_str Key
+		add_setting S, Key
+		Bus.send S
+	}
+
+	// whether a namespace asked for (ReadAll's: "org.freedesktop.*" and the like) takes in ours
+	bool wants const list str &Patterns {
+		if Patterns.length == 0 {
+			return true
+		}
+		for P in Patterns {
+			if P == APPEARANCE || P.length == 0 || (P.ends_with("*") && APPEARANCE.starts_with(P[0 to P.length - 2])) {
+				return true
+			}
+		}
+		return false
+	}
+
+	void answer {
+		json Values = Bus.call_values
+		str Name = Bus.call_name
+		if Bus.call_interface == SETTINGS {
+			settings_call Name, Values
+		} else if Bus.call_interface == CHOOSER && (Name == "OpenFile" || Name == "SaveFile" || Name == "SaveFiles") {
+			choose Name, Values
+		} else if Bus.call_interface == REQUEST && Name == "Close" {
+			close_request Bus.call_path
+			dbus.message A = dbus.answer
+			Bus.reply A
+		} else if Bus.call_interface == "org.freedesktop.DBus.Properties" && Name == "Get" {
+			dbus.message A = dbus.answer
+			A.begin_variant "u"
+			A.add_uint 2
+			A.end_variant
+			Bus.reply A
+		} else {
+			Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Name
+		}
+	}
+
+	void settings_call const str &Name, const json &Values {
+		dbus.message A = dbus.answer
+		if Name == "ReadAll" {
+			list str Patterns
+			for I in Values[0].length {
+				Patterns.add Values[0][I].str_or("")
+			}
+			A.begin_lookup "s", "a{sv}"
+			if wants Patterns {
+				A.add_str APPEARANCE
+				A.begin_lookup "s", "v"
+				list str Keys = {"color-scheme", "accent-color", "contrast"}
+				for Key in Keys {
+					A.add_str Key
+					add_setting A, Key
+				}
+				A.end_lookup
+			}
+			A.end_lookup
+		} else if Name == "Read" {
+			str Space = Values[0].str_or ""
+			str Key = Values[1].str_or ""
+			if Space != APPEARANCE || !(Key == "color-scheme" || Key == "accent-color" || Key == "contrast") {
+				Bus.fail "org.freedesktop.portal.Error.NotFound", "no setting " + Space + " " + Key
+				return
+			}
+			add_setting A, Key
+		} else {
+			Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no method " + Name
+			return
+		}
+		Bus.reply A
+	}
+
+	// ---- choosing files: CabRider, as a chooser
+
+	// OpenFile and SaveFile: (handle o, app_id s, parent_window s, title s, options a{sv})
+	void choose const str &Name, const json &Values {
+		if Choosing {
+			Bus.fail "org.freedesktop.portal.Error.Failed", "a file's being chosen already"
+			return
+		}
+		str Asking = Values[0].str_or ""
+		str Title = Values[3].str_or ""
+		json Options = Values[4].copy
+		bool Saving = Name != "OpenFile"
+		str Command = "cabrider --choose"
+		if Saving {
+			Command += " --save"
+			str Suggested = Options["current_name"].str_or ""
+			if Suggested.length > 0 {
+				Command += " --name " + quoted(Suggested)
+			}
+		} else {
+			if Options["multiple"].bool_or false {
+				Command += " --multiple"
+			}
+			if Options["directory"].bool_or false {
+				Command += " --folder"
+			}
+		}
+		str Folder = folder_of Options["current_folder"]
+		if Folder.length > 0 && directories.exists(Folder) {
+			Command += " --in " + quoted(Folder)
+		}
+		if Title.length > 0 {
+			Command += " --title " + quoted(Title)
+		}
+		Later = Bus.answer_later
+		Handle = Asking.copy
+		// (its Request object, so the program can close it)
+		if Asking.length > 0 {
+			Bus.serve Asking
+		}
+		Chosen = ""
+		Choosing = true
+		Chooser.on_line chooser_said
+		Chooser.on_end chooser_done
+		Chooser.start Command
+	}
+
+	void chooser_said {
+		Chosen += Chooser.line + "\n"
+	}
+
+	// current_folder: bytes (ay), a path ending in a zero byte
+	str folder_of const json &V {
+		if V.is_str {
+			return V.str_or ""
+		}
+		if !V.is_list {
+			return ""
+		}
+		str Out
+		for I in V.length {
+			long B = V[I].long_or 0
+			if B == 0 {
+				break
+			}
+			Out += (char)B
+		}
+		return Out
+	}
+
+	str quoted const str &S {
+		return "'" + S.replace("'", "'\\''") + "'"
+	}
+
+	// a chooser's done: what it printed, a path a line, is the answer (none: cancelled)
+	void chooser_done {
+		if !Choosing {
+			return
+		}
+		Choosing = false
+		list str Uris
+		for Line in Chosen.split "\n" {
+			str Path = Line.trim
+			if Path.starts_with "/" {
+				Uris.add "file://" + uri_path(Path)
+			}
+		}
+		dbus.message A = dbus.answer
+		A.add_uint Uris.length > 0 ? 0 : 1
+		A.begin_lookup "s", "v"
+		if Uris.length > 0 {
+			A.add_str "uris"
+			A.begin_variant "as"
+			A.add_strs Uris
+			A.end_variant
+		}
+		A.end_lookup
+		Bus.reply_later Later, A
+	}
+
+	// a path, as a file:// URI has it: what isn't plain, %-escaped
+	str uri_path const str &Path {
+		str Out
+		str Hex = "0123456789ABCDEF"
+		for I in Path.length {
+			char C = Path[I]
+			int B = (int)C & 255
+			bool Plain = (C >= 'a' && C <= 'z') || (C >= 'A' && C <= 'Z') || (C >= '0' && C <= '9') || C == '/' || C == '-' || C == '_' || C == '.' || C == '~'
+			if Plain {
+				Out += C
+			} else {
+				Out += "%" + Hex[B / 16 to B / 16] + Hex[B % 16 to B % 16]
+			}
+		}
+		return Out
+	}
+
+	// the program gave up asking: its chooser closed (answered as cancelled)
+	void close_request const str &Path {
+		if Choosing && Path == Handle {
+			Chooser.stop
+		}
+	}
+}
+
+int main {
+	portal P
+	P.begin
+	return 0
+}
