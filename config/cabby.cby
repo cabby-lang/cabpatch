@@ -113,6 +113,7 @@ int main {
 	cabpatch.rule "cabemu", "borderless headerless"      // (Cabemu, the terminal: it draws its own cards)
 	cabpatch.rule "cabview", "borderless headerless"     // (Cabview, the photo viewer: the picture to the edges)
 	cabpatch.rule "cabweb", "borderless headerless"      // (Cabweb, the browser: it draws its own cards)
+	cabpatch.rule "cabmail", "borderless headerless"     // (CabMail: its own cards too)
 	cabpatch.rule "floating_terminal", "float"
 	// (a program on a workspace of its own: its windows open there, wherever
 	// you are; "workspace 3 follow" takes you there too)
