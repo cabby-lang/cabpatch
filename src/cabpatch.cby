@@ -3844,7 +3844,7 @@ void cursor_settings {
 	str Size = shell.has("XCURSOR_SIZE") ? shell.get("XCURSOR_SIZE") : "24"
 	int Pixels = Size.is_int ? Size.to_int : 24
 	address wlr_xcursor_manager Was = S[0].CursorManager
-	str Name = Theme.length > 0 ? Theme : "default"
+	str Name = Theme.length > 0 ? Theme.copy : "default"
 	S[0].CursorManager = wlr_xcursor_manager_create Name, (unsigned int)Pixels
 	wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, "default"
 	if !Was.is_none {
