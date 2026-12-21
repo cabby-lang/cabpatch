@@ -905,15 +905,17 @@ void place address window W, int X, int Y, int Width, int Height {
 	int Top = top_of W, B
 	clip_surface W
 	// (never less than nothing: a window smaller than its frame, as a
-	// dialog that maps before it's said its size, made wlroots stop
-	// Cabpatch: Anki's sync, mGBA's)
+	// dialog that maps before it's said its size, was told a negative one,
+	// and wlroots stopped Cabpatch: Anki's sync, mGBA's)
 	int Inside = Width - 2 * B
 	int Below = Height - Top - B
-	if Inside < 1 {
-		Inside = 1
+	// (0, to a Wayland window: its own size; an X window, at least a pixel)
+	int Least = W[0].Xw.is_none ? 0 : 1
+	if Inside < Least {
+		Inside = Least
 	}
-	if Below < 1 {
-		Below = 1
+	if Below < Least {
+		Below = Least
 	}
 	if !W[0].Xw.is_none {
 		// (an X window's told where it is on the screen, as well: its menus are placed from it)
