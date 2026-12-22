@@ -262,6 +262,7 @@ struct window {
 	bool Fullscreen
 	bool Borderless                      // (a rule's: no border, nor its lit edge)
 	bool Headerless                      // (a rule's: no header)
+	int Logged                           // (lines of the log about it: a few, not one a frame)
 	unsigned int SizeSerial              // (the configure that told it its size last: till it's answered, what it draws is the size before)
 	bool CheckedFixed                    // (whether it's one size has been looked at since it was shown: a splash screen's said late)
 	bool Minimised                       // (Desktop style: put away, till it's raised again, from the dock)
@@ -2833,6 +2834,11 @@ void fill_window address window W {
 		int G = S[0].Style == DESKTOP ? 6 : 0
 		place W, R.X + G, R.Y + G, R.Width - 2 * G, R.Height - 2 * G
 	}
+	// (told so, as a program with its own title shows its maximise button
+	// as "restore" while it's filling)
+	if W[0].Xw.is_none && W[0].Toplevel[0].Base[0].Initialized {
+		wlr_xdg_toplevel_set_maximized W[0].Toplevel, W[0].Filled
+	}
 	focus W
 }
 
@@ -2880,6 +2886,22 @@ bool raise_program const str &App {
 	return true
 }
 
+// what a window says its size is, as "800x600" (for the log)
+str own_size_text address window W {
+	if !W[0].Xw.is_none {
+		wlr_box Asked = xwayland.box W[0].Xw
+		return Asked.Width.text + "x" + Asked.Height.text + " at " + Asked.X.text + "," + Asked.Y.text
+	}
+	address wlr_xdg_surface Base = W[0].Toplevel[0].Base
+	str Out = Base[0].Current.Geometry.Width.text + "x" + Base[0].Current.Geometry.Height.text
+	Out = Out + " (drawn " + Base[0].Surface[0].Current.Width.text + "x" + Base[0].Surface[0].Current.Height.text + ")"
+	address wlr_xdg_toplevel T = W[0].Toplevel
+	if T[0].Current.MinWidth > 0 || T[0].Current.MaxWidth > 0 {
+		Out = Out + ", least " + T[0].Current.MinWidth.text + "x" + T[0].Current.MinHeight.text + ", most " + T[0].Current.MaxWidth.text + "x" + T[0].Current.MaxHeight.text
+	}
+	return Out
+}
+
 // a floating Wayland window's frame made the size its program drew it
 // (its geometry), where it is; nothing if that's the size it has, or none
 void follow_own_size address window W {
@@ -2902,6 +2924,10 @@ void follow_own_size address window W {
 	int Height = Gh + top_of(W, B) + B
 	if Width == W[0].Width && Height == W[0].Height {
 		return
+	}
+	if W[0].Logged < 6 {
+		W[0].Logged++
+		println "cabpatch:   " + app_id(W) + " drawn " + Gw.text + "x" + Gh.text + ": its frame made that size"
 	}
 	// (a sliver before: put in the middle, now it has a size)
 	bool WasSliver = W[0].Width - 2 * B <= 1 || W[0].Height - top_of(W, B) - B <= 1
@@ -2981,6 +3007,9 @@ void on_map address Listener, address Data {
 		W[0].Fullscreen = xwayland.wants_fullscreen W[0].Xw
 	}
 	bool Floats = Placement == FLOATS || (Placement != TILES && (Child || Apart))
+	// (what it said of itself, and what's made of it, for the log: why a
+	// program's windows are as they are, when they're odd)
+	println "cabpatch:   " + (W[0].Xw.is_none ? "Wayland" : "X") + ", its own size " + own_size_text(W) + (Child ? ", a dialog" : "") + (Apart ? ", apart (one size, a splash, a palette)" : "") + (W[0].Decorated ? ", a title of Cabpatch's" : "") + (Floats ? ", floats" : "") + (rules.placement(App) != AS_IT_ASKS ? ", a rule's" : "")
 	if Floats && !W[0].Floating {
 		float_in_middle W
 	} else if S[0].Style == DESKTOP && Placement != TILES && !W[0].Floating && !W[0].Fullscreen {
@@ -3275,6 +3304,10 @@ void on_x_configure address Listener, address Data {
 		return
 	}
 	int B = border_of W
+	if W[0].Logged < 6 {
+		W[0].Logged++
+		println "cabpatch:   " + app_id(W) + " asks to be " + Asked.Width.text + "x" + Asked.Height.text + " at " + Asked.X.text + "," + Asked.Y.text + (W[0].Floating ? " (floating: as it asks)" : " (tiled: its tile's size)")
+	}
 	if W[0].Floating && !W[0].Fullscreen {
 		place W, W[0].X, W[0].Y, Asked.Width + 2 * B, Asked.Height + top_of(W, B) + B
 	} else {
@@ -3325,6 +3358,9 @@ void on_unmanaged_map address Listener, address Data {
 	wayland.listen addresses.of(U[0].Tree[0].Node.Events.Destroy), addresses.of(U[0].TreeGone), on_unmanaged_tree_gone
 	wlr_box At = xwayland.box U[0].Xs
 	wlr_scene_node_set_position addresses.of(U[0].Tree[0].Node), At.X, At.Y
+	// (a menu or tooltip of an X program's: where, for the log, as one
+	// over the whole screen takes the clicks meant for what's under it)
+	println "cabpatch:   an X menu or tooltip, " + xwayland.class(U[0].Xs) + ", " + At.Width.text + "x" + At.Height.text + " at " + At.X.text + "," + At.Y.text
 }
 
 void on_unmanaged_tree_gone address Listener, address Data {
