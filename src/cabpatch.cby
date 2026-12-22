@@ -943,6 +943,51 @@ void place address window W, int X, int Y, int Width, int Height {
 	}
 }
 
+// (told last, and what's waiting to be: "workspaces" and "windows" come
+// with every arrange, a hundred a second as a split's dragged, and each
+// subscriber (each bar, the dock) asks all it shows again for each: told at
+// most every 100 ms, and the last always)
+long ToldAt
+bool WaitingWorkspaces
+bool WaitingWindows
+address ToldTimer
+
+int on_told_timer address Data {
+	ToldAt = now_ms
+	if WaitingWorkspaces {
+		WaitingWorkspaces = false
+		ipc.notify "workspaces"
+	}
+	if WaitingWindows {
+		WaitingWindows = false
+		ipc.notify "windows"
+	}
+	return 0
+}
+
+// "workspaces" or "windows" to the subscribers, at most every 100 ms
+void tell_changed const str &What {
+	long Since = now_ms - ToldAt
+	bool Armed = WaitingWorkspaces || WaitingWindows
+	if Since >= 100 && !Armed {
+		ToldAt = now_ms
+		ipc.notify What
+		return
+	}
+	if What == "workspaces" {
+		WaitingWorkspaces = true
+	} else {
+		WaitingWindows = true
+	}
+	if !Armed {
+		if ToldTimer.is_none {
+			ToldTimer = wl_event_loop_add_timer S[0].Loop, on_told_timer, addresses.none
+		}
+		long Wait = 100 - Since
+		wl_event_source_timer_update ToldTimer, Wait < 1 ? 1 : (int)Wait
+	}
+}
+
 void arrange {
 	list address output Screens = outputs
 	if Screens.length == 0 {
@@ -969,7 +1014,7 @@ void arrange {
 		cover_screens
 	}
 	show_focus
-	ipc.notify "workspaces"
+	tell_changed "workspaces"
 }
 
 // one screen: its background; its workspace's windows tiled where the bars
@@ -2805,7 +2850,7 @@ void minimise_window address window W {
 	if S[0].Focused.is_none {
 		focus_shown
 	}
-	ipc.notify "windows"
+	tell_changed "windows"
 }
 
 // a program's window shown, as a dock's button does: its first put away
