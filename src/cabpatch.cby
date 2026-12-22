@@ -502,13 +502,20 @@ address output screen_named const str &Which {
 	return addresses.none
 }
 
-// the screen worked on from now, the pointer moved to its middle
+// the screen worked on from now, the pointer moved to its middle if it's
+// on another (a click on a bar's workspace says the bar's screen first: the
+// pointer's left where it is)
 void activate address output O {
 	if O.is_none {
 		return
 	}
 	S[0].Active = O
 	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
+	double Px = S[0].Cursor[0].X
+	double Py = S[0].Cursor[0].Y
+	if Px >= (double)S[0].Box.X && Px < (double)(S[0].Box.X + S[0].Box.Width) && Py >= (double)S[0].Box.Y && Py < (double)(S[0].Box.Y + S[0].Box.Height) {
+		return
+	}
 	double X = (double)S[0].Box.X + (double)S[0].Box.Width / 2.0
 	double Y = (double)S[0].Box.Y + (double)S[0].Box.Height / 2.0
 	wlr_cursor_warp S[0].Cursor, addresses.none, X, Y
@@ -4787,6 +4794,9 @@ str run_command str Line {
 		// would be (for tests and scripts: a drag between programs)
 		button_event (unsigned int)now_ms, LEFT_BUTTON, Words[1] == "down" ? (int)WL_POINTER_BUTTON_STATE_PRESSED : 0
 		wlr_seat_pointer_notify_frame S[0].Seat
+	} else if Verb == "pointer?" {
+		// pointer?: where the pointer is, "X Y" (for tests)
+		return ((int)S[0].Cursor[0].X).text + " " + ((int)S[0].Cursor[0].Y).text + "\n"
 	} else if Verb == "pointer" && Words.length == 3 && Words[1].is_int && Words[2].is_int {
 		// pointer X Y: the pointer moved there (as the mouse would: for tests and scripts)
 		wlr_cursor_warp S[0].Cursor, addresses.none, Words[1].to_int, Words[2].to_int
