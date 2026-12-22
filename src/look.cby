@@ -86,10 +86,10 @@ str look.owns {
 // the look for Style, in the scheme shown (if one's said), with config.cby's
 // changes, written
 void look.write_for int Style {
-	str Preset = look.preset(Style)
+	str Preset = look.preset Style
 	str Scheme = look.scheme_now
 	if Scheme.length > 0 {
-		Preset = look.with(Preset, look.scheme_colors(Scheme))
+		Preset = look.with Preset, look.scheme_colors(Scheme)
 	}
 	look.write look.with(Preset, look.owns)
 }
@@ -100,9 +100,9 @@ list str look.names {
 	return Out
 }
 
-// a style's own: Cabby's (Style 1) or minimal's (0)
+// a style's own: Cabby's (Style 1, and Desktop's, 2) or minimal's (0)
 str look.preset int Style {
-	if Style == 1 {
+	if Style >= 1 {
 		// cards, apart, round, the desktop through the gaps; Catppuccin Mocha
 		return "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af\nradius 8\ncard_radius 6\ngap 8\ncards yes\nsee_through 0\nanimations yes\n"
 	}

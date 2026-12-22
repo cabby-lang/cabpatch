@@ -136,8 +136,18 @@ there's no one to ask, it's the minimal one):
   (a card with the title and a ✕, drawn by Cabpatch for programs that let
   it, which most do); windows sliding and fading in; and a wallpaper
   (`cabbar wallpaper`).
+* **Desktop**: Cabby style's look, but windows float and overlap, as on a
+  Mac or Windows. Each opens at its own size, a little down and along from
+  the last; it's dragged by its title and resized by its edges; its title
+  has – (put away: `minimise`), □ (fill the screen less the bars, or back:
+  `fill`, or a double click on the title) and ✕. Super is the modifier
+  (Alt and Ctrl being the programs'): Super+Up fills, Super+Down puts away,
+  Alt+Tab goes through the windows (`cycle`), those put away too, and
+  `raise APP` brings a program's window back (for a dock). A program a
+  rule tiles (`tile`), or one turned to tiling (Super+Shift+space), tiles
+  as in Cabby style.
 
-Either config is written for the computer it's on, from what's installed
+Each config is written for the computer it's on, from what's installed
 there, the Cabby programs first (a Sway config isn't read: Cabpatch's are
 its own): the terminal (Cabemu, else foot, else `$TERMINAL`, else one
 that's installed); CabRider as what opens folders and Cabview as what opens
@@ -156,17 +166,20 @@ Install something later, and `cabpatch --new-config` writes it in;
 `cabpatch --print-config minimal` (or `cabby`) shows what it would write,
 writing nothing.
 
-Either way, the keys are the same: Alt as the modifier, as in a usual Sway
-config (see Keys). `./cabpatch --style minimal` or `--style cabby` chooses
-without asking, and `./cabpatch --new-config minimal` (or `cabby`) writes
-the other style's config later, keeping yours as `config.cby.old`. Both
+The minimal and Cabby styles have the same keys: Alt as the modifier, as
+in a usual Sway config (see Keys). `./cabpatch --style minimal`, `--style
+cabby` or `--style desktop` chooses without asking, and `./cabpatch
+--new-config minimal` (or `cabby`, or `desktop`) writes another style's
+config later, keeping yours as `config.cby.old`. Both
 need [cabbar](https://github.com/cabby-lang/cabbar) installed.
 
 A login screen (Cabgreet, or any that lists `/usr/share/wayland-sessions`)
-offers both: **Cabpatch (Cabby style)** runs `cabpatch --style cabby`, and
-**Cabpatch (minimal)** runs `cabpatch --style minimal`. The style chosen is
-the one you get: if `config.cby` is in the other style, that style has its
-own config beside it, `config-cabby.cby` or `config-minimal.cby`, written
+offers all three: **Cabpatch (Cabby style)** runs `cabpatch --style cabby`,
+**Cabpatch (minimal)** runs `cabpatch --style minimal`, and **Cabpatch
+(Desktop style)** `cabpatch --style desktop`. The style chosen is the one
+you get: if `config.cby` is in another style, the one chosen has its own
+config beside it, `config-cabby.cby`, `config-minimal.cby` or
+`config-desktop.cby`, written
 the first time it's chosen and kept after, so each keeps its settings.
 Cabgreet remembers which you chose last, and has it chosen first next
 time.
@@ -472,7 +485,7 @@ The commands are `spawn`, `close`, `focus next|prev|left|right|up|down|toggle`,
 `move screen next|prev|NAME`, `fullscreen`, `float`, `ratio N` or
 `ratio ±N` (smart: the window's share of its split), `layout smart|master|toggle` (`layout?`),
 `next left|right|up|down|none` (`next?`), `tabs`, `stacking`, `smart_gaps true|false`, `gap N`, `border N`, `color background|border|focused|header #rrggbb`,
-`style minimal|cabby`, `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
+`style minimal|cabby|desktop`, `minimise`, `fill`, `raise APP`, `cycle` (or `cycle prev`), `corners N`, `keyboard LAYOUT [VARIANT [OPTIONS]]`
 (`-` for none: `keyboard us,gr - grp:ctrl_space_toggle`), `output NAME X Y` (`output NAME mode 1920x1080@60`, `output NAME scale 1.5`),
 `animations MS`, `focus_follows_mouse on|off`, `pointer X Y` (the pointer moved there, as the mouse would), `button down|up` (the left button pressed or let go, as the mouse's would be), `accessibility on|off` (`accessibility?`), `xwayland?` (X11 programs shown, and on which DISPLAY), `keys?` (what the keys go to now), `opacity N` (`opacity unfocused N`), `menu_fade N` (`menu_fade` alone: as set, and as faded now), `rule APP borderless|border|headerless|header|float|tile|workspace N|follow` (how a program's
 windows are treated, a program's rules adding up: `borderless` takes away the border and its lit edge, `headerless` the header, each on its own: `rule cabrider borderless headerless`; `rule firefox workspace 3` opens its windows on workspace 3, wherever you are, and with `follow` takes you there; a dialog stays with its window), `rules`, `bind KEYS COMMAND`, `unbind KEYS` (`unbind all`), `keys`, `pass_next` (the next key, within 15 seconds, goes to the window with the keys even if it's bound: Cabsettings asking for new keys), `reload`,

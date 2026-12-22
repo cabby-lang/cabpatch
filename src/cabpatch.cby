@@ -129,7 +129,9 @@ struct server {
 	float MenuDimTo
 	long MenuDimStart                   // (0: not fading)
 	bool RebaseSoon                     // the pointer's surface to be looked at again, once idle
-	int Style                           // MINIMAL or CABBY: how windows' frames look
+	int Style                           // MINIMAL, CABBY or DESKTOP: how windows' frames look (and, DESKTOP, that they float)
+	long HeaderClickAt                  // (a header's last click, and whose: twice, quickly, fills the screen)
+	address window HeaderClicked
 	int Radius                          // their corners (0: square)
 	int HeaderHigh                      // a title header's height (Cabby style)
 	address wlr_xdg_decoration_manager_v1 Decorations
@@ -260,6 +262,12 @@ struct window {
 	bool Fullscreen
 	bool Borderless                      // (a rule's: no border, nor its lit edge)
 	bool Headerless                      // (a rule's: no header)
+	bool Minimised                       // (Desktop style: put away, till it's raised again, from the dock)
+	bool Filled                          // (filling its screen, floating: its own place kept to go back to)
+	int BackX
+	int BackY
+	int BackWidth
+	int BackHeight
 	int X                                // where it is now, and how big
 	int Y
 	int Width
@@ -357,6 +365,7 @@ const int NEXT_UP = 3
 const int NEXT_DOWN = 4
 const int MINIMAL = 0
 const int CABBY = 1
+const int DESKTOP = 2      // (Cabby's look, windows floating and overlapping, as a desktop's)
 const int NO_GRAB = 0
 const int MOVING = 1
 const int RESIZING = 2
@@ -469,7 +478,7 @@ address output showing int Ws {
 
 // on a screen now
 bool shown address window W {
-	return W[0].Mapped && !W[0].Hidden && !showing(W[0].Workspace).is_none
+	return W[0].Mapped && !W[0].Hidden && !W[0].Minimised && !showing(W[0].Workspace).is_none
 }
 
 str screen_name address output O {
@@ -1734,7 +1743,16 @@ void grab_moved {
 	int Dx = (int)(S[0].Cursor[0].X - S[0].GrabX)
 	int Dy = (int)(S[0].Cursor[0].Y - S[0].GrabY)
 	S[0].Dragging = true
-	if S[0].Grab == MOVING {
+	if S[0].Grab == MOVING && W[0].Filled {
+		// (a window filling the screen, dragged a little way: its own size
+		// again, under the pointer, as on a desktop)
+		if Dx * Dx + Dy * Dy >= 64 {
+			W[0].Filled = false
+			W[0].DrawnWidth = -1
+			S[0].GrabBoxX = (int)S[0].GrabX - W[0].BackWidth / 2
+			place W, S[0].GrabBoxX + Dx, S[0].GrabBoxY + Dy, W[0].BackWidth, W[0].BackHeight
+		}
+	} else if S[0].Grab == MOVING {
 		place W, S[0].GrabBoxX + Dx, S[0].GrabBoxY + Dy, W[0].Width, W[0].Height
 	} else if S[0].Grab == SPLITTING {
 		tiling.drag W[0].Workspace, W[0].Id, Dx, Dy, S[0].Gap
@@ -1780,6 +1798,53 @@ void end_grab {
 	wlr_cursor_set_xcursor S[0].Cursor, S[0].CursorManager, "default"
 }
 
+// the floating window whose edge the pointer's on (within its border, or
+// a few pixels out), and which edges (none: no window's). The focused one
+// first, as it's over the rest.
+address window edge_under unsigned int &Edges {
+	Edges = 0
+	double Px = S[0].Cursor[0].X
+	double Py = S[0].Cursor[0].Y
+	list address window Order
+	if !S[0].Focused.is_none {
+		Order.add S[0].Focused
+	}
+	for W in windows {
+		Order.add W
+	}
+	for W in Order {
+		if !W[0].Floating || W[0].Fullscreen || !shown(W) {
+			continue
+		}
+		int Grip = 6 + border_of(W)
+		double L = (double)W[0].X
+		double T = (double)W[0].Y
+		double R = (double)(W[0].X + W[0].Width)
+		double Bm = (double)(W[0].Y + W[0].Height)
+		if Px < L - 4.0 || Px > R + 4.0 || Py < T - 4.0 || Py > Bm + 4.0 {
+			continue
+		}
+		unsigned int E = 0
+		if Px < L + (double)Grip {
+			E = E | (unsigned int)WLR_EDGE_LEFT
+		} else if Px > R - (double)Grip {
+			E = E | (unsigned int)WLR_EDGE_RIGHT
+		}
+		if Py > Bm - (double)Grip {
+			E = E | (unsigned int)WLR_EDGE_BOTTOM
+		} else if Py < T + 4.0 {
+			E = E | (unsigned int)WLR_EDGE_TOP
+		}
+		if E != 0 {
+			Edges = E
+			return W
+		}
+		// (inside it, away from its edges: it's over any others)
+		return addresses.none
+	}
+	return addresses.none
+}
+
 // whether the drag modifier's held (Alt, in a first config: Sway's floating_modifier)
 bool drag_held {
 	address wlr_keyboard Keyboard = wlr_seat_get_keyboard S[0].Seat
@@ -1817,7 +1882,7 @@ void decide_decoration address window W {
 	if !W[0].Xw.is_none {
 		// (an X window: a title of Cabpatch's in Cabby style, unless it
 		// draws its own, as Steam and Chrome do)
-		bool Ours = S[0].Style == CABBY && !W[0].Headerless && !rules.headerless(app_id(W)) && !xwayland.own_title(W[0].Xw)
+		bool Ours = S[0].Style != MINIMAL && !W[0].Headerless && !rules.headerless(app_id(W)) && !xwayland.own_title(W[0].Xw)
 		if W[0].Decorated != Ours {
 			W[0].Decorated = Ours
 			W[0].DrawnWidth = -1
@@ -1829,7 +1894,7 @@ void decide_decoration address window W {
 	}
 	str App = app_id W
 	bool Bare = W[0].Headerless || rules.headerless(App)
-	bool Ours = S[0].Style == CABBY && !Bare
+	bool Ours = S[0].Style != MINIMAL && !Bare
 	bool Theirs = S[0].Style == MINIMAL && !Bare
 	int Mode = Theirs ? WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE : WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
 	wlr_xdg_toplevel_decoration_v1_set_mode W[0].Decoration, Mode
@@ -2090,7 +2155,7 @@ void draw_header address window W, int Width, int B {
 	images.set_font Focused ? "Sans Bold" : "Sans", 13
 	Words.set_color Focused ? "#cdd6f4" : "#a6adc8"
 	str Title = title_of W
-	int Room = Width - 2 * B - 12 - 36
+	int Room = Width - 2 * B - 12 - (S[0].Style == DESKTOP ? 100 : 36)
 	while Title.length > 1 && images.text_width(Title) > Room {
 		Title = Title[0 to Title.length - 2]
 	}
@@ -2098,6 +2163,11 @@ void draw_header address window W, int Width, int B {
 	images.set_font "Sans", 13
 	Words.set_color "#a6adc8"
 	Words.text Width - B - 24, (H - 16) / 2 + B / 2, "✕"
+	if S[0].Style == DESKTOP {
+		// (Desktop style: put away, and fill the screen, beside it)
+		Words.text Width - B - 56, (H - 16) / 2 + B / 2, W[0].Filled ? "❐" : "□"
+		Words.text Width - B - 86, (H - 16) / 2 + B / 2, "–"
+	}
 	address pixels P = new_pixels Width, H
 	for Y in H {
 		for X in Width {
@@ -2329,7 +2399,7 @@ void slide_workspaces address output O, int Old, int New {
 	int Dir = New > Old ? 1 : -1
 	long Now = now_ms
 	for W in windows {
-		if !W[0].Mapped {
+		if !W[0].Mapped || W[0].Minimised {
 			continue
 		}
 		if W[0].Workspace == New {
@@ -2535,6 +2605,11 @@ void focus address window W {
 		show_focus
 		return
 	}
+	// (one put away: back)
+	if W[0].Minimised {
+		W[0].Minimised = false
+		arrange
+	}
 	// (one behind others, in tabs: shown)
 	if S[0].Layout == SMART && !W[0].Floating && tiling.show(W[0].Workspace, W[0].Id) {
 		W[0].Hidden = false
@@ -2582,7 +2657,7 @@ void focus address window W {
 // the first window shown, after the one that's gone (or none)
 void focus_shown {
 	for W in windows {
-		if W[0].Mapped && W[0].Workspace == current {
+		if W[0].Mapped && !W[0].Minimised && W[0].Workspace == current {
 			focus W
 			return
 		}
@@ -2596,6 +2671,151 @@ void focus_shown {
 bool fixed_size address window W {
 	wlr_xdg_toplevel_state St = W[0].Toplevel[0].Current
 	return St.MaxWidth > 0 && St.MaxHeight > 0 && St.MinWidth == St.MaxWidth && St.MinHeight == St.MaxHeight
+}
+
+// Desktop style's new window: floating, at its own size (but at least a
+// usable one, and no bigger than the room the bars leave), in the middle
+// of the screen worked on, each one after down and along a little, so
+// none's hidden behind the last
+void float_new address window W {
+	W[0].Floating = true
+	wlr_node_reparent W
+	wlr_box Room = room_of S[0].Active
+	int B = W[0].Borderless ? 0 : S[0].Border
+	int Width = 0
+	int Height = 0
+	if !W[0].Xw.is_none {
+		wlr_box Asked = xwayland.box W[0].Xw
+		Width = Asked.Width
+		Height = Asked.Height
+	} else {
+		address wlr_xdg_surface Base = W[0].Toplevel[0].Base
+		Width = Base[0].Current.Geometry.Width
+		Height = Base[0].Current.Geometry.Height
+		if Width <= 0 || Height <= 0 {
+			Width = Base[0].Surface[0].Current.Width
+			Height = Base[0].Surface[0].Current.Height
+		}
+	}
+	// (none said, or a sliver: two thirds of the room; never more than it)
+	if Width < 320 || Height < 200 {
+		Width = Room.Width * 2 / 3
+		Height = Room.Height * 2 / 3
+	}
+	Width = Width + 2 * B
+	Height = Height + top_of(W, B) + B
+	if Width > Room.Width - 40 {
+		Width = Room.Width - 40
+	}
+	if Height > Room.Height - 40 {
+		Height = Room.Height - 40
+	}
+	// (along by how many float here already)
+	int Others = 0
+	for O in windows {
+		if (address char)O != (address char)W && O[0].Mapped && !O[0].Minimised && O[0].Floating && O[0].Workspace == W[0].Workspace {
+			Others++
+		}
+	}
+	int Step = (Others % 6) * 32 - 80
+	int X = Room.X + (Room.Width - Width) / 2 + Step
+	int Y = Room.Y + (Room.Height - Height) / 2 + Step
+	X = clamped X, Room.X, Room.X + Room.Width - Width
+	Y = clamped Y, Room.Y, Room.Y + Room.Height - Height
+	place W, X, Y, Width, Height
+}
+
+int clamped int N, int Low, int High {
+	if High < Low {
+		return Low
+	}
+	return N < Low ? Low : (N > High ? High : N)
+}
+
+// a screen's room for windows: itself less the bars (all of it, without them)
+wlr_box room_of address output O {
+	wlr_box R
+	if O.is_none {
+		wlr_output_layout_get_box S[0].OutputLayout, addresses.none, addresses.of(R)
+		return R
+	}
+	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(R)
+	if O[0].Usable.Width > 0 && O[0].Usable.Height > 0 {
+		return O[0].Usable
+	}
+	return R
+}
+
+// a floating window filling its screen's room, or back where it was
+void fill_window address window W {
+	if W.is_none || W[0].Fullscreen {
+		return
+	}
+	if !W[0].Floating {
+		// (a tiled one: floating first, then filling)
+		W[0].Floating = true
+		wlr_node_reparent W
+	}
+	if W[0].Filled {
+		W[0].Filled = false
+		W[0].DrawnWidth = -1
+		place W, W[0].BackX, W[0].BackY, W[0].BackWidth, W[0].BackHeight
+	} else {
+		W[0].BackX = W[0].X
+		W[0].BackY = W[0].Y
+		W[0].BackWidth = W[0].Width
+		W[0].BackHeight = W[0].Height
+		W[0].Filled = true
+		W[0].DrawnWidth = -1
+		wlr_box R = room_of showing(W[0].Workspace)
+		int G = S[0].Style == DESKTOP ? 6 : 0
+		place W, R.X + G, R.Y + G, R.Width - 2 * G, R.Height - 2 * G
+	}
+	focus W
+}
+
+// a window put away (Desktop style: the dock brings it back); the keys
+// to the next one
+void minimise_window address window W {
+	if W.is_none {
+		return
+	}
+	W[0].Minimised = true
+	if (address char)S[0].Focused == (address char)W {
+		S[0].Focused = addresses.none
+	}
+	arrange
+	if S[0].Focused.is_none {
+		focus_shown
+	}
+	ipc.notify "windows"
+}
+
+// a program's window shown, as a dock's button does: its first put away
+// brought back, or the next of its windows after the focused one (all
+// put away: the first), its workspace shown. Whether it has one.
+bool raise_program const str &App {
+	list address window Its
+	for W in windows {
+		if W[0].Mapped && app_id(W) == App {
+			Its.add W
+		}
+	}
+	if Its.length == 0 {
+		return false
+	}
+	long Next = 0
+	for i in Its.length {
+		if (address char)Its[i] == (address char)S[0].Focused {
+			Next = (i + 1) % Its.length
+		}
+	}
+	address window W = Its[Next]
+	if W[0].Workspace != current {
+		show_workspace W[0].Workspace
+	}
+	focus W
+	return true
 }
 
 // a window floating in the middle of the screen, at its own size
@@ -2666,6 +2886,10 @@ void on_map address Listener, address Data {
 	bool Floats = Placement == FLOATS || (Placement != TILES && (Child || Apart))
 	if Floats && !W[0].Floating {
 		float_in_middle W
+	} else if S[0].Style == DESKTOP && Placement != TILES && !W[0].Floating && !W[0].Fullscreen {
+		// (Desktop style: every window floats, each a little down and along
+		// from the last)
+		float_new W
 	}
 	// a rule's workspace: it opens there (a dialog stays with what it's
 	// for, wherever that's been moved); followed, that workspace is shown
@@ -2768,6 +2992,11 @@ void on_request_resize address Listener, address Data {
 
 void on_request_maximize address Listener, address Data {
 	address window W = window_of Listener, offsetof(window, RequestMaximize)
+	// (Desktop style: a program's own maximise button fills the screen, or
+	// gives back its place)
+	if S[0].Style == DESKTOP && W[0].Mapped && W[0].Toplevel[0].Requested.Maximized != W[0].Filled {
+		fill_window W
+	}
 	if W[0].Toplevel[0].Base[0].Initialized {
 		wlr_xdg_surface_schedule_configure W[0].Toplevel[0].Base
 	}
@@ -4106,6 +4335,19 @@ void button_event unsigned int Time, unsigned int Button, int State {
 			return
 		}
 	}
+	// (Desktop style: a floating window's edge, held, resizes it)
+	if Pressed && !S[0].Locked && Button == LEFT_BUTTON && S[0].Style == DESKTOP {
+		unsigned int Edges
+		address window E = edge_under Edges
+		if !E.is_none {
+			if E[0].Filled {
+				E[0].Filled = false
+				E[0].DrawnWidth = -1
+			}
+			begin_grab E, RESIZING, Edges
+			return
+		}
+	}
 	wlr_seat_pointer_notify_button S[0].Seat, Time, Button, State
 	// (held: the surface pressed keeps the pointer till they're all let go)
 	if Pressed {
@@ -4129,12 +4371,27 @@ void button_event unsigned int Time, unsigned int Button, int State {
 		address wlr_surface Surface
 		address window W = under Surface
 		if !W.is_none && S[0].OnHeader && Surface.is_none {
-			// a header: its ✕ closes the window; anywhere else, focused
+			// a header: its ✕ closes the window (Desktop style: – puts it
+			// away, □ fills the screen with it, as a double click does);
+			// anywhere else, focused
 			int B = border_of W
-			bool Close = S[0].Sx >= (double)(W[0].Width - B - 32) && S[0].Sy < (double)S[0].HeaderHigh
+			bool OnTop = S[0].Sy < (double)S[0].HeaderHigh
+			double FromRight = (double)(W[0].Width - B) - S[0].Sx
+			bool Close = OnTop && FromRight <= 32.0
+			bool Fill = OnTop && S[0].Style == DESKTOP && FromRight > 32.0 && FromRight <= 64.0
+			bool Away = OnTop && S[0].Style == DESKTOP && FromRight > 64.0 && FromRight <= 94.0
+			long Now = now_ms
+			bool OnButton = Close || Fill || Away
+			bool Twice = Button == LEFT_BUTTON && !OnButton && (address char)S[0].HeaderClicked == (address char)W && Now - S[0].HeaderClickAt < 400
+			S[0].HeaderClicked = W
+			S[0].HeaderClickAt = Twice || OnButton ? 0 : Now
 			focus W
 			if Close {
 				close_window W
+			} else if Away {
+				minimise_window W
+			} else if Fill || (Twice && S[0].Style == DESKTOP) {
+				fill_window W
 			} else if Button == LEFT_BUTTON {
 				// (a header held: the window dragged by it)
 				begin_grab W, MOVING, 0
@@ -4724,8 +4981,41 @@ str run_command str Line {
 			set_fullscreen F, !F[0].Fullscreen
 			arrange
 		}
+	} else if Verb == "minimise" || Verb == "minimize" {
+		// minimise: the focused window put away (the dock, or raise, brings it back)
+		minimise_window F
+	} else if Verb == "fill" {
+		// fill: the focused window fills the screen (less the bars), or back
+		fill_window F
+	} else if Verb == "raise" {
+		// raise APP: that program's window shown (put away: back; again:
+		// its next); "no such window" if it has none, for a dock to start it
+		if !raise_program(Rest) {
+			return "no such window\n"
+		}
+	} else if Verb == "cycle" {
+		// cycle (or cycle prev): the next window on the workspace, raised,
+		// those put away too (as Alt+Tab is on a desktop)
+		list address window On
+		for W in windows {
+			if W[0].Mapped && W[0].Workspace == current {
+				On.add W
+			}
+		}
+		if On.length > 0 {
+			long At = 0
+			for i in On.length {
+				if (address char)On[i] == (address char)F {
+					At = i
+				}
+			}
+			long By = Rest == "prev" ? On.length - 1 : 1
+			focus On[(At + By) % On.length]
+		}
 	} else if Verb == "float" {
 		if !F.is_none {
+			F[0].Filled = false
+			F[0].DrawnWidth = -1
 			F[0].Floating = !F[0].Floating
 			wlr_node_reparent F
 			arrange
@@ -4928,14 +5218,15 @@ str run_command str Line {
 		// on or off, and the light and dark schemes ("" for none)
 		return (look.dark ? "on" : "off") + " " + look.light_scheme + " " + look.dark_scheme + "\n"
 	} else if Verb == "style" {
-		// style minimal|cabby: square windows whose programs draw their own
-		// titles, or round ones with titles drawn by Cabpatch
-		if Rest != "minimal" && Rest != "cabby" {
-			return "style minimal|cabby\n"
+		// style minimal|cabby|desktop: square windows whose programs draw
+		// their own titles, or round ones with titles drawn by Cabpatch;
+		// desktop, those floating, with – and □ beside the ✕
+		if Rest != "minimal" && Rest != "cabby" && Rest != "desktop" {
+			return "style minimal|cabby|desktop\n"
 		}
-		S[0].Style = Rest == "cabby" ? CABBY : MINIMAL
-		S[0].Radius = Rest == "cabby" ? 10 : 0
-		S[0].HeaderHigh = Rest == "cabby" ? 30 : 0
+		S[0].Style = Rest == "cabby" ? CABBY : (Rest == "desktop" ? DESKTOP : MINIMAL)
+		S[0].Radius = Rest == "minimal" ? 0 : 10
+		S[0].HeaderHigh = Rest == "cabby" ? 30 : (Rest == "desktop" ? 34 : 0)
 		// (Cabby programs drawn in the style too)
 		look.write_for S[0].Style
 		for W in windows {
@@ -4965,7 +5256,7 @@ str run_command str Line {
 	} else if Verb == "locked?" {
 		return S[0].Locked ? "locked\n" : "unlocked\n"
 	} else if Verb == "style?" {
-		return (S[0].Style == CABBY ? "cabby" : "minimal") + " " + S[0].Radius.text + " " + S[0].HeaderHigh.text + "\n"
+		return (S[0].Style == CABBY ? "cabby" : (S[0].Style == DESKTOP ? "desktop" : "minimal")) + " " + S[0].Radius.text + " " + S[0].HeaderHigh.text + "\n"
 	} else if Verb == "unbind" && Rest == "all" {
 		keys.clear
 	} else if Verb == "unbind" {
@@ -5009,6 +5300,7 @@ str run_command str Line {
 				str How = ((address char)W == (address char)F ? " focused" : "") + (W[0].Floating ? " floating" : "")
 				How = How + (W[0].Fullscreen ? " fullscreen" : "") + (W[0].Borderless ? " borderless" : "") + (W[0].Headerless ? " headerless" : "")
 				How = How + (W[0].Tabbed ? " tabbed" : "") + (W[0].Hidden ? " hidden" : "")
+				How = How + (W[0].Minimised ? " minimised" : "") + (W[0].Filled ? " filled" : "")
 				Out = Out + app_id(W) + " " + W[0].Workspace.text + " " + Where + How + "\n"
 			}
 		}
@@ -5167,8 +5459,8 @@ int main int Argc, str Argv[] {
 	}
 	if Argc == 3 && Argv[1] == "--print-config" {
 		// what a first config would be, in a style, on this computer (written nowhere)
-		if Argv[2] != "minimal" && Argv[2] != "cabby" {
-			stderr println "cabpatch --print-config minimal|cabby"
+		if !config.is_style(Argv[2]) {
+			stderr println "cabpatch --print-config minimal|cabby|desktop"
 			return 2
 		}
 		print config.starter(Argv[2])
@@ -5176,8 +5468,8 @@ int main int Argc, str Argv[] {
 	}
 	if Argc == 3 && Argv[1] == "--new-config" {
 		// a new config.cby in a style, the old one kept
-		if Argv[2] != "minimal" && Argv[2] != "cabby" {
-			stderr println "cabpatch --new-config minimal|cabby"
+		if !config.is_style(Argv[2]) {
+			stderr println "cabpatch --new-config minimal|cabby|desktop"
 			return 2
 		}
 		return config.write_new(Argv[2]) ? 0 : 1
@@ -5196,12 +5488,12 @@ int main int Argc, str Argv[] {
 				Style = Argv[i + 1].copy
 			}
 		} else if i == 1 || (Argv[i - 1] != "-s" && Argv[i - 1] != "-c" && Argv[i - 1] != "--style") {
-			stderr println "cabpatch [-c config.cby] [-s command] [--style minimal|cabby] | cabpatch --new-config minimal|cabby | cabpatch --print-config minimal|cabby | cabpatch msg command | cabpatch --version"
+			stderr println "cabpatch [-c config.cby] [-s command] [--style minimal|cabby|desktop] | cabpatch --new-config STYLE | cabpatch --print-config STYLE | cabpatch msg command | cabpatch --version"
 			return 2
 		}
 	}
-	if Style.length > 0 && Style != "minimal" && Style != "cabby" {
-		stderr println "cabpatch: --style minimal or --style cabby"
+	if Style.length > 0 && !config.is_style(Style) {
+		stderr println "cabpatch: --style minimal, cabby or desktop"
 		return 2
 	}
 	// (a first config is asked for now, before the screen's taken)

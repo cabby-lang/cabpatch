@@ -1,0 +1,115 @@
+// config.cby -- Cabpatch's settings, in Desktop style: Cabby style's look
+// (cabbar along the top, round windows with titles in its look, animations,
+// a wallpaper), but windows floating and overlapping, as on a desktop: each
+// with – (put away), □ (fill the screen; or a double click on its title) and
+// ✕; dragged by its title, resized by its edges.
+//
+// A Cabby program: Cabpatch runs it each time it starts, and again on
+// Alt+Shift+r (or `cabpatch msg reload`). cabpatch.cby, beside it, is
+// written by Cabpatch: it's the list of what a setting can be. For another
+// style, `cabpatch --new-config cabby` (or minimal) writes that one (this
+// one kept as config.cby.old).
+
+use local cabpatch
+
+// (cabbar, running, shows them at once when told; without it, one
+// starts on its own)
+const str PROGRAMS = "tell launcher else spawn cabbar launcher"
+const str SESSION = "tell session else spawn cabbar session"
+
+int main {
+	// ---- accessibility: a screen reader (Orca), programs readable by it,
+	// a sound when the desktop's ready, nothing moving. First, so what's
+	// started below is readable.
+	cabpatch.accessibility false
+
+	// ---- the keys go to the window clicked (true: the one the pointer moves into)
+	cabpatch.focus_follows_mouse false
+
+	// ---- the mouse, the touchpad and the cursor (Cabsettings' Typing and mouse page)
+	// cabpatch.mouse_speed 0.0            // (-1 slowest to 1 fastest)
+	// cabpatch.natural_scrolling true
+	// cabpatch.tap_to_click true
+	// cabpatch.cursor "Adwaita", 32
+
+	// ---- looks
+	// (the colours: a light scheme, then a dark one, the control centre's Dark
+	// style choosing which shows. Dark ones: "mocha" (Catppuccin's, Cabby
+	// style's own), "graphite" (the Mac's), "slate" (GNOME's), "i3"; the light
+	// one: "daylight" (the Mac's). One alone: always that one.)
+	cabpatch.scheme "daylight", "mocha"
+	cabpatch.style "desktop"
+	cabpatch.corners 10
+	cabpatch.animations 160            // (windows slide and fade in; workspaces slide)
+	cabpatch.opacity 0.96              // (a little see-through: 1.0 for solid)
+	cabpatch.unfocused_opacity 0.92
+	cabpatch.menu_fade 0.3             // (windows faded while a menu's open, so it stands out: 1.0 for not)
+	cabpatch.gap 10
+	cabpatch.border 2
+	// (a window a rule tiles ("tile"), or one turned to tiling (Super+Shift+space), tiles so)
+	cabpatch.layout "smart"
+	cabpatch.smart_gaps true
+	// (a part of the scheme's colours changed: "background" (the desktop),
+	// "border", "focused" (the focused window's border), "header")
+	// cabpatch.color "focused", "#89b4fa"
+	// the look CabRider, Cabemu and the other Cabby programs are drawn with is
+	// this style's; a line like this changes it (see cabpatch.cby's cabpatch.look)
+	// cabpatch.look "accent", "#f5c2e7"
+
+	str Terminal = "foot"         // (the one found on this computer, below)
+	// @THIS COMPUTER@
+
+	// ---- keys: Super with each (Alt, and Ctrl, being the programs')
+	str Mod = "Super"
+	cabpatch.unbind_all
+	cabpatch.drag Mod             // held, the mouse moves (left) or resizes (right) a window from anywhere in it
+	cabpatch.bind Mod + "+Return", "spawn " + Terminal
+	cabpatch.bind Mod + "+q", "close"
+	cabpatch.bind "Alt+F4", "close"
+	cabpatch.bind Mod + "+Shift+e", SESSION
+	cabpatch.bind Mod + "+space", PROGRAMS
+	cabpatch.bind Mod + "+d", PROGRAMS
+	cabpatch.bind Mod + "+e", "spawn cabrider"
+	cabpatch.bind Mod + "+Shift+h", "tell keys else spawn cabbar keys"
+	cabpatch.bind Mod + "+l", "lock"
+	// (the windows in turn, those put away too)
+	cabpatch.bind "Alt+Tab", "cycle"
+	cabpatch.bind "Alt+Shift+Tab", "cycle prev"
+	// (the workspaces side by side, a picture of each: the arrows and Enter)
+	cabpatch.bind Mod + "+Tab", "tell overview"
+	cabpatch.bind Mod + "+c", "tell control"
+	cabpatch.bind Mod + "+n", "tell bell"
+	cabpatch.bind Mod + "+Shift+r", "reload"
+	// (a window filling the screen, or back; put away; full screen; tiled instead)
+	cabpatch.bind Mod + "+Up", "fill"
+	cabpatch.bind Mod + "+Down", "minimise"
+	cabpatch.bind Mod + "+f", "fullscreen"
+	cabpatch.bind Mod + "+Shift+space", "float"
+	for N in 1 to 10 {
+		str Key = N == 10 ? "0" : N.text
+		cabpatch.bind Mod + "+" + Key, "workspace " + N.text
+		cabpatch.bind Mod + "+Shift+" + Key, "move " + N.text
+	}
+	cabpatch.bind Mod + "+period", "screen next"
+	cabpatch.bind Mod + "+comma", "screen prev"
+	cabpatch.bind Mod + "+Shift+period", "move screen next"
+	cabpatch.bind Mod + "+Shift+comma", "move screen prev"
+
+	// ---- programs' windows
+	// (the Cabby programs drawn with Cabpatch's title, as every window is here,
+	// to be dragged by: "borderless headerless" for their own cards instead)
+	cabpatch.rule "cabrider-chooser", "float"   // (CabRider choosing a file for another program: over it)
+	cabpatch.rule "cabview", "borderless"       // (Cabview, the photo viewer: the picture to the edges)
+	cabpatch.rule "floating_terminal", "float"
+	// (a program on a workspace of its own: its windows open there, wherever
+	// you are; "workspace 3 follow" takes you there too)
+	// cabpatch.rule "firefox", "workspace 3"
+
+	// ---- programs started with it (once: not again when it reloads): the
+	// bar, its notifications too
+	cabpatch.spawn_once "cabbar"
+	// (the desktop portal's half that's Cabpatch's: other programs' file
+	// choosers CabRider, and their colours the scheme's)
+	cabpatch.spawn_once "cabpatch-portal"
+	return 0
+}

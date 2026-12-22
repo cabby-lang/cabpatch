@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Cabpatch (Desktop style)
+Comment=Cabpatch, the Wayland window manager written in Cabby, as a desktop: windows floating and overlapping, each with its title, minimise, fill and close
+Exec=cabpatch --style desktop
+Type=Application
+DesktopNames=cabpatch
