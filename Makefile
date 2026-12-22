@@ -95,17 +95,17 @@ $(INCLUDE)/wlr-layer-shell-unstable-v1-protocol.h: protocols/wlr-layer-shell-uns
 	$(SCANNER) server-header $< $@
 
 # config/cabpatch.cby (the settings' functions), and config/minimal.cby and
-# config/cabby.cby (the first settings, in either style), kept in Cabpatch
+# config/cabby.cby and config/desktop.cby (the first settings, in each style), kept in Cabpatch
 # as text, to write beside a config
 EMBED = awk -v name=$(1) 'BEGIN { printf "str embedded.%s {\n\treturn \"", name } \
 	{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); printf "%s\\n", $$0 } \
 	END { printf "\"\n}\n\n" }' $(2)
 
-$(BUILD)/embedded.cby: config/cabpatch.cby config/minimal.cby config/cabby.cby Makefile
+$(BUILD)/embedded.cby: config/cabpatch.cby config/minimal.cby config/cabby.cby config/desktop.cby Makefile
 	mkdir -p $(BUILD)
 	{ echo "// written by make, from config/: change those"; echo; \
 	  $(call EMBED,helper,config/cabpatch.cby); $(call EMBED,minimal,config/minimal.cby); \
-	  $(call EMBED,cabby,config/cabby.cby); } > $@
+	  $(call EMBED,cabby,config/cabby.cby); $(call EMBED,desktop,config/desktop.cby); } > $@
 
 # what differs between wlroots' versions, as Cabby code: 0.19 and newer
 # want a buffer of the program's own let go of by the program
@@ -149,9 +149,10 @@ bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell
 
 check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)/xwayland.cby
 	$(CABBY) --check src/cabpatch.cby
-	cp config/cabpatch.cby config/minimal.cby config/cabby.cby $(BUILD)/
+	cp config/cabpatch.cby config/minimal.cby config/cabby.cby config/desktop.cby $(BUILD)/
 	$(CABBY) --check $(BUILD)/minimal.cby
 	$(CABBY) --check $(BUILD)/cabby.cby
+	$(CABBY) --check $(BUILD)/desktop.cby
 	$(CABBY) --check portal/portal.cby
 	$(CABBY) --style portal/portal.cby
 
@@ -176,6 +177,7 @@ test: cabpatch cabpatch-portal
 	tests/look.sh ./cabpatch
 	tests/smart.sh ./cabpatch
 	tests/tabs.sh ./cabpatch
+	tests/desktop.sh ./cabpatch
 	STYLE=minimal tests/suite.sh ./cabpatch
 	STYLE=cabby tests/suite.sh ./cabpatch
 	STYLE=minimal BARE=1 tests/suite.sh ./cabpatch
@@ -189,6 +191,7 @@ install: cabpatch cabpatch-portal
 	install -Dm644 $(BUILD)/portal.service $(DESTDIR)$(PREFIX)/share/dbus-1/services/org.freedesktop.impl.portal.desktop.cabpatch.service
 	install -Dm644 cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch.desktop
 	install -Dm644 cabpatch-minimal.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
+	install -Dm644 cabpatch-desktop.desktop $(DESTDIR)$(SESSIONS)/cabpatch-desktop.desktop
 	install -Dm644 data/cabpatch-portals.conf $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf
 	install -Dm644 data/xdpw-cabpatch $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
 	@# (Cabby's keyboards, where xkbcommon looks besides its own: any program, and Sway, can have them)
@@ -196,7 +199,7 @@ install: cabpatch cabpatch-portal
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch-portal $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/portals/cabpatch.portal $(DESTDIR)$(PREFIX)/share/dbus-1/services/org.freedesktop.impl.portal.desktop.cabpatch.service
-	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
+	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop $(DESTDIR)$(SESSIONS)/cabpatch-desktop.desktop
 	rm -f $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
 	rm -f $(DESTDIR)/etc/xkb/symbols/cabby
 

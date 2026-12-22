@@ -56,6 +56,7 @@ jobs:
           test -x installed/usr/local/bin/cabpatch
           test -f installed/usr/share/wayland-sessions/cabpatch.desktop
           test -f installed/usr/share/wayland-sessions/cabpatch-minimal.desktop
+          test -f installed/usr/share/wayland-sessions/cabpatch-desktop.desktop
       - name: Tiling
         run: cabby tests/tiling.cby | diff -u tests/tiling.expected -
       - name: Run it, with no screen

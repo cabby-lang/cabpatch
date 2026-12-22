@@ -38,10 +38,33 @@ static str folder_of const str &Path {
 	return Slash == 0 ? "/" : Path[0 to Slash - 1]
 }
 
-// the first settings, in a style: "minimal" or "cabby", with what's this
-// computer's worked out and written in (config.this_computer)
+// whether a style's one of Cabpatch's: "minimal", "cabby" or "desktop"
+bool config.is_style const str &Style {
+	return Style == "minimal" || Style == "cabby" || Style == "desktop"
+}
+
+// a style's first config, as Cabpatch keeps it
+str config.template const str &Style {
+	if Style == "cabby" {
+		return embedded.cabby
+	} else if Style == "desktop" {
+		return embedded.desktop
+	}
+	return embedded.minimal
+}
+
+// the style a config's text is written in (by its cabpatch.style line)
+str config.style_in const str &Text {
+	if Text.contains "cabpatch.style \"desktop\"" {
+		return "desktop"
+	}
+	return Text.contains("cabpatch.style \"cabby\"") ? "cabby" : "minimal"
+}
+
+// the first settings, in a style: "minimal", "cabby" or "desktop", with
+// what's this computer's worked out and written in (config.this_computer)
 str config.starter const str &Style {
-	str Template = Style == "cabby" ? embedded.cabby : embedded.minimal
+	str Template = config.template Style
 	return Template.replace "\t// @THIS COMPUTER@\n", config.this_computer(Style)
 }
 
@@ -212,7 +235,7 @@ str config.this_computer const str &Style {
 	Out.add "\tcabpatch.idle 600, \"screens off\""
 	Out.add "\tcabpatch.lock_before_sleep true"
 	// the wallpaper (Cabby style): one to choose (Cabsettings' Background page)
-	if Style == "cabby" {
+	if Style != "minimal" {
 		Out.add "\t// cabpatch.spawn_once \"cabbar wallpaper ~/Pictures/wallpaper.jpg\""
 	}
 	return Out.join("\n") + "\n"
@@ -221,7 +244,7 @@ str config.this_computer const str &Style {
 // which style a first config is in: Style if it's given, else asked
 // (started from a terminal), else the minimal one
 str config.choose_style const str &Style {
-	if Style == "minimal" || Style == "cabby" {
+	if config.is_style Style {
 		return Style.copy
 	}
 	if isatty(0) != 1 {
@@ -236,10 +259,13 @@ str config.choose_style const str &Style {
 	println "  2  Cabby style  cabbar (its launcher, control centre and notifications),"
 	println "                  round windows with titles in its look, animations, and"
 	println "                  your wallpaper"
+	println "  3  Desktop      Cabby style's look, but windows floating and overlapping,"
+	println "                  as on a Mac or Windows: dragged by their titles, resized"
+	println "                  by their edges, put away and filled from their buttons"
 	println ""
-	println "(cabpatch --new-config minimal or cabby changes it later.)"
+	println "(cabpatch --new-config minimal, cabby or desktop changes it later.)"
 	while true {
-		print "1 or 2? "
+		print "1, 2 or 3? "
 		if end_of_input {
 			return "minimal"
 		}
@@ -248,6 +274,8 @@ str config.choose_style const str &Style {
 			return "minimal"
 		} else if Answer == "2" || Answer.lower.starts_with("cabby") {
 			return "cabby"
+		} else if Answer == "3" || Answer.lower.starts_with("desktop") {
+			return "desktop"
 		}
 	}
 }
@@ -395,8 +423,8 @@ bool config.update const str &Path {
 		return false
 	}
 	str Text = files.read Path
-	str Style = Text.contains("cabpatch.style \"cabby\"") ? "cabby" : "minimal"
-	str Template = Style == "cabby" ? embedded.cabby : embedded.minimal
+	str Style = config.style_in Text
+	str Template = config.template Style
 	str Added = ""
 	// (the rules and programs added before: not again)
 	str GivenFile = folder + "/added"
@@ -480,7 +508,7 @@ bool config.update const str &Path {
 // Style ("": asked)
 // the style a config is written in (by its cabpatch.style line)
 str config.style_of const str &Path {
-	return files.read(Path).contains("cabpatch.style \"cabby\"") ? "cabby" : "minimal"
+	return config.style_in files.read(Path)
 }
 
 // The config to run, made ready: the usual one (config.cby), updated with

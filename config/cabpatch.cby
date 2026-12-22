@@ -116,8 +116,9 @@ void cabpatch.unbind_all {
 }
 
 // how windows look: "minimal" (square, and each program draws its own
-// title, as in a fresh Sway) or "cabby" (round corners, and a title in
-// cabbar's look, drawn by Cabpatch)
+// title, as in a fresh Sway), "cabby" (round corners, and a title in
+// cabbar's look, drawn by Cabpatch) or "desktop" (as cabby, but windows
+// floating, with – and □ beside the ✕)
 void cabpatch.style const str &Which {
 	set "style " + Which
 }
@@ -281,7 +282,7 @@ void cabpatch.accessibility bool On {
 
 // whether accessibility's on
 bool cabpatch.accessible {
-	return cabpatch.run("accessibility?").starts_with("on")
+	return cabpatch.run("accessibility?").starts_with "on"
 }
 
 // how opaque windows are: 1.0 solid, 0.95 a little see-through (the
