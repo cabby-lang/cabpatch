@@ -34,7 +34,8 @@ int main {
 	// ---- looks
 	// (the colours: a light scheme, then a dark one, chosen between by
 	// `cabpatch msg dark on|off|toggle`. Dark ones: "i3" (minimal's own),
-	// "mocha", "graphite", "slate"; the light one: "daylight". One alone:
+	// "mocha", "graphite", "slate"; light ones: "daylight", "silver",
+	// "latte", "paper". One alone:
 	// always that one.)
 	cabpatch.scheme "daylight", "i3"
 	cabpatch.style "minimal"
