@@ -352,6 +352,24 @@ static bool literal const str &Line {
 
 // settings there can be many of (a key bound, a rule, a program
 // started), not added: yours are yours
+// a rule's or a program's line, by what it's for: `cabpatch.rule
+// "cabrider-chooser"`, `cabpatch.spawn_once "cabpatch-portal"` ("" for other settings)
+static str named_head const str &Name, const str &Line {
+	if Name != "rule" && Name != "spawn_once" {
+		return ""
+	}
+	str T = Line.trim
+	long Comment = T.find "//"
+	if Comment > 0 {
+		T = T[0 to Comment - 1].trim
+	}
+	long Comma = T.find ","
+	if Name == "rule" && Comma > 0 {
+		T = T[0 to Comma - 1].trim
+	}
+	return T
+}
+
 static bool many const str &Name {
 	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "output_rotation", "color", "keyboard", "idle"}
 	for M in Many {
@@ -380,6 +398,12 @@ bool config.update const str &Path {
 	str Style = Text.contains("cabpatch.style \"cabby\"") ? "cabby" : "minimal"
 	str Template = Style == "cabby" ? embedded.cabby : embedded.minimal
 	str Added = ""
+	// (the rules and programs added before: not again)
+	str GivenFile = folder + "/added"
+	list str Given
+	if files.exists GivenFile {
+		Given = files.read(GivenFile).split "\n"
+	}
 	list str Said        // (the comment lines just before a setting: what's said of it)
 	list str Names
 	for Line in Template.split "\n" {
@@ -389,13 +413,21 @@ bool config.update const str &Path {
 			continue
 		}
 		str Name = setting_of Line
-		if Name.length > 0 && !many(Name) && !sets(Text, Name) && literal(Line) {
+		// (a program's rule, or a program started with it, that's new: added
+		// once, by the program's name, so one taken out isn't put back)
+		str Head = named_head Name, Line
+		bool NewNamed = Head.length > 0 && !Text.contains(Head) && !Given.contains(Head)
+		if Name.length > 0 && literal(Line) && (NewNamed || (!many(Name) && !sets(Text, Name))) {
+			str Key = Head.length > 0 ? Head.copy : Name.copy
 			bool Twice = false
 			for N in Names {
-				Twice = Twice || N == Name
+				Twice = Twice || N == Key
 			}
 			if !Twice {
-				Names.add Name.copy
+				Names.add Key.copy
+				if Head.length > 0 {
+					Given.add Head.copy
+				}
 				for Comment in Said {
 					// (a section's heading, "// ---- looks", isn't this one's)
 					if !Comment.trim.starts_with "// ----" {
@@ -434,6 +466,10 @@ bool config.update const str &Path {
 	files.write Path, Updated else {
 		println "cabpatch: can't add the new settings to", Path
 		return false
+	}
+	// (the rules and programs added, remembered: taken out, they stay out)
+	files.write GivenFile, Given.join("\n") + "\n" else {
+		println "cabpatch: can't write", GivenFile
 	}
 	println "cabpatch: new settings added to your config.cby: " + Names.join(", ") + " (the one before kept as config.cby.before-update)"
 	return true
