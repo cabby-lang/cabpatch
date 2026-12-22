@@ -34,8 +34,9 @@ int main {
 	// ---- looks
 	// (the colours: a light scheme, then a dark one, the control centre's Dark
 	// style choosing which shows. Dark ones: "mocha" (Catppuccin's, Cabby
-	// style's own), "graphite" (the Mac's), "slate" (GNOME's), "i3"; the light
-	// one: "daylight" (the Mac's). One alone: always that one.)
+	// style's own), "graphite" (the Mac's), "slate" (GNOME's), "i3"; light
+	// ones: "daylight" (the Mac's), "silver" (the Mac's greys), "latte"
+	// (Catppuccin's), "paper" (GNOME's). One alone: always that one.)
 	cabpatch.scheme "daylight", "mocha"
 	cabpatch.style "cabby"
 	cabpatch.corners 6

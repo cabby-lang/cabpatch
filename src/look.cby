@@ -177,7 +177,7 @@ int DarkStyle = -1          // the dark one shown (1) or the light (0); -1: not 
 
 // the schemes there are, light ones first
 list str look.schemes {
-	list str Out = {"daylight", "mocha", "graphite", "slate", "i3"}
+	list str Out = {"daylight", "silver", "latte", "paper", "mocha", "graphite", "slate", "i3"}
 	return Out
 }
 
@@ -186,7 +186,7 @@ bool look.is_scheme const str &Name {
 }
 
 bool look.scheme_is_light const str &Name {
-	return Name == "daylight"
+	return Name == "daylight" || Name == "silver" || Name == "latte" || Name == "paper"
 }
 
 // a scheme's colours for the programs' look, a line each
@@ -194,6 +194,15 @@ str look.scheme_colors const str &Name {
 	if Name == "daylight" {
 		// the Mac's light colours
 		return "background #ececef\ncard #ffffff\nfield #f5f5f7\nborder #d1d1d6\nbutton #ebebf0\ntrack #d1d1d6\ntext #1d1d1f\nsubtext #6e6e73\nfaint #aeaeb2\naccent #007aff\non_accent #ffffff\ngood #248a3d\nneeds_you #c55300\ndanger #d70015\nwarm #a27100\n"
+	} else if Name == "silver" {
+		// the Mac's light greys, its graphite accent
+		return "background #d9d9dc\ncard #f2f2f4\nfield #ffffff\nborder #c4c4c9\nbutton #e3e3e7\ntrack #c7c7cc\ntext #1c1c1e\nsubtext #636366\nfaint #a1a1a6\naccent #6e6e73\non_accent #ffffff\ngood #248a3d\nneeds_you #c55300\ndanger #d70015\nwarm #a27100\n"
+	} else if Name == "latte" {
+		// Catppuccin Latte: Mocha's light one
+		return "background #dce0e8\ncard #eff1f5\nfield #e6e9ef\nborder #ccd0da\nbutton #ccd0da\ntrack #bcc0cc\ntext #4c4f69\nsubtext #6c6f85\nfaint #9ca0b0\naccent #1e66f5\non_accent #eff1f5\ngood #40a02b\nneeds_you #fe640b\ndanger #d20f39\nwarm #df8e1d\n"
+	} else if Name == "paper" {
+		// GNOME's light colours
+		return "background #deddda\ncard #ffffff\nfield #f6f5f4\nborder #d5d3cf\nbutton #ebebeb\ntrack #d5d3cf\ntext #241f31\nsubtext #5e5c64\nfaint #9a9996\naccent #3584e4\non_accent #ffffff\ngood #26a269\nneeds_you #c64600\ndanger #c01c28\nwarm #9c6e03\n"
 	} else if Name == "graphite" {
 		// the Mac's dark colours
 		return "background #1e1e1e\ncard #2c2c2e\nfield #3a3a3c\nborder #48484a\nbutton #3a3a3c\ntrack #48484a\ntext #f5f5f7\nsubtext #98989d\nfaint #636366\naccent #0a84ff\non_accent #ffffff\ngood #30d158\nneeds_you #ff9f0a\ndanger #ff453a\nwarm #ffd60a\n"
@@ -213,6 +222,12 @@ list str look.scheme_frame const str &Name {
 	list str Out
 	if Name == "daylight" {
 		Out = {"#c9d2dc", "#d1d1d6", "#007aff", "#ffffff"}
+	} else if Name == "silver" {
+		Out = {"#b8bbc1", "#c4c4c9", "#6e6e73", "#f2f2f4"}
+	} else if Name == "latte" {
+		Out = {"#ccd0da", "#bcc0cc", "#1e66f5", "#eff1f5"}
+	} else if Name == "paper" {
+		Out = {"#c0bfbc", "#d5d3cf", "#3584e4", "#ffffff"}
 	} else if Name == "graphite" {
 		Out = {"#121214", "#48484a", "#0a84ff", "#2c2c2e"}
 	} else if Name == "slate" {

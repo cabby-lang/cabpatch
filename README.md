@@ -426,9 +426,11 @@ seconds, as they're running.
 program's look): the first scheme for the light style, the second for the
 dark, and the control centre's **Dark style** tile (or `cabpatch msg dark
 on|off|toggle`) chooses which shows, remembered for next time. The schemes:
-"daylight" (light, from the Mac's), "mocha" (Catppuccin's, Cabby style's
-own), "graphite" (dark, from the Mac's), "slate" (dark, from GNOME's) and
-"i3" (minimal's own). Given one scheme alone, it's always that one. A scheme
+light, "daylight" (from the Mac's), "silver" (the Mac's light greys, with
+its graphite accent), "latte" (Catppuccin's light one, Mocha's other half)
+and "paper" (from GNOME's); dark, "mocha" (Catppuccin's, Cabby style's
+own), "graphite" (from the Mac's), "slate" (from GNOME's) and "i3"
+(minimal's own). Given one scheme alone, it's always that one. A scheme
 is colours only: the style keeps its shapes. `cabpatch.color` and
 `cabpatch.look` lines still change a part of it. Other programs are told
 whether it's light or dark too (GTK's `color-scheme` setting, which GTK

@@ -64,10 +64,19 @@ grep -q '^card #1e1e2e$' "$LOOK" || fail "toggled back to dark: $(grep '^card' "
 msg scheme slate >/dev/null
 msg dark off >/dev/null
 grep -q '^accent #3584e4$' "$LOOK" || fail "a scheme alone, dark or not: $(grep '^accent' "$LOOK")"
-msg scheme nonesuch | grep -q '^scheme daylight|mocha' || fail "a scheme that isn't one: told which there are"
+msg scheme nonesuch | grep -q '^scheme daylight|silver|latte|paper|mocha' || fail "a scheme that isn't one: told which there are"
+# the light ones besides daylight: silver (the Mac's greys), latte, paper
+msg scheme silver mocha >/dev/null
+msg dark off >/dev/null
+grep -q '^card #f2f2f4$' "$LOOK" && grep -q '^accent #6e6e73$' "$LOOK" || fail "silver: the look's: $(grep '^card\|^accent' "$LOOK")"
+msg "dark?" | grep -q '^off silver mocha$' || fail "silver, light: $(msg 'dark?')"
+msg scheme latte mocha >/dev/null
+grep -q '^card #eff1f5$' "$LOOK" || fail "latte: $(grep '^card' "$LOOK")"
+msg scheme paper mocha >/dev/null
+grep -q '^accent #3584e4$' "$LOOK" && grep -q '^card #ffffff$' "$LOOK" || fail "paper: $(grep '^card\|^accent' "$LOOK")"
 msg dark on >/dev/null
 msg scheme daylight mocha >/dev/null
-echo "ok   colour schemes: a light one and a dark one, the dark style choosing (kept), the style's shapes kept"
+echo "ok   colour schemes: a light one and a dark one, the dark style choosing (kept), the style's shapes kept; silver, latte and paper"
 msg keys | grep -q '^Alt+Return spawn' || fail "the config's keys (Alt, as in Sway): $(msg keys | head -3)"
 ! msg keys | grep -q '^Super+Return' || fail "unbind_all: Cabpatch's own keys gone: $(msg keys | grep Super | head -3)"
 msg keys | grep -q '^Alt+0 workspace 10$' || fail "Alt+0: workspace 10: $(msg keys | grep workspace | tail -2)"
