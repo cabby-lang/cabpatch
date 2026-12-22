@@ -1960,14 +1960,17 @@ void frame address window W, int Width, int Height, int B {
 	int Ends = R > 0 ? R : B          // (where the side edges stop, at the bottom)
 	// the top edge: none under a header
 	wlr_scene_node_set_enabled addresses.of(W[0].Top[0].Node), !Header
-	wlr_scene_rect_set_size W[0].Top, Width - 2 * R, B
+	// (never less than nothing: wlroots stops Cabpatch for a size below 0)
+	int Across = clamped Width - 2 * R, 0, 1 << 20
+	wlr_scene_rect_set_size W[0].Top, Across, B
 	wlr_scene_node_set_position addresses.of(W[0].Top[0].Node), R, 0
-	wlr_scene_rect_set_size W[0].Bottom, Width - 2 * R, B
+	wlr_scene_rect_set_size W[0].Bottom, Across, B
 	wlr_scene_node_set_position addresses.of(W[0].Bottom[0].Node), R, Height - B
 	int SideFrom = Header ? Top : (R > 0 ? R : B)
-	wlr_scene_rect_set_size W[0].Left, B, Height - SideFrom - Ends
+	int Down = clamped Height - SideFrom - Ends, 0, 1 << 20
+	wlr_scene_rect_set_size W[0].Left, B, Down
 	wlr_scene_node_set_position addresses.of(W[0].Left[0].Node), 0, SideFrom
-	wlr_scene_rect_set_size W[0].Right, B, Height - SideFrom - Ends
+	wlr_scene_rect_set_size W[0].Right, B, Down
 	wlr_scene_node_set_position addresses.of(W[0].Right[0].Node), Width - B, SideFrom
 	// the corners (the top two under a header are its own)
 	for i in 4 {
@@ -2680,7 +2683,8 @@ bool fixed_size address window W {
 void float_new address window W {
 	W[0].Floating = true
 	wlr_node_reparent W
-	wlr_box Room = room_of S[0].Active
+	room_of S[0].Active
+	wlr_box Room = S[0].Box
 	int B = W[0].Borderless ? 0 : S[0].Border
 	int Width = 0
 	int Height = 0
@@ -2722,6 +2726,7 @@ void float_new address window W {
 	int Y = Room.Y + (Room.Height - Height) / 2 + Step
 	X = clamped X, Room.X, Room.X + Room.Width - Width
 	Y = clamped Y, Room.Y, Room.Y + Room.Height - Height
+	println "cabpatch: floating,", app_id(W), X, Y, Width, Height
 	place W, X, Y, Width, Height
 }
 
@@ -2732,18 +2737,20 @@ int clamped int N, int Low, int High {
 	return N < Low ? Low : (N > High ? High : N)
 }
 
-// a screen's room for windows: itself less the bars (all of it, without them)
-wlr_box room_of address output O {
-	wlr_box R
+// a screen's room for windows, put in S.Box: itself less the bars (all of
+// it, without them)
+void room_of address output O {
 	if O.is_none {
-		wlr_output_layout_get_box S[0].OutputLayout, addresses.none, addresses.of(R)
-		return R
+		wlr_output_layout_get_box S[0].OutputLayout, addresses.none, addresses.of(S[0].Box)
+		return
 	}
-	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(R)
+	wlr_output_layout_get_box S[0].OutputLayout, O[0].Wlr, addresses.of(S[0].Box)
 	if O[0].Usable.Width > 0 && O[0].Usable.Height > 0 {
-		return O[0].Usable
+		S[0].Box.X = O[0].Usable.X
+		S[0].Box.Y = O[0].Usable.Y
+		S[0].Box.Width = O[0].Usable.Width
+		S[0].Box.Height = O[0].Usable.Height
 	}
-	return R
 }
 
 // a floating window filling its screen's room, or back where it was
@@ -2767,7 +2774,8 @@ void fill_window address window W {
 		W[0].BackHeight = W[0].Height
 		W[0].Filled = true
 		W[0].DrawnWidth = -1
-		wlr_box R = room_of showing(W[0].Workspace)
+		room_of showing(W[0].Workspace)
+		wlr_box R = S[0].Box
 		int G = S[0].Style == DESKTOP ? 6 : 0
 		place W, R.X + G, R.Y + G, R.Width - 2 * G, R.Height - 2 * G
 	}

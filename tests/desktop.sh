@@ -54,7 +54,10 @@ msg cycle prev >/dev/null
 echo "ok   cycle"
 
 # the mouse: two's title (B 2, the ✕ the last 32, □ the 32 before, – the 30 before that)
-click() { msg pointer "$1" "$2" >/dev/null; msg button down >/dev/null; msg button up >/dev/null; }
+# (after a moment: a window filled, or back, slides there)
+click() { sleep 0.4; msg pointer "$1" "$2" >/dev/null; msg button down >/dev/null; msg button up >/dev/null; }
+# (twice, quickly)
+twice() { sleep 0.4; for _ in 1 2; do msg pointer "$1" "$2" >/dev/null; msg button down >/dev/null; msg button up >/dev/null; done; }
 set -- $(box two)
 X=$1 Y=$2 W=$3 H=$4
 click $((X + W - 2 - 48)) $((Y + 12))
@@ -63,11 +66,9 @@ set -- $(box two)
 click $(($1 + $3 - 2 - 48)) $(($2 + 12))
 [ "$(box two)" = "$X $Y $W $H" ] || fail "□ again: back: $(box two)"
 sleep 0.5
-click $((X + 40)) $((Y + 12))
-click $((X + 40)) $((Y + 12))
+twice $((X + 40)) $((Y + 12))
 msg windows | grep -q '^two .* filled' || fail "a double click on the title fills: $(msg windows)"
 msg fill >/dev/null
-sleep 0.5
 click $((X + 40)) $((Y + 12))
 ! msg windows | grep -q '^two .* filled' || fail "one click (slowly after) doesn't: $(msg windows)"
 click $((X + W - 2 - 79)) $((Y + 12))
@@ -76,6 +77,7 @@ msg raise two >/dev/null
 echo "ok   a title's □ and –, and a double click"
 
 # the right edge, held and dragged: wider
+sleep 0.4
 set -- $(box two)
 X=$1 Y=$2 W=$3 H=$4
 msg pointer $((X + W - 1)) $((Y + H / 2)) >/dev/null
