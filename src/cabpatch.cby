@@ -5370,6 +5370,17 @@ int main int Argc, str Argv[] {
 	started "the screens on (" + outputs.length.text + ")"
 	shell.set "WAYLAND_DISPLAY", Name
 	shell.set "XDG_CURRENT_DESKTOP", "cabpatch"
+	// (Qt's programs, Anki's and mGBA's, the scheme's colours: qt6ct's or
+	// qt5ct's palette, which cabpatch-portal writes, if one's installed and
+	// nothing else is set)
+	if !shell.has "QT_QPA_PLATFORMTHEME" {
+		str Has = shell.run("command -v qt6ct || command -v qt5ct || true").trim
+		if Has.ends_with "qt6ct" {
+			shell.set "QT_QPA_PLATFORMTHEME", "qt6ct"
+		} else if Has.ends_with "qt5ct" {
+			shell.set "QT_QPA_PLATFORMTHEME", "qt5ct"
+		}
+	}
 	if !shell.has "XDG_SESSION_TYPE" {
 		shell.set "XDG_SESSION_TYPE", "wayland"
 	}
@@ -5378,7 +5389,7 @@ int main int Argc, str Argv[] {
 	// notification server; as Sway's config does. Not when it's nested in
 	// another, or headless: that one's are kept)
 	if !S[0].Session.is_none {
-		str Names = "WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY XCURSOR_THEME XCURSOR_SIZE"
+		str Names = "WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY XCURSOR_THEME XCURSOR_SIZE QT_QPA_PLATFORMTHEME"
 		process Tell
 		Tell.detach
 		Tell.start "dbus-update-activation-environment --systemd " + Names + " 2>/dev/null || dbus-update-activation-environment " + Names + " 2>/dev/null || true"

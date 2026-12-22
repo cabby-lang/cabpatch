@@ -52,7 +52,11 @@ endif
 
 SOURCES := $(wildcard src/*.cby src/*.hby) $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)/xwayland.cby
 
-all: cabpatch
+all: cabpatch cabpatch-portal
+
+# the desktop portal's half that's Cabpatch's (portal/portal.cby): needs no wlroots
+cabpatch-portal: portal/portal.cby
+	$(CABBY) -c portal/portal.cby -o $@
 
 $(INCLUDE)/xdg-shell-protocol.h:
 	mkdir -p $(INCLUDE)
@@ -148,11 +152,14 @@ check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)
 	cp config/cabpatch.cby config/minimal.cby config/cabby.cby $(BUILD)/
 	$(CABBY) --check $(BUILD)/minimal.cby
 	$(CABBY) --check $(BUILD)/cabby.cby
+	$(CABBY) --check portal/portal.cby
+	$(CABBY) --style portal/portal.cby
 
 cabpatch: bindings/wlroots.hby $(SOURCES)
 	$(CABBY) -c src/cabpatch.cby -o $@
 
-test: cabpatch
+test: cabpatch cabpatch-portal
+	tests/portal.sh ./cabpatch-portal
 	tests/run.sh ./cabpatch
 	tests/screens.sh ./cabpatch
 	tests/styles.sh ./cabpatch
@@ -172,8 +179,13 @@ test: cabpatch
 	STYLE=cabby tests/suite.sh ./cabpatch
 	STYLE=minimal BARE=1 tests/suite.sh ./cabpatch
 
-install: cabpatch
+install: cabpatch cabpatch-portal
 	install -Dm755 cabpatch $(DESTDIR)$(PREFIX)/bin/cabpatch
+	install -Dm755 cabpatch-portal $(DESTDIR)$(PREFIX)/bin/cabpatch-portal
+	install -Dm644 data/cabpatch.portal $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/portals/cabpatch.portal
+	mkdir -p $(BUILD)
+	sed 's|@BINDIR@|$(PREFIX)/bin|' data/org.freedesktop.impl.portal.desktop.cabpatch.service > $(BUILD)/portal.service
+	install -Dm644 $(BUILD)/portal.service $(DESTDIR)$(PREFIX)/share/dbus-1/services/org.freedesktop.impl.portal.desktop.cabpatch.service
 	install -Dm644 cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch.desktop
 	install -Dm644 cabpatch-minimal.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
 	install -Dm644 data/cabpatch-portals.conf $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf
@@ -182,11 +194,12 @@ install: cabpatch
 	install -Dm644 data/xkb/symbols/cabby $(DESTDIR)/etc/xkb/symbols/cabby
 
 uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch-portal $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/portals/cabpatch.portal $(DESTDIR)$(PREFIX)/share/dbus-1/services/org.freedesktop.impl.portal.desktop.cabpatch.service
 	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop
 	rm -f $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
 	rm -f $(DESTDIR)/etc/xkb/symbols/cabby
 
 clean:
-	rm -rf $(BUILD) bindings cabpatch
+	rm -rf $(BUILD) bindings cabpatch cabpatch-portal
 
 .PHONY: all bindings check test install uninstall clean

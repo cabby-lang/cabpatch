@@ -50,6 +50,29 @@ and xkbcommon that Cabpatch uses, as Cabby declarations, made by
 `cabby bind` from the headers on your computer and each place and size
 checked by clang. Then it compiles `cabpatch`.
 
+
+## Other programs, part of the suite: cabpatch-portal
+
+`cabpatch-portal` (started by the config, and by D-Bus when it's first
+asked) is the desktop's half of what other programs ask of it, through
+xdg-desktop-portal:
+
+* **Choosing files**: any program's Open and Save dialogs (Firefox, GTK's,
+  Qt's, Flatpaks) are CabRider (`cabrider --choose`).
+* **Light or dark, and the accent colour**: the look's, told again as the
+  scheme changes, so GNOME's programs and Firefox follow it.
+* **GTK's and Qt's colours**: written from the look as it changes. GTK 3
+  and 4 get them in `~/.config/gtk-3.0/gtk.css` and `gtk-4.0/gtk.css`
+  (between two lines of Cabpatch's: the rest of the file is yours). Qt's
+  programs (Anki, mGBA) get a palette for qt5ct and qt6ct, used when one
+  of them is installed (`sudo apt install qt5ct qt6ct`): Cabpatch then sets
+  `QT_QPA_PLATFORMTHEME` for the programs it starts, unless it's set
+  already.
+
+`make install` puts it where xdg-desktop-portal and D-Bus find it, and
+`cabpatch-portals.conf` says to use it in Cabpatch's session. Log out and
+back in once after installing, so the portal starts afresh.
+
 ## Installing everything
 
 Cabpatch, cabbar and CabRider find each other by their names, on the
