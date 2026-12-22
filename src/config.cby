@@ -234,8 +234,12 @@ str config.this_computer const str &Style {
 	Out.add "\tcabpatch.idle 300, \"lock\""
 	Out.add "\tcabpatch.idle 600, \"screens off\""
 	Out.add "\tcabpatch.lock_before_sleep true"
-	// the wallpaper (Cabby style): one to choose (Cabsettings' Background page)
-	if Style != "minimal" {
+	// the wallpaper (Cabby style): one to choose (Cabsettings' Background page);
+	// Desktop style's started, its icons on it
+	if Style == "desktop" {
+		// (Desktop style: started, a picture or not, as the desktop icons are on it)
+		Out.add "\tcabpatch.spawn_once \"cabbar wallpaper ~/.config/backgrounds/current_background.jpg\"   // (and the Desktop folder's icons)"
+	} else if Style != "minimal" {
 		Out.add "\t// cabpatch.spawn_once \"cabbar wallpaper ~/Pictures/wallpaper.jpg\""
 	}
 	return Out.join("\n") + "\n"

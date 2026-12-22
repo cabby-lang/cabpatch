@@ -13,6 +13,8 @@ STYLE=desktop
 grep -q 'cabpatch.style "desktop"' "$CONFIG/config.cby" || fail "--style desktop writes the Desktop config: $(head -3 "$CONFIG/config.cby")"
 cabby --check "$CONFIG/config.cby" || fail "the Desktop config checks"
 wait_until "style?" '^desktop 10 34$'
+grep -q 'spawn_once "cabbar dock"' "$CONFIG/config.cby" || fail "the Desktop config starts the dock"
+grep -q '^	cabpatch.spawn_once "cabbar wallpaper ' "$CONFIG/config.cby" || fail "the Desktop config starts the wallpaper (the icons are on it)"
 echo "ok   --style desktop: its config, and the style (corners 10, titles 34 high)"
 
 # where a window is: X Y W H

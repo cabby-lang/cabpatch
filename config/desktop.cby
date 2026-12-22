@@ -108,6 +108,8 @@ int main {
 	// ---- programs started with it (once: not again when it reloads): the
 	// bar, its notifications too
 	cabpatch.spawn_once "cabbar"
+	// (the dock along the bottom: the programs kept in it, those running, the bin)
+	cabpatch.spawn_once "cabbar dock"
 	// (the desktop portal's half that's Cabpatch's: other programs' file
 	// choosers CabRider, and their colours the scheme's)
 	cabpatch.spawn_once "cabpatch-portal"
