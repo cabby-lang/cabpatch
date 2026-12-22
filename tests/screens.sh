@@ -65,6 +65,17 @@ set -- $(msg windows | grep '^two ')
 msg workspaces | grep -q "^1 $FIRST shown 2\$" || fail "both on workspace 1: $(msg workspaces)"
 echo "ok   move screen prev"
 
+# (a bar's workspace clicked: its screen said first, the one the pointer's on;
+# the pointer stays where it is. Another screen: to its middle)
+msg pointer 40 30 >/dev/null
+msg screen "$FIRST" >/dev/null
+[ "$(msg pointer?)" = "40 30" ] || fail "screen FIRST, the pointer on it, leaves the pointer: $(msg pointer?)"
+msg screen next >/dev/null
+set -- $(msg pointer?)
+[ "$1" -ge "$WIDE" ] || fail "screen next moves the pointer there: $*"
+msg screen prev >/dev/null
+echo "ok   the pointer stays put when its own screen's chosen"
+
 case $(msg screen nowhere) in "no such screen"*) ;; *) fail "an unknown screen is answered" ;; esac
 echo "ok   an unknown screen"
 
