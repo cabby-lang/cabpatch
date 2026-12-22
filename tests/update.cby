@@ -1,0 +1,26 @@
+// A config.cby from before a rule and a program were new: updated, they're
+// added, once; taken out again, they stay out.
+use files
+use processes
+use directories
+use shell
+use local ../src/config
+
+int main {
+	str Dir = shell.get "UPDATE_DIR"
+	shell.set "XDG_CONFIG_HOME", Dir
+	directories.make Dir + "/cabpatch"
+	str Path = Dir + "/cabpatch/config.cby"
+	files.write Path, "use cabpatch\n\nint main {\n\tcabpatch.style \"cabby\"\n\tcabpatch.rule \"cabrider\", \"borderless headerless\"\n\tcabpatch.spawn_once \"cabbar\"\n\treturn 0\n}\n"
+	config.update Path
+	str Text = files.read Path
+	println "chooser's rule added:", Text.contains("cabpatch.rule \"cabrider-chooser\", \"borderless headerless float\"")
+	println "the portal added:", Text.contains("cabpatch.spawn_once \"cabpatch-portal\"")
+	println "cabrider's rule not twice:", Text.split("cabpatch.rule \"cabrider\",").length == 2
+	// taken out: not put back
+	files.write Path, Text.replace("\tcabpatch.rule \"cabrider-chooser\", \"borderless headerless float\"", "")
+	config.update Path
+	println "taken out, it stays out:", !files.read(Path).contains("cabrider-chooser\", \"borderless")
+	bool Ok = Text.contains("cabpatch.rule \"cabrider-chooser\"") && Text.contains("cabpatch.spawn_once \"cabpatch-portal\"") && Text.split("cabpatch.rule \"cabrider\",").length == 2 && !files.read(Path).contains("cabrider-chooser\", \"borderless")
+	return Ok ? 0 : 1
+}

@@ -159,6 +159,7 @@ cabpatch: bindings/wlroots.hby $(SOURCES)
 	$(CABBY) -c src/cabpatch.cby -o $@
 
 test: cabpatch cabpatch-portal
+	UPDATE_DIR=$$(mktemp -d) $(CABBY) tests/update.cby
 	tests/portal.sh ./cabpatch-portal
 	tests/run.sh ./cabpatch
 	tests/screens.sh ./cabpatch
