@@ -262,6 +262,8 @@ struct window {
 	bool Fullscreen
 	bool Borderless                      // (a rule's: no border, nor its lit edge)
 	bool Headerless                      // (a rule's: no header)
+	unsigned int SizeSerial              // (the configure that told it its size last: till it's answered, what it draws is the size before)
+	bool CheckedFixed                    // (whether it's one size has been looked at since it was shown: a splash screen's said late)
 	bool Minimised                       // (Desktop style: put away, till it's raised again, from the dock)
 	bool Filled                          // (filling its screen, floating: its own place kept to go back to)
 	int BackX
@@ -937,7 +939,7 @@ void place address window W, int X, int Y, int Width, int Height {
 		// (an X window's told where it is on the screen, as well: its menus are placed from it)
 		xwayland.configure W[0].Xw, X + B, Y + Top, Inside, Below
 	} else {
-		wlr_xdg_toplevel_set_size W[0].Toplevel, Inside, Below
+		W[0].SizeSerial = wlr_xdg_toplevel_set_size W[0].Toplevel, Inside, Below
 	}
 }
 
@@ -2833,6 +2835,41 @@ bool raise_program const str &App {
 	return true
 }
 
+// a floating Wayland window's frame made the size its program drew it
+// (its geometry), where it is; nothing if that's the size it has, or none
+void follow_own_size address window W {
+	address wlr_xdg_surface Base = W[0].Toplevel[0].Base
+	// (told a size it hasn't answered yet: what it's drawn is from before)
+	if Base[0].Current.ConfigureSerial < W[0].SizeSerial {
+		return
+	}
+	int Gw = Base[0].Current.Geometry.Width
+	int Gh = Base[0].Current.Geometry.Height
+	if Gw <= 0 || Gh <= 0 {
+		Gw = Base[0].Surface[0].Current.Width
+		Gh = Base[0].Surface[0].Current.Height
+	}
+	if Gw <= 1 || Gh <= 1 {
+		return
+	}
+	int B = border_of W
+	int Width = Gw + 2 * B
+	int Height = Gh + top_of(W, B) + B
+	if Width == W[0].Width && Height == W[0].Height {
+		return
+	}
+	// (a sliver before: put in the middle, now it has a size)
+	bool WasSliver = W[0].Width - 2 * B <= 1 || W[0].Height - top_of(W, B) - B <= 1
+	int X = W[0].X
+	int Y = W[0].Y
+	if WasSliver {
+		room_of showing(W[0].Workspace)
+		X = S[0].Box.X + (S[0].Box.Width - Width) / 2
+		Y = S[0].Box.Y + (S[0].Box.Height - Height) / 2
+	}
+	place W, X, Y, Width, Height
+}
+
 // a window floating in the middle of the screen, at its own size
 void float_in_middle address window W {
 	W[0].Floating = true
@@ -2948,6 +2985,21 @@ void on_commit address Listener, address Data {
 	} else if W[0].Opacity < 1.0 && W[0].Mapped {
 		// (a part drawn since, as a subsurface: as see-through as the rest)
 		apply_opacity W, W[0].Opacity
+	}
+	if W[0].Xw.is_none && W[0].Mapped && !W[0].Fullscreen {
+		// (a window that's said it's one size only after it was tiled, as
+		// LibreOffice's splash screen does: floating, at that size, once.
+		// Tiled, it was drawn over and over to fill its tile.)
+		if !W[0].Floating && !W[0].CheckedFixed && fixed_size(W) && rules.placement(app_id(W)) != TILES {
+			W[0].CheckedFixed = true
+			float_in_middle W
+			arrange
+		} else if W[0].Floating && !W[0].Filled && !(S[0].Grab == RESIZING && (address char)S[0].Grabbed == (address char)W) {
+			// (floating: the size it's drawn at is its own; a program that
+			// chooses its size after it's shown, as MuseScore's windows do,
+			// isn't left a sliver)
+			follow_own_size W
+		}
 	}
 	// (its own shadow, or its size, may have changed: where it's seen, again)
 	if W[0].Mapped {
