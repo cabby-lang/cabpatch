@@ -140,12 +140,12 @@ there's no one to ask, it's the minimal one):
   Mac or Windows. Each opens at its own size, a little down and along from
   the last; it's dragged by its title and resized by its edges; its title
   has – (put away: `minimise`), □ (fill the screen less the bars, or back:
-  `fill`, or a double click on the title) and ✕. Super is the modifier
-  (Alt and Ctrl being the programs'): Super+Up fills, Super+Down puts away,
-  Alt+Tab goes through the windows (`cycle`), those put away too, and
-  `raise APP` brings a program's window back (for a dock). A program a
-  rule tiles (`tile`), or one turned to tiling (Super+Shift+space), tiles
-  as in Cabby style.
+  `fill`, or a double click on the title) and ✕. The keys are Cabby
+  style's (Alt), with Desktop style's own besides: Alt+Ctrl+Up fills,
+  Alt+Ctrl+Down puts away, Alt+` goes through the windows (`cycle`),
+  those put away too, and Alt+F4 closes. `raise APP` brings a program's
+  window back (for a dock). A program a rule tiles (`tile`), or one turned
+  to tiling (Alt+Shift+space), tiles as in Cabby style.
 
 Each config is written for the computer it's on, from what's installed
 there, the Cabby programs first (a Sway config isn't read: Cabpatch's are
@@ -166,8 +166,8 @@ Install something later, and `cabpatch --new-config` writes it in;
 `cabpatch --print-config minimal` (or `cabby`) shows what it would write,
 writing nothing.
 
-The minimal and Cabby styles have the same keys: Alt as the modifier, as
-in a usual Sway config (see Keys). `./cabpatch --style minimal`, `--style
+All three styles have the same keys: Alt as the modifier, as in a usual
+Sway config (see Keys); Desktop style has a few of its own besides. `./cabpatch --style minimal`, `--style
 cabby` or `--style desktop` chooses without asking, and `./cabpatch
 --new-config minimal` (or `cabby`, or `desktop`) writes another style's
 config later, keeping yours as `config.cby.old`. Both

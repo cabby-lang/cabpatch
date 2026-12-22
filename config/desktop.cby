@@ -46,7 +46,7 @@ int main {
 	cabpatch.menu_fade 0.3             // (windows faded while a menu's open, so it stands out: 1.0 for not)
 	cabpatch.gap 10
 	cabpatch.border 2
-	// (a window a rule tiles ("tile"), or one turned to tiling (Super+Shift+space), tiles so)
+	// (a window a rule tiles ("tile"), or one turned to tiling (Alt+Shift+space), tiles so)
 	cabpatch.layout "smart"
 	cabpatch.smart_gaps true
 	// (a part of the scheme's colours changed: "background" (the desktop),
@@ -59,37 +59,61 @@ int main {
 	str Terminal = "foot"         // (the one found on this computer, below)
 	// @THIS COMPUTER@
 
-	// ---- keys: Super with each (Alt, and Ctrl, being the programs')
-	str Mod = "Super"
+	// ---- keys: Cabby style's (Alt with each; "Super" if you'd rather),
+	// and Desktop style's own: a window filling the screen, put away, the
+	// windows in turn, Alt+F4
+
+	str Mod = "Alt"
 	cabpatch.unbind_all
-	cabpatch.drag Mod             // held, the mouse moves (left) or resizes (right) a window from anywhere in it
+	cabpatch.drag Mod             // held, the mouse moves (left) or resizes (right) a window
 	cabpatch.bind Mod + "+Return", "spawn " + Terminal
-	cabpatch.bind Mod + "+q", "close"
-	cabpatch.bind "Alt+F4", "close"
+	cabpatch.bind Mod + "+Shift+q", "close"
 	cabpatch.bind Mod + "+Shift+e", SESSION
-	cabpatch.bind Mod + "+space", PROGRAMS
 	cabpatch.bind Mod + "+d", PROGRAMS
-	cabpatch.bind Mod + "+e", "spawn cabrider"
+	cabpatch.bind Mod + "+Shift+f", "spawn cabrider"
 	cabpatch.bind Mod + "+Shift+h", "tell keys else spawn cabbar keys"
-	cabpatch.bind Mod + "+l", "lock"
-	// (the windows in turn, those put away too)
-	cabpatch.bind "Alt+Tab", "cycle"
-	cabpatch.bind "Alt+Shift+Tab", "cycle prev"
+	cabpatch.bind Mod + "+Escape", "lock"
 	// (the workspaces side by side, a picture of each: the arrows and Enter)
 	cabpatch.bind Mod + "+Tab", "tell overview"
+	// (the control centre and the notifications, without the mouse: Tab, the arrows, Enter)
 	cabpatch.bind Mod + "+c", "tell control"
 	cabpatch.bind Mod + "+n", "tell bell"
 	cabpatch.bind Mod + "+Shift+r", "reload"
-	// (a window filling the screen, or back; put away; full screen; tiled instead)
-	cabpatch.bind Mod + "+Up", "fill"
-	cabpatch.bind Mod + "+Down", "minimise"
+	// (Desktop style's: a window filling the screen, or back (its □); put
+	// away, till the dock brings it back (its –); the windows in turn, those
+	// put away too; and closed, as on Windows)
+	cabpatch.bind Mod + "+Ctrl+Up", "fill"
+	cabpatch.bind Mod + "+Ctrl+Down", "minimise"
+	cabpatch.bind Mod + "+grave", "cycle"
+	cabpatch.bind Mod + "+Shift+grave", "cycle prev"
+	cabpatch.bind "Alt+F4", "close"
 	cabpatch.bind Mod + "+f", "fullscreen"
 	cabpatch.bind Mod + "+Shift+space", "float"
+	cabpatch.bind Mod + "+space", "focus toggle"
+	list str Ways = {"Left", "Down", "Up", "Right"}
+	for Way in Ways {
+		cabpatch.bind Mod + "+" + Way, "focus " + Way.lower
+		cabpatch.bind Mod + "+Shift+" + Way, "move " + Way.lower
+	}
+	// (Ctrl with the arrows: the focused window narrower or wider)
+	cabpatch.bind Mod + "+Ctrl+Left", "ratio -0.05"
+	cabpatch.bind Mod + "+Ctrl+Right", "ratio +0.05"
+	// (where the next window opens, as Sway's splith and splitv: beside the
+	// focused one, or below it; again to leave it to the layout)
+	cabpatch.bind Mod + "+b", "next right"
+	cabpatch.bind Mod + "+v", "next down"
+	cabpatch.bind Mod + "+e", "layout toggle"
+	// (tabs, as Sway's: the window and those beside it, one shown at a
+	// time; or stacked; again, a split again)
+	cabpatch.bind Mod + "+w", "tabs"
+	cabpatch.bind Mod + "+s", "stacking"
 	for N in 1 to 10 {
 		str Key = N == 10 ? "0" : N.text
 		cabpatch.bind Mod + "+" + Key, "workspace " + N.text
 		cabpatch.bind Mod + "+Shift+" + Key, "move " + N.text
 	}
+	// Cabpatch's own, which Sway hasn't: the master, and the screens
+	cabpatch.bind Mod + "+Shift+Return", "master"
 	cabpatch.bind Mod + "+period", "screen next"
 	cabpatch.bind Mod + "+comma", "screen prev"
 	cabpatch.bind Mod + "+Shift+period", "move screen next"
