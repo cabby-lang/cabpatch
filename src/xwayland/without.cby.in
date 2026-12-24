@@ -74,6 +74,9 @@ void xwayland.configure address Xs, int X, int Y, int Width, int Height {
 void xwayland.activate address Xs, bool On {
 }
 
+void xwayland.raise address Xs {
+}
+
 void xwayland.close address Xs {
 }
 

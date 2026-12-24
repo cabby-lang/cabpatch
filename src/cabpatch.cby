@@ -2699,6 +2699,9 @@ void focus address window W {
 	}
 	if !W[0].Xw.is_none {
 		xwayland.activate W[0].Xw, true
+		// (and over the program's other X windows, in X's own order: or a
+		// click on it went to one under it, as X sees them; as Sway does)
+		xwayland.raise W[0].Xw
 	} else {
 		wlr_xdg_toplevel_set_activated W[0].Toplevel, true
 	}
