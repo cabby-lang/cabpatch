@@ -73,6 +73,15 @@ static int on_ipc_ready int Fd, unsigned int Mask, address Data {
 	if Client < 0 {
 		return 0
 	}
+	// (a program that connects and says nothing, or doesn't read what's
+	// said back, is let go of after a fifth of a second: Cabpatch, and so
+	// the whole screen, never waits on one)
+	address socket_wait Wait = addresses.allocate 1
+	Wait[0].Seconds = 0
+	Wait[0].Microseconds = 200000
+	setsockopt Client, SOL_SOCKET, SO_RCVTIMEO, Wait, (unsigned int)sizeof(socket_wait)
+	setsockopt Client, SOL_SOCKET, SO_SNDTIMEO, Wait, (unsigned int)sizeof(socket_wait)
+	addresses.free Wait
 	address char Buffer = addresses.allocate 4096
 	long N = read Client, Buffer, 4095
 	if N > 0 {

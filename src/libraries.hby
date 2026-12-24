@@ -33,6 +33,15 @@ extern long write int Fd, address char Buffer, unsigned long Count
 extern int close int Fd
 extern long send int Fd, address char Buffer, unsigned long Count, int Flags
 extern int fcntl int Fd, int Command, int Argument
+// (how long a socket's read or write waits: struct timeval)
+struct socket_wait {
+	long Seconds
+	long Microseconds
+}
+extern int setsockopt int Fd, int Level, int Name, address socket_wait Value, unsigned int Length
+const int SOL_SOCKET = 1
+const int SO_RCVTIMEO = 20
+const int SO_SNDTIMEO = 21
 const int MSG_NOSIGNAL = 16384        // (a reader gone is an error, not a signal that stops Cabpatch)
 const int F_SETFL = 4
 const int O_NONBLOCK = 2048
