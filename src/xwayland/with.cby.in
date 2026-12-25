@@ -131,6 +131,13 @@ void xwayland.activate address Xs, bool On {
 	wlr_xwayland_surface_activate (address wlr_xwayland_surface)Xs, On
 }
 
+// put over the X program's other windows, in X's own order (which X goes
+// by, for where a click goes and what's shown over what): as it's focused
+void xwayland.raise address Xs {
+	address wlr_xwayland_surface Sibling = addresses.none   // (none: over every other)
+	wlr_xwayland_surface_restack (address wlr_xwayland_surface)Xs, Sibling, 0   // (XCB_STACK_MODE_ABOVE)
+}
+
 void xwayland.close address Xs {
 	wlr_xwayland_surface_close (address wlr_xwayland_surface)Xs
 }
