@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Contacts
+Exec=sh -c "echo launched contacts >> $CABHOME_LOG"
+Icon=test-contacts

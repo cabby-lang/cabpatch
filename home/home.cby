@@ -1,0 +1,1638 @@
+// home.cby -- Cabpatch Home: a phone's home screen, in Cabpatch's look,
+// in Cabby. Made as an Android app (make apk: --app-home, so it can be the
+// phone's Home); on a computer it runs too, with the desktop's own apps,
+// to try it and test it.
+//
+//	the home pages    a clock card, a card of apps, the dock: swiped
+//	                  left and right between pages
+//	swipe up          every app, A to Z, the Cabby apps first, with a box
+//	                  to find one and the letters down the side
+//	swipe down        the control centre: Wi-Fi, Bluetooth, Do not
+//	                  disturb, the torch, brightness, volume, and Android's
+//	                  own notifications and settings
+//	long press        an app's menu (App info, Take off home, Uninstall);
+//	                  on the background, arranging: an app tapped, then
+//	                  where it goes; pages added and taken away; the
+//	                  wallpaper, the style and the colours
+//	Back              what's open closed (and back to the first page)
+//
+// Its settings are kept (settings "cabhome"): the pages, the dock, the
+// wallpaper, the style and the colours. $CABHOME_TELL: what it does,
+// printed (for its tests).
+
+use gui
+use desktop
+use settings
+use look
+use files
+use directories
+use shell
+use dates
+use time
+use power
+use brightness
+use images
+use math
+use local looks
+
+const double TOP = 14.0          // the room above everything (under the phone's status bar)
+const double SIDE = 16.0
+const double TILE = 60.0         // an app's icon
+const double ROW = 98.0          // a row of apps: the icon, its name, the room under it
+const double DOCK_H = 82.0
+const long SETTLE_MS = 90        // a finger lifted (no more pans for this long): what it did, settled
+
+struct zone {
+	double X
+	double Y
+	double W
+	double H
+	str What
+	int N
+	str Id
+}
+
+struct page {
+	str Title
+	list str Ids
+}
+
+object home : gui.window {
+	gui.canvas C
+	list zone Zones
+	list desktop.app Apps
+	long AppsAt                  // when they were last asked for
+	list page Pages
+	list str Dock
+	str Wallpaper = "1"          // "1", "2", "3", or a picture's path
+	images.picture WallPic       // (the picture, read once)
+	str WallLoaded
+	str Style = "cabby"          // or "minimal"
+	str Theme = "dark"           // "light", or "desktop" (the look file's)
+	palette P
+	bool Tells
+
+	// what shows: "home", "apps", "control" or "arrange"
+	str Mode = "home"
+	int Page
+	double PageX                 // the pages' offset (0: the first; -width: the second)
+	double AppsOpen              // how far the apps are up (0 to 1)
+	double ControlOpen           // how far the control centre's down
+	// a finger drawn across: what it's doing ("pages", "apps", "close apps",
+	// "scroll", "control", "close control", "slider"), how far it's gone
+	str Gesture
+	double Gx
+	double Gy
+	double LastDx
+	double LastDy
+	long LastPan
+	str Slider                   // the slider a sideways pan moves ("brightness", "volume")
+	double Scroll                // the apps' list scrolled down
+	str Search
+	bool Typing
+	// an app's menu: for which, from where, over what
+	str MenuFor
+	double MenuX
+	double MenuY
+	double MenuIconX             // (where its icon is: drawn again over the shade)
+	double MenuIconY
+	double MenuIconSize
+	str Picked                   // arranging: the app tapped, to go where's tapped next
+	str Note                     // a word at the foot for a moment ("Couldn't open it")
+	long NoteAt
+
+	// the control centre's
+	str Wifi
+	str Bluetooth
+	bool Quiet
+	bool Torch
+	bool HasTorch
+	int Volume = -1
+	int Bright = -1
+
+	void build {
+		set_title "Cabpatch Home"
+		set_size 390, 844
+		set_margin 0
+		Tells = shell.has "CABHOME_TELL"
+		Wallpaper = settings.get "cabhome", "wallpaper", "1"
+		Style = settings.get "cabhome", "style", "cabby"
+		Theme = settings.get "cabhome", "theme", "dark"
+		P = palette_for Theme
+		refresh_apps
+		load_layout
+		tell "apps " + Apps.length.text + ", pages " + Pages.length.text + ", dock " + Dock.length.text
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_pan panned
+		C.on_hold held
+		C.set_description "Cabpatch Home"
+		// (keys, not on_text: a window taking typing itself has a phone's
+		// keyboard up from the start, over the home screen)
+		on_key keyed
+		on_focus focused
+		every time.milliseconds(16), tick
+		every time.seconds(20), now_and_then
+	}
+
+	void tell const str &Words {
+		if Tells {
+			println Words
+		}
+	}
+
+	// ---- the apps, and where they go
+
+	void refresh_apps {
+		Apps = desktop.apps
+		AppsAt = gui.now_ms
+	}
+
+	// back to the front (an app closed, Home pressed): the apps asked for
+	// again (one installed or taken off meanwhile), and the time drawn
+	void focused {
+		if has_focus {
+			refresh_apps
+			if Mode == "control" {
+				read_controls
+			}
+			C.redraw
+		}
+	}
+
+	void now_and_then {
+		C.redraw
+	}
+
+	int app_at const str &Id const {
+		for i in Apps.length {
+			if Apps[i].Id == Id {
+				return (int)i
+			}
+		}
+		return -1
+	}
+
+	// the first app with one of these names (a phone's Phone, Messages ...)
+	str app_named const list str &Names const {
+		for N in Names {
+			for A in Apps {
+				if A.Name.lower == N.lower {
+					return A.Id.copy
+				}
+			}
+		}
+		return ""
+	}
+
+	// how many apps a page's card holds: as many rows as fit
+	int per_page const {
+		double Room = (double)C.height - TOP - 110.0 - 14.0 - 48.0 - 14.0 - 22.0 - DOCK_H - 30.0
+		int Rows = (int)(Room / ROW)
+		Rows = Rows < 1 ? 1 : Rows
+		return Rows * 4
+	}
+
+	// the pages as they were kept; or, the first time, the Cabby apps on the
+	// first, the phone's everyday ones on the second, and its dock
+	void load_layout {
+		Pages.clear
+		Dock.clear
+		str Kept = settings.get "cabhome", "pages", ""
+		if Kept.length > 0 {
+			for Part in Kept.split "|" {
+				list str F = Part.split ";"
+				page Pg
+				Pg.Title = F.length > 0 ? F[0].copy : "APPS"
+				for i in F.length {
+					if i > 0 && F[i].length > 0 {
+						Pg.Ids.add F[i].copy
+					}
+				}
+				Pages.add Pg
+			}
+			for Id in settings.get("cabhome", "dock", "").split ";" {
+				if Id.length > 0 {
+					Dock.add Id.copy
+				}
+			}
+		}
+		if Pages.length > 0 {
+			return
+		}
+		page First
+		First.Title = "CABBY"
+		for A in Apps {
+			if cabby_name(A.Id).length > 0 {
+				First.Ids.add A.Id.copy
+			}
+		}
+		Pages.add First
+		page Second
+		Second.Title = "EVERYTHING ELSE"
+		list str Everyday = {"Photos", "Gallery", "Maps", "Clock", "Calculator", "Calendar", "Contacts", "Files", "Play Store", "YouTube", "Chrome", "Settings"}
+		for N in Everyday {
+			list str One = {N.copy}
+			str Id = app_named One
+			if Id.length > 0 && !Second.Ids.contains(Id) {
+				Second.Ids.add Id.copy
+			}
+		}
+		Pages.add Second
+		list str Phone = {"Phone", "Dialer"}
+		list str Messages = {"Messages", "Messaging"}
+		list str Web = {"Cabweb", "Chrome", "Firefox", "Browser"}
+		list str Camera = {"Camera"}
+		for Which in 4 {
+			str Id = Which == 0 ? app_named(Phone) : (Which == 1 ? app_named(Messages) : (Which == 2 ? app_named(Web) : app_named(Camera)))
+			if Id.length > 0 {
+				Dock.add Id.copy
+			}
+		}
+	}
+
+	void keep_layout {
+		list str Parts
+		for Pg in Pages {
+			list str F = {Pg.Title.copy}
+			for Id in Pg.Ids {
+				F.add Id.copy
+			}
+			Parts.add F.join(";")
+		}
+		settings.set "cabhome", "pages", Parts.join("|")
+		settings.set "cabhome", "dock", Dock.join(";")
+	}
+
+	// the apps on a page that are still on the phone
+	list str shown_on int Pg const {
+		list str Out
+		if Pg < 0 || Pg >= (int)Pages.length {
+			return Out
+		}
+		for Id in Pages[Pg].Ids {
+			if app_at(Id) >= 0 {
+				Out.add Id.copy
+			}
+		}
+		return Out
+	}
+
+	bool on_home const str &Id const {
+		for Pg in Pages {
+			if Pg.Ids.contains Id {
+				return true
+			}
+		}
+		return Dock.contains Id
+	}
+
+	void open_app const str &Id {
+		int I = app_at Id
+		tell "launch " + Id
+		if !desktop.launch(Id) {
+			say_note I >= 0 ? "Couldn't open " + Apps[I].Name : "Couldn't open it"
+		}
+	}
+
+	void say_note const str &Words {
+		Note = Words.copy
+		NoteAt = gui.now_ms
+		tell "note " + Words
+		C.redraw
+	}
+
+	// ---- drawing
+
+	void add_zone double X, double Y, double W, double H, const str &What, int N, const str &Id {
+		zone Z
+		Z.X = X
+		Z.Y = Y
+		Z.W = W
+		Z.H = H
+		Z.What = What.copy
+		Z.N = N
+		Z.Id = Id.copy
+		Zones.add Z
+	}
+
+	str font const str &Face, double Points {
+		return Face + " " + ((int)(Points + 0.5)).text
+	}
+
+	void draw {
+		Zones.clear
+		double W = (double)C.width
+		double H = (double)C.height
+		draw_back W, H
+		// the pages, side by side, each as far across as it's been swiped
+		for i in Pages.length {
+			double X = (double)i * W + PageX
+			if X > -W && X < W {
+				draw_page (int)i, X, W, H
+			}
+		}
+		if Mode != "arrange" {
+			draw_dots W, H
+			draw_dock W, H
+		} else {
+			draw_arranging W, H
+		}
+		if AppsOpen > 0.001 {
+			draw_apps W, H
+		}
+		if ControlOpen > 0.001 {
+			draw_control W, H
+		}
+		if MenuFor.length > 0 {
+			draw_menu W, H
+		}
+		if Note.length > 0 && gui.now_ms - NoteAt < 2500 {
+			C.set_font font("Sans", 13.0)
+			double Tw = C.text_width(Note) + 32.0
+			C.set_color P.Edge
+			C.fill_round_rectangle (W - Tw) / 2.0, H - 140.0, Tw, 38.0, 19.0
+			C.set_color P.Text
+			C.write (W - Tw) / 2.0 + 16.0, H - 130.0, Note
+		}
+	}
+
+	void draw_back double W, double H {
+		if Wallpaper.starts_with("/") && files.exists(Wallpaper) {
+			// (a picture: as big as covers the screen, its middle shown)
+			if WallLoaded != Wallpaper {
+				WallPic = images.load Wallpaper
+				WallLoaded = Wallpaper.copy
+			}
+			double Pw = (double)WallPic.width
+			double Ph = (double)WallPic.height
+			if Pw > 0.0 && Ph > 0.0 {
+				double Scale = W / Pw > H / Ph ? W / Pw : H / Ph
+				double Fw = W / Scale
+				double Fh = H / Scale
+				C.picture_part (Pw - Fw) / 2.0, (Ph - Fh) / 2.0, Fw, Fh, 0.0, 0.0, W, H, WallPic
+				return
+			}
+		}
+		draw_wallpaper C, Wallpaper, P, W, H
+	}
+
+	// an app's icon: a Cabby app's tile (its colour, its glyph), or the
+	// app's own picture; a letter if it has neither
+	void draw_icon const str &Id, double X, double Y, double Size {
+		int I = app_at Id
+		str Name = cabby_name Id
+		str Colour = cabby_colour Name
+		str Glyph = cabby_glyph Name
+		double R = Size * 0.3
+		bool Minimal = Style == "minimal"
+		if Name.length > 0 && (Colour.length > 0 || I < 0 || Apps[I].Icon.length == 0) {
+			C.set_color Minimal || Colour.length == 0 ? P.Edge.copy : Colour
+			C.fill_round_rectangle X, Y, Size, Size, R
+			str Ink = Minimal || Colour.length == 0 ? P.Text.copy : "#1e1e2e"
+			if Glyph.length > 0 {
+				double S = Size / 2.0 / 24.0
+				C.set_color Ink
+				C.set_line_width 2.0 * S
+				C.path X + Size / 4.0, Y + Size / 4.0, S, Glyph
+			} else {
+				draw_letter I >= 0 ? Apps[I].Name : Name, X, Y, Size, Ink
+			}
+			return
+		}
+		if I >= 0 && Apps[I].Icon.length > 0 {
+			C.image_fitted X, Y, Size, Size, Apps[I].Icon
+			return
+		}
+		C.set_color P.Edge
+		C.fill_round_rectangle X, Y, Size, Size, R
+		str Ink = P.Text.copy
+		draw_letter I >= 0 ? Apps[I].Name : "?", X, Y, Size, Ink
+	}
+
+	void draw_letter const str &Name, double X, double Y, double Size, const str &Ink {
+		str L = Name.length > 0 ? Name[0 to 0].upper : "?"
+		C.set_font font("Sans Bold", Size * 0.36)
+		C.set_color Ink
+		C.write X + (Size - C.text_width(L)) / 2.0, Y + Size * 0.28, L
+	}
+
+	// an app: its icon, its name under it, a place to tap
+	void draw_tile const str &Id, double X, double Y, double W, const str &What, int N {
+		int I = app_at Id
+		double Ix = X + (W - TILE) / 2.0
+		bool Lit = Picked == Id
+		if Lit {
+			C.set_color P.Accent
+			C.set_line_width 3.0
+			C.round_rectangle Ix - 5.0, Y - 5.0, TILE + 10.0, TILE + 10.0, 22.0
+		}
+		draw_icon Id, Ix, Y, TILE
+		C.set_font font("Sans", 13.0)
+		C.set_color P.Text
+		str Name = I >= 0 ? look.fitted(C, Apps[I].Name, W - 4.0) : "?"
+		C.write X + (W - C.text_width(Name)) / 2.0, Y + TILE + 8.0, Name
+		add_zone X, Y - 4.0, W, TILE + 30.0, What, N, Id
+		int Part = C.part "button", I >= 0 ? Apps[I].Name : Id, X, Y, W, TILE + 26.0
+		if Lit {
+			C.part_detail Part, "Picked: tap where it goes"
+		}
+		// (arranging: a − to take it off home)
+		if Mode == "arrange" && What == "app" {
+			C.set_color P.Danger
+			C.fill_circle Ix + TILE - 2.0, Y + 2.0, 11.0
+			C.set_color P.OnAccent
+			C.fill_rectangle Ix + TILE - 8.0, Y + 1.0, 12.0, 2.5
+			add_zone Ix + TILE - 16.0, Y - 12.0, 28.0, 28.0, "take off", N, Id
+			C.part "button", "Take " + (I >= 0 ? Apps[I].Name : Id) + " off home", Ix + TILE - 16.0, Y - 12.0, 28.0, 28.0
+		}
+	}
+
+	void draw_card double X, double Y, double W, double H, double R {
+		if Style == "minimal" {
+			return
+		}
+		C.set_color P.Card
+		C.fill_round_rectangle X, Y, W, H, R
+		C.set_color P.Edge
+		C.set_line_width 1.0
+		C.round_rectangle X + 0.5, Y + 0.5, W - 1.0, H - 1.0, R
+	}
+
+	void draw_page int Pg, double X0, double W, double H {
+		bool Arranging = Mode == "arrange"
+		// (arranging: the page smaller, under the arranging card's words)
+		double X = X0 + SIDE
+		double Wd = W - SIDE * 2.0
+		double Y = TOP
+		if !Arranging {
+			// the clock: the time, the day, and the battery
+			draw_card X, Y, Wd, 110.0, 22.0
+			date_time Now = dates.now
+			C.set_color P.Text
+			C.set_font font("Sans Bold", 54.0)
+			C.write X + 20.0, Y + 18.0, Now.format("h:mm")
+			C.set_font font("Sans", 15.0)
+			C.set_color P.Sub
+			C.write X + 20.0, Y + 80.0, Now.format("dddd d mmmm")
+			if power.has_battery {
+				str B = power.battery_percent.text + "%" + (power.charging ? ", charging" : "")
+				C.set_font font("Sans", 13.0)
+				C.write X + Wd - 20.0 - C.text_width(B), Y + 22.0, B
+			}
+			add_zone X, Y, Wd, 110.0, "clock", 0, ""
+			C.part "button", "The time: " + Now.format("h:mm, dddd d mmmm") + ". Opens the clock", X, Y, Wd, 110.0
+			Y += 110.0 + 14.0
+		} else {
+			Y += 58.0
+		}
+		// its card of apps, four to a row
+		list str Ids = shown_on Pg
+		int Per = per_page
+		int Count = Arranging ? Per : (int)Ids.length
+		int Rows = (Count + 3) / 4
+		Rows = Rows < 1 ? 1 : Rows
+		// (arranging: the rows closer, to fit above the arranging card)
+		double RowH = ROW
+		if Arranging {
+			double Room = H - 268.0 - 12.0 - Y - 48.0 + 14.0
+			RowH = Room / (double)Rows < ROW ? Room / (double)Rows : ROW
+		}
+		double Ch = 48.0 + (double)Rows * RowH - 14.0
+		draw_card X, Y, Wd, Ch, 22.0
+		if Arranging {
+			C.set_color P.Accent
+			C.set_line_width 2.0
+			C.round_rectangle X + 1.0, Y + 1.0, Wd - 2.0, Ch - 2.0, 22.0
+		}
+		C.set_font font("Sans Bold", 12.0)
+		C.set_color P.Sub
+		C.write X + 20.0, Y + 16.0, Pages[Pg].Title
+		double Cw = (Wd - 24.0) / 4.0
+		for k in Count {
+			int K = (int)k
+			double Tx = X + 12.0 + (double)(K % 4) * Cw
+			double Ty = Y + 44.0 + (double)(K / 4) * RowH
+			if K < (int)Ids.length {
+				draw_tile Ids[K], Tx, Ty, Cw, "app", Pg * 1000 + K
+			} else {
+				// (arranging: a place an app can go)
+				C.set_color P.Dot
+				C.set_line_width 1.5
+				C.round_rectangle Tx + (Cw - TILE) / 2.0, Ty, TILE, TILE, 18.0
+				add_zone Tx, Ty, Cw, TILE + 26.0, "slot", Pg * 1000 + K, ""
+			}
+		}
+		if Ids.length == 0 && !Arranging {
+			C.set_font font("Sans", 13.0)
+			C.set_color P.Sub
+			C.write X + 20.0, Y + 52.0, "Nothing here yet: hold the background to arrange"
+		}
+	}
+
+	void draw_dots double W, double H {
+		double Y = H - 30.0 - DOCK_H - 22.0
+		double Total = (double)Pages.length * 16.0 - 8.0
+		for i in Pages.length {
+			double X = (W - Total) / 2.0 + (double)i * 16.0
+			C.set_color (int)i == Page ? P.Accent.copy : P.Dot.copy
+			C.fill_circle X + 4.0, Y + 4.0, 4.0
+			add_zone X - 4.0, Y - 10.0, 16.0, 28.0, "dot", (int)i, ""
+			C.part "button", "Page " + (i + 1).text, X - 4.0, Y - 10.0, 16.0, 28.0
+		}
+	}
+
+	void draw_dock double W, double H {
+		double Y = H - 30.0 - DOCK_H
+		double X = SIDE
+		double Wd = W - SIDE * 2.0
+		C.set_color Style == "minimal" ? "#00000000" : P.Card.copy
+		C.fill_round_rectangle X, Y, Wd, DOCK_H, 26.0
+		if Style != "minimal" {
+			C.set_color P.Edge
+			C.set_line_width 1.0
+			C.round_rectangle X + 0.5, Y + 0.5, Wd - 1.0, DOCK_H - 1.0, 26.0
+		}
+		int N = (int)Dock.length
+		double Cw = (Wd - 24.0) / 4.0
+		for i in N {
+			if i >= 4 {
+				break
+			}
+			double Ix = X + 12.0 + (double)i * Cw + (Cw - 58.0) / 2.0
+			str Id = Dock[i].copy
+			draw_icon Id, Ix, Y + 12.0, 58.0
+			add_zone Ix - 6.0, Y + 6.0, 70.0, 70.0, "dock", (int)i, Id
+			int I = app_at Id
+			C.part "button", I >= 0 ? Apps[I].Name : Id, Ix, Y + 12.0, 58.0, 58.0
+		}
+		// the hint under it
+		C.set_color P.Sub
+		C.set_line_width 2.0
+		C.path W / 2.0 - 11.0, H - 26.0, 1.0, "M3 10l8-7 8 7"
+		C.set_font font("Sans", 12.0)
+		str Hint = "Swipe up for all apps"
+		C.write (W - C.text_width(Hint)) / 2.0, H - 14.0, Hint
+	}
+
+	// ---- arranging: the page, its places, and a card of what else
+	void draw_arranging double W, double H {
+		C.set_font font("Sans", 13.0)
+		C.set_color P.Sub
+		str Words = Picked.length > 0 ? "Now tap where it goes" : "Tap an app, then where it goes"
+		C.write (W - C.text_width(Words)) / 2.0, TOP + 8.0, Words
+		// Done, at the top right
+		C.set_font font("Sans Bold", 14.0)
+		double Dw = C.text_width("Done") + 32.0
+		C.set_color P.Accent
+		C.fill_round_rectangle W - SIDE - Dw, TOP, Dw, 40.0, 14.0
+		C.set_color P.OnAccent
+		C.write W - SIDE - Dw + 16.0, TOP + 11.0, "Done"
+		add_zone W - SIDE - Dw, TOP, Dw, 40.0, "done", 0, ""
+		C.part "button", "Done", W - SIDE - Dw, TOP, Dw, 40.0
+		// the page's own buttons: before, after, a page more, this one gone
+		double Y = H - 268.0
+		double X = SIDE
+		double Wd = W - SIDE * 2.0
+		list str Words2 = {"‹", "Page " + (Page + 1).text + " of " + Pages.length.text, "›", "+ Page"}
+		list str Whats = {"page before", "", "page after", "add page"}
+		if Pages.length > 1 && shown_on(Page).length == 0 {
+			Words2.add "Remove page"
+			Whats.add "remove page"
+		}
+		double Bx = X
+		C.set_font font("Sans Bold", 14.0)
+		for i in Words2.length {
+			double Bw = C.text_width(Words2[i]) + 28.0
+			if Whats[i].length > 0 {
+				C.set_color P.Edge
+				C.fill_round_rectangle Bx, Y, Bw, 44.0, 14.0
+				add_zone Bx, Y, Bw, 44.0, Whats[i], 0, ""
+				C.part "button", Words2[i] == "‹" ? "The page before" : (Words2[i] == "›" ? "The page after" : Words2[i]), Bx, Y, Bw, 44.0
+			}
+			C.set_color i == 4 ? P.Danger.copy : P.Text.copy
+			C.write Bx + 14.0, Y + 12.0, Words2[i]
+			Bx += Bw + 8.0
+		}
+		// the look: the wallpaper, the style, the colours
+		Y += 56.0
+		double Ch = 190.0
+		C.set_color P.Card
+		C.fill_round_rectangle X, Y, Wd, Ch, 22.0
+		C.set_color P.Edge
+		C.set_line_width 1.0
+		C.round_rectangle X + 0.5, Y + 0.5, Wd - 1.0, Ch - 1.0, 22.0
+		C.set_font font("Sans Bold", 12.0)
+		C.set_color P.Sub
+		C.write X + 16.0, Y + 14.0, "WALLPAPER"
+		double Tw = (Wd - 32.0 - 30.0) / 4.0
+		for i in 4 {
+			double Tx = X + 16.0 + (double)i * (Tw + 10.0)
+			double Ty = Y + 36.0
+			str Which = i < 3 ? (i + 1).text : "picture"
+			bool On = i < 3 ? Wallpaper == Which : Wallpaper.starts_with("/")
+			if i < 3 {
+				C.clip Tx, Ty, Tw, 56.0
+				C.set_color P.Back
+				C.fill_rectangle Tx, Ty, Tw, 56.0
+				double Sx = Tw / 390.0
+				if Which == "1" {
+					C.set_color P.Hill
+					list double Hill = {Tx, Ty + 30.0, Tx + Tw * 0.3, Ty + 18.0, Tx + Tw * 0.6, Ty + 28.0, Tx + Tw, Ty + 16.0, Tx + Tw, Ty + 56.0, Tx, Ty + 56.0}
+					C.fill_polygon Hill
+					C.set_color P.Near
+					C.fill_circle Tx + Tw * 0.78, Ty + 12.0, 6.0
+				} else if Which == "2" {
+					C.set_color P.Edge
+					C.set_line_width 1.5
+					for k in 3 {
+						double Ly = Ty + 22.0 + (double)k * 10.0
+						C.path Tx, Ly, 1.0, "M0 0 Q" + (Tw / 4.0).text + " -6 " + (Tw / 2.0).text + " 0 T" + Tw.text + " 0"
+					}
+				}
+				C.unclip
+			} else {
+				C.set_color P.Field
+				C.fill_round_rectangle Tx, Ty, Tw, 56.0, 12.0
+				C.set_color P.Sub
+				C.set_font font("Sans", 22.0)
+				C.write Tx + (Tw - C.text_width("+")) / 2.0, Ty + 13.0, "+"
+			}
+			C.set_color On ? P.Accent.copy : P.Edge.copy
+			C.set_line_width On ? 2.5 : 1.0
+			C.round_rectangle Tx, Ty, Tw, 56.0, 12.0
+			add_zone Tx, Ty, Tw, 56.0, "wallpaper", (int)i, Which
+			C.part "button", i < 3 ? "Wallpaper " + Which + (On ? ", chosen" : "") : "Choose a picture", Tx, Ty, Tw, 56.0
+		}
+		C.set_font font("Sans Bold", 12.0)
+		C.set_color P.Sub
+		C.write X + 16.0, Y + 104.0, "STYLE AND COLOURS"
+		list str Chips = {"Cabby", "Minimal", "Dark", "Light", "Follow desktop"}
+		list str Keys = {"cabby", "minimal", "dark", "light", "desktop"}
+		double Cx = X + 16.0
+		double Cy = Y + 124.0
+		C.set_font font("Sans Bold", 13.0)
+		for i in Chips.length {
+			double Cw = C.text_width(Chips[i]) + 24.0
+			if Cx + Cw > X + Wd - 12.0 {
+				Cx = X + 16.0
+				Cy += 34.0 + 8.0
+			}
+			bool On = i < 2 ? Style == Keys[i] : Theme == Keys[i]
+			C.set_color On ? P.Accent.copy : P.Edge.copy
+			C.fill_round_rectangle Cx, Cy, Cw, 34.0, 12.0
+			C.set_color On ? P.OnAccent.copy : P.Text.copy
+			C.write Cx + 12.0, Cy + 9.0, Chips[i]
+			add_zone Cx, Cy, Cw, 34.0, i < 2 ? "style" : "theme", (int)i, Keys[i]
+			C.part "button", Chips[i] + (On ? ", chosen" : ""), Cx, Cy, Cw, 34.0
+			Cx += Cw + 8.0
+		}
+	}
+
+	// ---- every app, A to Z: up from the foot as far as it's swiped
+	void draw_apps double W, double H {
+		double Off = H * (1.0 - AppsOpen)
+		C.set_color P.Back
+		C.fill_rectangle 0.0, Off, W, H
+		if AppsOpen < 0.999 {
+			// (only what's fully up is tapped)
+			Zones.clear
+		}
+		double X = SIDE
+		double Wd = W - SIDE * 2.0
+		// the handle, and the box to find an app in
+		C.set_color P.Dot
+		C.fill_round_rectangle W / 2.0 - 20.0, Off + TOP, 40.0, 5.0, 2.5
+		double Sy = Off + TOP + 16.0
+		C.set_color P.Card
+		C.fill_round_rectangle X, Sy, Wd, 54.0, 18.0
+		C.set_color Typing ? P.Accent.copy : P.Edge.copy
+		C.set_line_width 1.5
+		C.round_rectangle X + 0.75, Sy + 0.75, Wd - 1.5, 52.5, 18.0
+		look.icon C, "search", X + 16.0, Sy + 15.0, 24.0, P.Sub
+		C.set_font font("Sans", 16.0)
+		if Search.length > 0 {
+			C.set_color P.Text
+			C.write X + 52.0, Sy + 16.0, look.fitted(C, Search, Wd - 110.0)
+		} else {
+			C.set_color P.Sub
+			C.write X + 52.0, Sy + 16.0, "Find an app"
+		}
+		if Typing {
+			C.set_color P.Accent
+			C.fill_rectangle X + 53.0 + (Search.length > 0 ? C.text_width(look.fitted(C, Search, Wd - 110.0)) : 0.0), Sy + 14.0, 1.5, 24.0
+		}
+		if Search.length > 0 {
+			C.set_color P.Sub
+			C.set_line_width 2.0
+			C.path X + Wd - 40.0, Sy + 15.0, 1.0, look.icon_path("close")
+			add_zone X + Wd - 52.0, Sy, 52.0, 54.0, "clear search", 0, ""
+			C.part "button", "Clear what's typed", X + Wd - 52.0, Sy, 52.0, 54.0
+		}
+		add_zone X, Sy, Wd - (Search.length > 0 ? 52.0 : 0.0), 54.0, "search", 0, ""
+		int SearchPart = C.part "entry", "Find an app", X, Sy, Wd, 54.0
+		if Search.length > 0 {
+			C.part_detail SearchPart, Search
+		}
+		// what's below it, scrolled
+		double Top = Sy + 54.0 + 14.0
+		C.clip 0.0, Top, W, H - Top
+		double Y = Top - Scroll
+		double Cw = (Wd - 20.0) / 4.0
+		list desktop.app Cabby
+		list desktop.app Rest
+		str Want = Search.lower
+		for A in Apps {
+			if Want.length > 0 && !A.Name.lower.contains(Want) {
+				continue
+			}
+			if cabby_name(A.Id).length > 0 && Want.length == 0 {
+				Cabby.add A.copy
+			} else {
+				Rest.add A.copy
+			}
+		}
+		if Cabby.length > 0 {
+			double Ch = 44.0 + (double)((Cabby.length + 3) / 4) * ROW - 12.0
+			draw_card X, Y, Wd, Ch, 22.0
+			C.set_font font("Sans Bold", 12.0)
+			C.set_color P.Sub
+			C.write X + 16.0, Y + 14.0, "CABBY"
+			for i in Cabby.length {
+				double Tx = X + 10.0 + (double)(i % 4) * Cw
+				double Ty = Y + 40.0 + (double)(i / 4) * ROW
+				if Ty + ROW > Top && Ty < H {
+					draw_tile Cabby[i].Id, Tx, Ty, Cw, "listed", 0
+				}
+			}
+			Y += Ch + 14.0
+		}
+		// every other app, under its letter
+		str Heading = Want.length > 0 ? (Rest.length == 0 ? "NOTHING'S CALLED THAT" : "FOUND") : "EVERY APP, A TO Z"
+		double Start = Y
+		list str Letters
+		list double LetterY
+		double Inner = 44.0
+		str Last = ""
+		int Col = 0
+		for A in Rest {
+			str L = letter_of A.Name
+			if L != Last {
+				if Col > 0 {
+					Inner += ROW
+				}
+				Col = 0
+				Letters.add L.copy
+				LetterY.add Start + Inner - 4.0
+				Inner += 26.0
+				Last = L.copy
+			}
+			Col++
+			if Col == 4 {
+				Col = 0
+				Inner += ROW
+			}
+		}
+		if Col > 0 {
+			Inner += ROW
+		}
+		double Rh = Inner + 4.0
+		draw_card X, Y, Wd, Rh, 22.0
+		C.set_font font("Sans Bold", 12.0)
+		C.set_color P.Sub
+		C.write X + 16.0, Y + 14.0, Heading
+		Inner = 44.0
+		Last = ""
+		Col = 0
+		for A in Rest {
+			str L = letter_of A.Name
+			if L != Last {
+				if Col > 0 {
+					Inner += ROW
+				}
+				Col = 0
+				C.set_font font("Sans Bold", 13.0)
+				C.set_color P.Accent
+				C.write X + 16.0, Y + Inner, L
+				Inner += 26.0
+				Last = L.copy
+			}
+			double Tx = X + 10.0 + (double)Col * Cw
+			double Ty = Y + Inner
+			if Ty + ROW > Top && Ty < H {
+				draw_tile A.Id, Tx, Ty, Cw, "listed", 0
+			}
+			Col++
+			if Col == 4 {
+				Col = 0
+				Inner += ROW
+			}
+		}
+		Y += Rh + 30.0
+		C.unclip
+		// (how far it can scroll: to its foot)
+		double Most = Y + Scroll - H
+		MaxScroll = Most > 0.0 ? Most : 0.0
+		// the letters down the side, to jump to one
+		if Letters.length > 1 && Want.length == 0 {
+			double Ly = Top + 20.0
+			double Step = (H - Top - 60.0) / (double)Letters.length
+			Step = Step > 22.0 ? 22.0 : Step
+			C.set_font font("Sans Bold", 11.0)
+			for i in Letters.length {
+				double Lw = C.text_width Letters[i]
+				C.set_color P.Sub
+				C.write W - 9.0 - Lw / 2.0, Ly + (double)i * Step, Letters[i]
+				add_zone W - 22.0, Ly + (double)i * Step - 3.0, 22.0, Step, "letter", (int)(LetterY[i] - Top + Scroll), Letters[i]
+			}
+		}
+	}
+
+	double MaxScroll
+
+	str letter_of const str &Name const {
+		if Name.length == 0 {
+			return "#"
+		}
+		str L = Name[0 to 0].upper
+		return L.lower != L ? L : "#"
+	}
+
+	// ---- the control centre: down from the top as far as it's swiped
+	void draw_control double W, double H {
+		double Off = -H * (1.0 - ControlOpen)
+		C.set_color P.Shade
+		C.fill_rectangle 0.0, 0.0, W, H
+		C.set_color P.Back
+		C.fill_rectangle 0.0, Off, W, H
+		if ControlOpen < 0.999 {
+			Zones.clear
+		}
+		double X = SIDE
+		double Wd = W - SIDE * 2.0
+		double Y = Off + TOP
+		double Ch = 16.0 + 40.0 + 2.0 * 98.0 + 2.0 * 62.0 + 6.0
+		draw_card X, Y, Wd, Ch, 22.0
+		date_time Now = dates.now
+		C.set_font font("Sans Bold", 26.0)
+		C.set_color P.Text
+		C.write X + 16.0, Y + 14.0, Now.format("h:mm")
+		str Under = Now.format("ddd d mmm") + (power.has_battery ? " · " + power.battery_percent.text + "%" : "")
+		C.set_font font("Sans", 13.0)
+		C.set_color P.Sub
+		C.write X + Wd - 16.0 - C.text_width(Under), Y + 24.0, Under
+		// the four switches
+		double Tw = (Wd - 32.0 - 10.0) / 2.0
+		list str Names = {"Wi-Fi", "Bluetooth", "Do not disturb", "Torch"}
+		list str Icons = {"wifi", "bluetooth", "quiet", "sun"}
+		list str Keys = {"wifi", "bluetooth", "do not disturb", "torch"}
+		for i in 4 {
+			double Tx = X + 16.0 + (double)(i % 2) * (Tw + 10.0)
+			double Ty = Y + 56.0 + (double)(i / 2) * 98.0
+			bool On = i == 0 ? Wifi == "connected" || Wifi == "on" : (i == 1 ? Bluetooth == "on" : (i == 2 ? Quiet : Torch))
+			str State = i == 0 ? (Wifi == "connected" ? "Connected" : (Wifi == "on" ? "On" : (Wifi == "off" ? "Off" : "Android's settings"))) : (i == 1 ? (Bluetooth == "on" ? "On" : (Bluetooth == "off" ? "Off" : "Android's settings")) : (i == 2 ? (Quiet ? "On" : "Off") : (HasTorch ? (Torch ? "On" : "Off") : "None on this phone")))
+			C.set_color On ? P.Accent.copy : P.Edge.copy
+			C.fill_round_rectangle Tx, Ty, Tw, 88.0, 18.0
+			str Ink = On ? P.OnAccent.copy : P.Text.copy
+			look.icon C, Icons[i], Tx + 14.0, Ty + 14.0, 22.0, Ink
+			C.set_font font("Sans Bold", 14.0)
+			C.set_color Ink
+			C.write Tx + 14.0, Ty + 44.0, Names[i]
+			C.set_font font("Sans", 12.0)
+			C.write Tx + 14.0, Ty + 64.0, look.fitted(C, State, Tw - 24.0)
+			add_zone Tx, Ty, Tw, 88.0, "switch", (int)i, Keys[i]
+			int Part = C.part i == 3 ? "switch" : "button", Names[i], Tx, Ty, Tw, 88.0
+			C.part_detail Part, State
+		}
+		// brightness and volume
+		double Sy = Y + 56.0 + 2.0 * 98.0
+		list str Sliders = {"Brightness", "Volume"}
+		for i in 2 {
+			double Ly = Sy + (double)i * 62.0
+			int Value = i == 0 ? Bright : Volume
+			C.set_font font("Sans", 13.0)
+			C.set_color P.Sub
+			C.write X + 16.0, Ly, Sliders[i] + (Value < 0 ? ": Android's settings" : "")
+			double Tx = X + 16.0
+			double Tl = Wd - 32.0
+			double Ty = Ly + 26.0
+			C.set_color P.Field
+			C.fill_round_rectangle Tx, Ty, Tl, 10.0, 5.0
+			if Value >= 0 {
+				double Fill = Tl * (double)Value / 100.0
+				C.set_color P.Accent
+				C.fill_round_rectangle Tx, Ty, Fill < 10.0 ? 10.0 : Fill, 10.0, 5.0
+				C.fill_circle Tx + Fill, Ty + 5.0, 11.0
+			}
+			add_zone Tx - 10.0, Ly + 10.0, Tl + 20.0, 44.0, "slider", i, i == 0 ? "brightness" : "volume"
+			int Part = C.part "slider", Sliders[i], Tx, Ty - 10.0, Tl, 30.0
+			C.part_detail Part, Value >= 0 ? Value.text + "%" : "Opens Android's settings"
+		}
+		// Android's own: its notifications, and its settings
+		Y += Ch + 14.0
+		double Nh = 152.0
+		draw_card X, Y, Wd, Nh, 22.0
+		C.set_font font("Sans Bold", 12.0)
+		C.set_color P.Sub
+		C.write X + 18.0, Y + 16.0, "ANDROID'S OWN"
+		list str Rows = {"Notifications", "All settings"}
+		list str Whats = {"notifications", "settings"}
+		list str RowIcons = {"bell", "settings"}
+		for i in 2 {
+			double Ry = Y + 42.0 + (double)i * 52.0
+			C.set_color P.Edge
+			C.fill_round_rectangle X + 12.0, Ry, Wd - 24.0, 44.0, 14.0
+			look.icon C, RowIcons[i], X + 24.0, Ry + 11.0, 22.0, P.Text
+			C.set_font font("Sans", 14.0)
+			C.set_color P.Text
+			C.write X + 58.0, Ry + 12.0, Rows[i]
+			C.write X + Wd - 34.0, Ry + 12.0, "›"
+			add_zone X + 12.0, Ry, Wd - 24.0, 44.0, "system", i, Whats[i]
+			C.part "button", Rows[i], X + 12.0, Ry, Wd - 24.0, 44.0
+		}
+		C.set_font font("Sans", 12.0)
+		C.set_color P.Sub
+		str Hint = "Swipe up to go back"
+		C.write (W - C.text_width(Hint)) / 2.0, Off + H - 26.0, Hint
+	}
+
+	// ---- an app's menu, over the rest
+	void draw_menu double W, double H {
+		Zones.clear
+		C.set_color P.Shade
+		C.fill_rectangle 0.0, 0.0, W, H
+		add_zone 0.0, 0.0, W, H, "away", 0, ""
+		str For = MenuFor.copy
+		if MenuIconSize > 0.0 {
+			draw_icon For, MenuIconX, MenuIconY, MenuIconSize
+		}
+		int I = app_at MenuFor
+		list str Items = menu_items
+		double Mw = 240.0
+		double Mh = 40.0 + (double)Items.length * 48.0 + 8.0
+		double X = MenuX - Mw / 2.0
+		X = X < SIDE ? SIDE : (X + Mw > W - SIDE ? W - SIDE - Mw : X)
+		double Y = MenuY + 16.0
+		Y = Y + Mh > H - 20.0 ? MenuY - 16.0 - Mh : Y
+		Y = Y < TOP ? TOP : Y
+		C.set_color "#00000066"
+		C.fill_round_rectangle X + 2.0, Y + 8.0, Mw, Mh, 18.0
+		C.set_color P.Edge
+		C.fill_round_rectangle X, Y, Mw, Mh, 18.0
+		add_zone X, Y, Mw, Mh, "menu", 0, ""
+		C.set_font font("Sans Bold", 12.0)
+		C.set_color P.Sub
+		C.write X + 16.0, Y + 14.0, look.fitted(C, (I >= 0 ? Apps[I].Name : MenuFor).upper, Mw - 32.0)
+		for i in Items.length {
+			double Ry = Y + 40.0 + (double)i * 48.0
+			C.set_font font("Sans", 15.0)
+			C.set_color Items[i] == "Uninstall" ? P.Danger.copy : P.Text.copy
+			C.write X + 16.0, Ry + 14.0, Items[i]
+			add_zone X, Ry, Mw, 48.0, "menu item", (int)i, Items[i]
+			C.part "menu item", Items[i], X, Ry, Mw, 48.0
+		}
+	}
+
+	list str menu_items const {
+		list str Out = {"Open"}
+		if Mode == "apps" {
+			if !on_home(MenuFor) {
+				Out.add "Put on home"
+			}
+			if !Dock.contains(MenuFor) && Dock.length < 4 {
+				Out.add "Put in the dock"
+			}
+		} else {
+			Out.add "Take off home"
+			Out.add "Arrange home"
+		}
+		Out.add "App info"
+		Out.add "Uninstall"
+		return Out
+	}
+
+	// ---- the control centre's state, asked for as it opens
+
+	void read_controls {
+		Wifi = desktop.wifi
+		Bluetooth = desktop.bluetooth
+		Quiet = desktop.do_not_disturb
+		HasTorch = desktop.has_torch
+		Torch = HasTorch && desktop.torch_on
+		Volume = desktop.volume
+		Bright = brightness.level
+	}
+
+	// ---- a finger drawn across
+
+	void panned {
+		double Dx = C.pan_dx
+		double Dy = C.pan_dy
+		double W = (double)C.width
+		double H = (double)C.height
+		LastPan = gui.now_ms
+		LastDx = Dx
+		LastDy = Dy
+		if MenuFor.length > 0 {
+			return
+		}
+		bool First = false
+		if Gesture == "" {
+			First = true
+			Gx += Dx
+			Gy += Dy
+			if fabs(Gx) < 8.0 && fabs(Gy) < 8.0 {
+				return
+			}
+			bool Across = fabs(Gx) > fabs(Gy)
+			if Mode == "home" || Mode == "arrange" {
+				Gesture = Across ? "pages" : (Mode == "arrange" ? "" : (Gy < 0.0 ? "apps" : "control"))
+				if Gesture == "apps" {
+					Typing = false
+					Search = ""
+					Scroll = 0.0
+					if gui.now_ms - AppsAt > 3000 {
+						refresh_apps
+					}
+				} else if Gesture == "control" {
+					read_controls
+				}
+			} else if Mode == "apps" {
+				Gesture = !Across && Gy > 0.0 && Scroll <= 0.5 ? "close apps" : "scroll"
+			} else if Mode == "control" {
+				Gesture = !Across && Gy < 0.0 ? "close control" : ""
+				// (sideways over a slider: the slider)
+				if Across {
+					for Z in Zones {
+						if Z.What == "slider" && (double)C.mouse_y >= Z.Y && (double)C.mouse_y < Z.Y + Z.H {
+							Gesture = "slider"
+							Slider = Z.Id.copy
+						}
+					}
+				}
+			}
+			if Gesture == "" {
+				return
+			}
+			tell "gesture " + Gesture
+			Dx = Gx
+		} else {
+			Gy += Dy
+		}
+		if Gesture == "pages" {
+			// (past the first or last page: it gives, a little)
+			bool Edge = (PageX > 0.0 && Dx > 0.0) || (PageX < -W * (double)(Pages.length - 1) && Dx < 0.0)
+			PageX += Edge ? Dx * 0.3 : Dx
+		} else if Gesture == "apps" {
+			AppsOpen = clamp -Gy / (H * 0.6)
+		} else if Gesture == "close apps" {
+			AppsOpen = clamp 1.0 - Gy / (H * 0.6)
+		} else if Gesture == "scroll" {
+			Scroll -= First ? Gy : Dy
+			Scroll = Scroll < 0.0 ? 0.0 : (Scroll > MaxScroll ? MaxScroll : Scroll)
+		} else if Gesture == "control" {
+			ControlOpen = clamp Gy / (H * 0.5)
+		} else if Gesture == "close control" {
+			ControlOpen = clamp 1.0 + Gy / (H * 0.5)
+		} else if Gesture == "slider" {
+			str Which = Slider.copy
+			move_slider Which, Dx
+		}
+		C.redraw
+	}
+
+	double clamp double V const {
+		return V < 0.0 ? 0.0 : (V > 1.0 ? 1.0 : V)
+	}
+
+	void move_slider const str &Which, double Dx {
+		double Track = (double)C.width - SIDE * 2.0 - 32.0
+		int Step = (int)(Dx / Track * 100.0)
+		if Step == 0 {
+			Step = Dx > 0.0 ? 1 : -1
+		}
+		set_slider Which, (Which == "brightness" ? Bright : Volume) + Step
+	}
+
+	void set_slider const str &Which, int Value {
+		int V = Value < 0 ? 0 : (Value > 100 ? 100 : Value)
+		if Which == "brightness" {
+			if Bright < 0 || !brightness.set(V) {
+				// (not allowed yet: Android's page asked to allow it)
+				tell "brightness: can't be set"
+				Gesture = ""
+				return
+			}
+			Bright = V
+		} else {
+			if Volume < 0 {
+				desktop.open_system "sound"
+				Gesture = ""
+				return
+			}
+			desktop.set_volume V
+			Volume = V
+		}
+		tell Which + " " + V.text
+		C.redraw
+	}
+
+	// ---- every frame: a finger lifted (no pans for a moment), settled;
+	// what's moving moved on toward where it's going
+
+	void tick {
+		double W = (double)C.width
+		bool Moving = false
+		if Gesture != "" && gui.now_ms - LastPan > SETTLE_MS {
+			settle
+		}
+		if Gesture == "" {
+			double Want = -W * (double)Page
+			if fabs(PageX - Want) > 0.5 {
+				PageX += (Want - PageX) * 0.3
+				Moving = true
+			} else if PageX != Want {
+				PageX = Want
+				Moving = true
+			}
+			double AppsWant = Mode == "apps" ? 1.0 : 0.0
+			if fabs(AppsOpen - AppsWant) > 0.002 {
+				AppsOpen += (AppsWant - AppsOpen) * 0.3
+				Moving = true
+			} else if AppsOpen != AppsWant {
+				AppsOpen = AppsWant
+				Moving = true
+			}
+			double ControlWant = Mode == "control" ? 1.0 : 0.0
+			if fabs(ControlOpen - ControlWant) > 0.002 {
+				ControlOpen += (ControlWant - ControlOpen) * 0.3
+				Moving = true
+			} else if ControlOpen != ControlWant {
+				ControlOpen = ControlWant
+				Moving = true
+			}
+		}
+		if Note.length > 0 && gui.now_ms - NoteAt > 2500 {
+			Note = ""
+			Moving = true
+		}
+		if Moving {
+			C.redraw
+		}
+	}
+
+	void settle {
+		double W = (double)C.width
+		str G = Gesture.copy
+		Gesture = ""
+		Gx = 0.0
+		Gy = 0.0
+		if G == "pages" {
+			// the nearest page; flicked, the next one that way
+			int To = (int)floor(-PageX / W + 0.5)
+			if fabs(LastDx) > 3.0 {
+				int From = Page
+				To = LastDx < 0.0 ? From + 1 : From - 1
+				double Now = -PageX / W
+				if (LastDx < 0.0 && Now < (double)From - 0.02) || (LastDx > 0.0 && Now > (double)From + 0.02) {
+					To = From
+				}
+			}
+			To = To < 0 ? 0 : (To >= (int)Pages.length ? (int)Pages.length - 1 : To)
+			Page = To
+			tell "page " + (Page + 1).text
+		} else if G == "apps" || G == "close apps" {
+			bool Up = AppsOpen > 0.35
+			if fabs(LastDy) > 3.0 {
+				Up = LastDy < 0.0
+			}
+			show_mode Up ? "apps" : "home"
+		} else if G == "control" || G == "close control" {
+			bool Down = ControlOpen > 0.35
+			if fabs(LastDy) > 3.0 {
+				Down = LastDy > 0.0
+			}
+			show_mode Down ? "control" : "home"
+		}
+		C.redraw
+	}
+
+	void show_mode const str &M {
+		if M != Mode {
+			tell "mode " + M
+		}
+		Mode = M.copy
+		if M != "apps" {
+			Typing = false
+			C.set_typing false
+		}
+		if M == "control" {
+			read_controls
+		}
+		C.redraw
+	}
+
+	// ---- taps
+
+	int zone_at double X, double Y const {
+		int Found = -1
+		for i in Zones.length {
+			if X >= Zones[i].X && X < Zones[i].X + Zones[i].W && Y >= Zones[i].Y && Y < Zones[i].Y + Zones[i].H {
+				Found = (int)i
+			}
+		}
+		return Found
+	}
+
+	bool still const {
+		return Gesture == "" && fabs(AppsOpen - (Mode == "apps" ? 1.0 : 0.0)) < 0.01 && fabs(ControlOpen - (Mode == "control" ? 1.0 : 0.0)) < 0.01
+	}
+
+	void clicked {
+		if !still {
+			return
+		}
+		double Mx = (double)C.mouse_x
+		double My = (double)C.mouse_y
+		int Z = zone_at Mx, My
+		if Z < 0 {
+			tell "tap nothing"
+			if Mode == "control" {
+				show_mode "home"
+			}
+			return
+		}
+		zone Hit = Zones[Z].copy
+		tell "tap " + Hit.What + (Hit.Id.length > 0 ? " " + Hit.Id : "")
+		if MenuFor.length > 0 {
+			if Hit.What == "menu item" {
+				do_menu Hit.Id
+			} else if Hit.What == "away" {
+				MenuFor = ""
+			}
+			C.redraw
+			return
+		}
+		if Hit.What == "app" || Hit.What == "dock" {
+			if Mode == "arrange" {
+				if Picked.length > 0 && Picked != Hit.Id {
+					str Was = Picked.copy
+					swap_apps Was, Hit.Id
+				} else {
+					Picked = Picked == Hit.Id ? "" : Hit.Id.copy
+				}
+			} else {
+				open_app Hit.Id
+			}
+		} else if Hit.What == "listed" {
+			open_app Hit.Id
+			Mode = "home"
+			AppsOpen = 0.0
+			Typing = false
+			C.set_typing false
+		} else if Hit.What == "slot" {
+			place_picked Hit.N / 1000
+		} else if Hit.What == "take off" {
+			take_off Hit.Id
+		} else if Hit.What == "dot" {
+			Page = Hit.N
+		} else if Hit.What == "clock" {
+			list str Clock = {"Clock", "Alarms", "Clocks"}
+			str Id = app_named Clock
+			if Id.length > 0 {
+				open_app Id
+			}
+		} else if Hit.What == "search" {
+			Typing = true
+			C.set_typing true
+			C.fresh_typing
+		} else if Hit.What == "clear search" {
+			Search = ""
+			Scroll = 0.0
+			C.fresh_typing
+		} else if Hit.What == "letter" {
+			Scroll = (double)Hit.N
+			Scroll = Scroll > MaxScroll ? MaxScroll : Scroll
+		} else if Hit.What == "switch" {
+			flip Hit.Id
+		} else if Hit.What == "slider" {
+			double Tl = (double)C.width - SIDE * 2.0 - 32.0
+			int V = (int)(((double)C.mouse_x - SIDE - 16.0) / Tl * 100.0 + 0.5)
+			set_slider Hit.Id, V
+		} else if Hit.What == "system" {
+			desktop.open_system Hit.Id
+		} else if Hit.What == "done" {
+			Picked = ""
+			show_mode "home"
+			keep_layout
+		} else if Hit.What == "page before" {
+			Page = Page > 0 ? Page - 1 : 0
+		} else if Hit.What == "page after" {
+			Page = Page + 1 < (int)Pages.length ? Page + 1 : Page
+		} else if Hit.What == "add page" {
+			page Pg
+			Pg.Title = "APPS"
+			Pages.add Pg
+			Page = (int)Pages.length - 1
+			keep_layout
+		} else if Hit.What == "remove page" {
+			if Pages.length > 1 {
+				Pages.remove_at Page
+				Page = Page >= (int)Pages.length ? (int)Pages.length - 1 : Page
+				keep_layout
+			}
+		} else if Hit.What == "wallpaper" {
+			if Hit.Id == "picture" {
+				ask_open_file wallpaper_chosen
+			} else {
+				Wallpaper = Hit.Id.copy
+				settings.set "cabhome", "wallpaper", Wallpaper
+			}
+		} else if Hit.What == "style" {
+			Style = Hit.Id.copy
+			settings.set "cabhome", "style", Style
+		} else if Hit.What == "theme" {
+			Theme = Hit.Id.copy
+			P = palette_for Theme
+			settings.set "cabhome", "theme", Theme
+		}
+		C.redraw
+	}
+
+	// a picture for the wallpaper: copied into the app's own folder (the
+	// one chosen may be lent, not kept)
+	void wallpaper_chosen {
+		str From = chosen_file
+		str Dot = ""
+		list str Parts = From.split "."
+		if Parts.length > 1 {
+			Dot = "." + Parts[Parts.length - 1].lower
+		}
+		str Folder = directories.save_folder "cabhome"
+		directories.make Folder else {
+		}
+		// (a new name each time: a picture kept in memory by its name)
+		str To = Folder + "/wallpaper-" + gui.now_ms.text + Dot
+		files.copy From, To else {
+			say_note "Couldn't use that picture"
+			return
+		}
+		if !gui.is_picture(To) {
+			say_note "That isn't a picture"
+			return
+		}
+		if Wallpaper.starts_with Folder {
+			files.delete Wallpaper else {
+			}
+		}
+		Wallpaper = To.copy
+		settings.set "cabhome", "wallpaper", Wallpaper
+		tell "wallpaper " + To
+		C.redraw
+	}
+
+	void flip const str &Which {
+		if Which == "torch" {
+			if HasTorch && desktop.set_torch(!Torch) {
+				Torch = !Torch
+				tell "torch " + (Torch ? "on" : "off")
+			}
+			return
+		}
+		// (the rest: Android lets only its own panels change them)
+		tell "system " + Which
+		desktop.open_system Which
+	}
+
+	// arranging: the app picked, put on this page (at its end), from wherever it was
+	void place_picked int Pg {
+		if Picked.length == 0 || Pg < 0 || Pg >= (int)Pages.length {
+			return
+		}
+		for i in Pages.length {
+			long At = Pages[i].Ids.find Picked
+			if At >= 0 {
+				Pages[i].Ids.remove_at At
+			}
+		}
+		long D = Dock.find Picked
+		if D >= 0 {
+			Dock.remove_at D
+		}
+		Pages[Pg].Ids.add Picked.copy
+		tell "placed " + Picked + " on page " + (Pg + 1).text
+		Picked = ""
+		keep_layout
+	}
+
+	// arranging: an app picked, then another tapped: they change places
+	// (on one page, or from one page to another)
+	void swap_apps const str &A, const str &B {
+		str First = A.copy
+		str Second = B.copy
+		for i in Pages.length {
+			for k in Pages[i].Ids.length {
+				if Pages[i].Ids[k] == First {
+					Pages[i].Ids[k] = "\t"
+				}
+			}
+		}
+		for i in Pages.length {
+			for k in Pages[i].Ids.length {
+				if Pages[i].Ids[k] == Second {
+					Pages[i].Ids[k] = First.copy
+				}
+			}
+		}
+		for i in Pages.length {
+			for k in Pages[i].Ids.length {
+				if Pages[i].Ids[k] == "\t" {
+					Pages[i].Ids[k] = Second.copy
+				}
+			}
+		}
+		tell "swapped " + First + " " + Second
+		Picked = ""
+		keep_layout
+	}
+
+	void take_off const str &Id {
+		for i in Pages.length {
+			long At = Pages[i].Ids.find Id
+			if At >= 0 {
+				Pages[i].Ids.remove_at At
+			}
+		}
+		long D = Dock.find Id
+		if D >= 0 {
+			Dock.remove_at D
+		}
+		if Picked == Id {
+			Picked = ""
+		}
+		tell "off home " + Id
+		keep_layout
+	}
+
+	void put_on_home const str &Id {
+		if on_home Id {
+			return
+		}
+		// (on the first page with room, or a new one)
+		int Per = per_page
+		for i in Pages.length {
+			if shown_on((int)i).length < Per {
+				Pages[i].Ids.add Id.copy
+				keep_layout
+				tell "on home " + Id + " page " + (i + 1).text
+				int I = app_at Id
+				say_note (I >= 0 ? Apps[I].Name : "It") + " is on page " + (i + 1).text
+				return
+			}
+		}
+		page Pg
+		Pg.Title = "APPS"
+		Pg.Ids.add Id.copy
+		Pages.add Pg
+		keep_layout
+		say_note "On a new page"
+	}
+
+	void do_menu const str &Item {
+		str Id = MenuFor.copy
+		MenuFor = ""
+		if Item == "Open" {
+			open_app Id
+		} else if Item == "Put on home" {
+			put_on_home Id
+		} else if Item == "Put in the dock" {
+			if !Dock.contains(Id) && Dock.length < 4 {
+				Dock.add Id.copy
+				keep_layout
+				tell "in dock " + Id
+			}
+		} else if Item == "Take off home" {
+			take_off Id
+		} else if Item == "Arrange home" {
+			show_mode "arrange"
+		} else if Item == "App info" {
+			tell "app info " + Id
+			desktop.app_info Id
+		} else if Item == "Uninstall" {
+			tell "uninstall " + Id
+			if !desktop.uninstall(Id) {
+				say_note "Couldn't ask to take it off"
+			}
+		}
+	}
+
+	// ---- a long press: an app's menu; the background, arranging
+
+	void held {
+		if !still {
+			return
+		}
+		double Mx = (double)C.mouse_x
+		double My = (double)C.mouse_y
+		int Z = zone_at Mx, My
+		str What = Z >= 0 ? Zones[Z].What.copy : ""
+		tell "hold " + What
+		if MenuFor.length > 0 {
+			return
+		}
+		if What == "app" || What == "dock" || What == "listed" {
+			if Mode == "arrange" {
+				Picked = Zones[Z].Id.copy
+			} else {
+				MenuFor = Zones[Z].Id.copy
+				MenuX = (double)C.mouse_x
+				MenuY = Zones[Z].Y + TILE
+				// (its icon, in the middle of its place: a tile's at its top, the dock's at its middle)
+				MenuIconSize = What == "dock" ? 58.0 : TILE
+				MenuIconX = Zones[Z].X + (Zones[Z].W - MenuIconSize) / 2.0
+				MenuIconY = What == "dock" ? Zones[Z].Y + 6.0 : Zones[Z].Y + 4.0
+			}
+		} else if Mode == "home" {
+			show_mode "arrange"
+		}
+		C.redraw
+	}
+
+	// ---- keys: Back (Escape), and what's typed to find an app
+
+	void keyed {
+		str K = key
+		if K == "escape" {
+			if MenuFor.length > 0 {
+				MenuFor = ""
+			} else if Mode == "apps" && Typing {
+				Typing = false
+				C.set_typing false
+			} else if Mode == "arrange" {
+				Picked = ""
+				keep_layout
+				show_mode "home"
+			} else if Mode != "home" {
+				show_mode "home"
+			} else {
+				Page = 0
+			}
+			C.redraw
+		} else if K == "backspace" && Mode == "apps" && Search.length > 0 {
+			Search = Search[0 to Search.length - 2]
+			Scroll = 0.0
+			C.redraw
+		} else if K == "enter" && Mode == "apps" && Search.length > 0 {
+			// (the first found, opened)
+			str Found = ""
+			for A in Apps {
+				if A.Name.lower.contains Search.lower {
+					Found = A.Id.copy
+					break
+				}
+			}
+			if Found.length > 0 {
+				open_app Found
+				show_mode "home"
+				AppsOpen = 0.0
+			}
+		} else if K == "left" && Mode != "apps" {
+			Page = Page > 0 ? Page - 1 : 0
+			C.redraw
+		} else if K == "right" && Mode != "apps" {
+			Page = Page + 1 < (int)Pages.length ? Page + 1 : Page
+			C.redraw
+		} else if K == "up" && Mode == "home" {
+			show_mode "apps"
+		} else if K == "down" && Mode == "home" {
+			show_mode "control"
+		} else if K.length > 0 && K.length <= 4 && !K.contains("+") && K.lower != K.upper || K == " " || (K.length == 1 && K >= "0" && K <= "9") {
+			typed K
+		}
+	}
+
+	// a letter typed: finding an app (on the home screen, begun)
+	void typed const str &Letter {
+		if Mode != "apps" {
+			if Mode != "home" {
+				return
+			}
+			show_mode "apps"
+			Search = ""
+		}
+		if !Typing {
+			Typing = true
+			C.set_typing true
+		}
+		Search += Letter
+		Scroll = 0.0
+		C.redraw
+	}
+}
+
+int main int Argc, str Argv[] {
+	home H
+	H.run
+	return 0
+}

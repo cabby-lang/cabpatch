@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Maps
+Exec=sh -c "echo launched maps >> $CABHOME_LOG"
+Icon=test-maps

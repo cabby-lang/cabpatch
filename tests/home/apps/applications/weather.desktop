@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Weather
+Exec=sh -c "echo launched weather >> $CABHOME_LOG"
+Icon=test-weather

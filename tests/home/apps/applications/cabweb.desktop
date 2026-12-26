@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Cabweb
+Exec=sh -c "echo launched cabweb >> $CABHOME_LOG"
+Icon=cabweb

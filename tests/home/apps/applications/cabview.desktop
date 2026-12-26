@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Cabview
+Exec=sh -c "echo launched cabview >> $CABHOME_LOG"
+Icon=cabview

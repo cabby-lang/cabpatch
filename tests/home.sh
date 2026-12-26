@@ -1,0 +1,85 @@
+#!/bin/sh
+# Cabpatch Home (home/home.cby) run as a phone (CABBY_GUI_PHONE) by a script,
+# with no screen, its apps a computer's (pretend .desktop files, in
+# tests/home/apps): the first pages made from them, an app opened, the pages
+# swiped, every app swiped up and one found and opened, the control
+# centre, an app's menu, arranging, the colours, all of it kept.
+#
+#   tests/home.sh ./cabpatch-home
+set -u
+HOME_APP=${1:-./cabpatch-home}
+case $HOME_APP in /*) ;; *) HOME_APP=$PWD/$HOME_APP ;; esac
+HERE=$(cd "$(dirname "$0")" && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+export HOME=$WORK/home XDG_CONFIG_HOME=$WORK/config XDG_DATA_HOME=$HERE/home/apps XDG_DATA_DIRS=/nowhere
+export CABHOME_TELL=1 CABHOME_LOG=$WORK/launched CABBY_GUI_PHONE=390x844
+export SDL_VIDEO_DRIVER=${SDL_VIDEO_DRIVER:-offscreen}
+mkdir -p "$HOME"
+: >"$CABHOME_LOG"
+fails=0
+fail() { echo "FAIL: $1"; fails=$((fails + 1)); }
+ok() { echo "ok   $1"; }
+shot() { [ -n "${SHOTS:-}" ] && echo "shot $SHOTS/home-$1.png;" || true; }
+run() { CABBY_GUI_SCRIPT="wait 100; $1 close" "$HOME_APP" >"$WORK/said" 2>&1 || fail "the window: $1"; }
+said() { grep -qx -- "$1" "$WORK/said"; }
+launched() { sleep 0.3; grep -qx "launched $1" "$CABHOME_LOG"; }
+kept() { grep -q -- "$1" "$XDG_CONFIG_HOME/cabhome/settings" 2>/dev/null; }
+
+# the first time: the Cabby apps on the first page (CabLife first, A to Z),
+# the phone's everyday ones on the second, its dock; an app tapped, opened
+run "$(shot first) press 1 69 212; wait 300;"
+said "launch cablife.desktop" || fail "the first page's first app (CabLife), tapped"
+launched cablife || fail "CabLife opened (its Exec)"
+run "press 1 80 760; wait 300;"
+launched phone || fail "the dock's first (Phone), tapped: $(cat "$WORK/said")"
+ok "the first page, the Cabby apps; the dock, the phone's: tapped, opened"
+
+# the pages swiped, and back; the dots tapped
+run "pan 1 -200 0; wait 300; $(shot second) press 1 69 212; wait 300; pan 1 200 0; wait 300;"
+said "page 2" || fail "swiped left: the second page"
+launched photos || fail "the second page's first app (Photos)"
+said "page 1" || fail "swiped right: the first page again"
+run "press 1 203 711; wait 300;"
+said "tap dot" || fail "a page's dot, tapped"
+ok "the pages swiped, a dot tapped"
+
+# swiped up: every app; found by typing, and opened with Enter; a letter
+# down the side tapped; swiped down again
+run "pan 1 0 -300; wait 400; $(shot apps) key c; key a; key l; wait 100; $(shot found) key enter; wait 300;"
+said "mode apps" || fail "swiped up: every app"
+launched calculator || fail "'cal' typed, and Enter: Calculator: $(cat "$CABHOME_LOG")"
+run "pan 1 0 -300; wait 400; pan 1 0 300; wait 400;"
+said "gesture close apps" && said "mode home" || fail "swiped down from the top of the apps: home again"
+ok "every app: swiped up, one found and opened, swiped away"
+
+# swiped down: the control centre (on a computer, its switches open
+# nothing, and there's no torch); Back closes it
+run "pan 1 0 300; wait 400; $(shot control) press 1 100 120; wait 100; key escape; wait 300;"
+said "mode control" || fail "swiped down: the control centre"
+said "system wifi" || fail "Wi-Fi tapped: Android's panel asked for"
+said "mode home" || fail "Back: the control centre closed"
+ok "the control centre: swiped down, Wi-Fi tapped, Back"
+
+# an app held: its menu; Take off home; from every app, Put on home and
+# in the dock
+run "hold 1 152 212; wait 100; $(shot menu) press 1 100 364; wait 100;"
+said "off home cabmail.desktop" || fail "CabMail held, Take off home"
+kept "CABBY;cablife.desktop;cabread" || fail "the page kept without CabMail: $(cat "$XDG_CONFIG_HOME/cabhome/settings")"
+run "pan 1 0 -300; wait 400; key z; key o; wait 100; hold 1 69 200; wait 100; press 1 860 350; press 1 200 350; wait 100;"
+said "on home zoom.desktop page 1" || fail "Zoom, from every app: Put on home"
+kept "zoom.desktop" || fail "Zoom kept on home"
+ok "an app's menu: taken off home, put on home"
+
+# arranging: the background held; an app tapped, then another: they change
+# places; the colours, light; Done: all of it kept
+run "hold 1 200 560; wait 100; press 1 69 160; press 1 152 160; wait 100; press 1 270 760; wait 50; $(shot arranging) press 1 340 34; wait 300; $(shot light)"
+said "mode arrange" || fail "the background held: arranging"
+said "swapped cablife.desktop cabread.desktop" || fail "CabLife tapped, then CabRead: they change places: $(cat "$WORK/said")"
+kept "CABBY;cabread.desktop;cablife.desktop" || fail "the change of places kept"
+kept "theme light" || fail "light colours, kept"
+run "$(shot light-again)"
+ok "arranging: two apps changed places, light colours, kept for next time"
+
+[ $fails -eq 0 ] && echo "Cabpatch Home: all passed" || echo "Cabpatch Home: $fails failed"
+[ $fails -eq 0 ]

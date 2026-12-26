@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Exec=sh -c "echo launched calculator >> $CABHOME_LOG"
+Icon=test-calculator

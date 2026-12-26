@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=CabRider
+Exec=sh -c "echo launched cabrider >> $CABHOME_LOG"
+Icon=cabrider

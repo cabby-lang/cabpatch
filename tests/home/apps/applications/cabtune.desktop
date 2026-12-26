@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=CabTune
+Exec=sh -c "echo launched cabtune >> $CABHOME_LOG"
+Icon=cabtune

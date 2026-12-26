@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Exec=sh -c "echo launched phone >> $CABHOME_LOG"
+Icon=test-phone

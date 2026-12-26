@@ -10,6 +10,8 @@
 #   make uninstall  takes them out again
 #   make test       start it with no screen (wlroots' headless backend),
 #                   with one pretend screen and then two, and check what it does
+#   make apk        cabpatch-home.apk: Cabpatch Home, a phone's home screen in
+#                   Cabpatch's look (home/), as an Android app
 #
 # Needs Cabby 1.98.0 or newer (camera, for the cameras' kept settings; dbus.try_system; cabby bind), clang, pkg-config, and
 # wlroots 0.20, 0.19 or 0.18 with its headers (wlroots0.20 on Arch,
@@ -147,6 +149,22 @@ bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell
 		-o $@ --check $(BUILD)/check.c -- $(CFLAGS_C)
 	clang -c $(BUILD)/check.c -o $(BUILD)/check.o $(CFLAGS_C)
 
+# Cabpatch Home: a phone's home screen in Cabpatch's look (home/home.cby).
+# make apk: cabpatch-home.apk, the Android app, made a home screen
+# (--app-home), so the phone's Home can be it; cabpatch-home: the same on
+# a computer, with the desktop's own apps, to try and test (tests/home.sh).
+# Needs Cabby 1.117.0 or newer (desktop.apps), and its runtime built for
+# Android for the app (Cabby's android/README.md)
+HOME_SOURCES := home/home.cby home/looks.cby
+
+cabpatch-home: $(HOME_SOURCES)
+	$(CABBY) -c home/home.cby -o $@
+
+apk: cabpatch-home.apk
+
+cabpatch-home.apk: $(HOME_SOURCES)
+	$(CABBY) -c home/home.cby --android --app-home --app-name "Cabpatch Home" --app-id org.cabby.cabpatchhome -o $@
+
 check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)/xwayland.cby
 	$(CABBY) --check src/cabpatch.cby
 	cp config/cabpatch.cby config/minimal.cby config/cabby.cby config/desktop.cby $(BUILD)/
@@ -155,13 +173,16 @@ check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)
 	$(CABBY) --check $(BUILD)/desktop.cby
 	$(CABBY) --check portal/portal.cby
 	$(CABBY) --style portal/portal.cby
+	$(CABBY) --check home/home.cby
+	$(CABBY) --style $(HOME_SOURCES)
 
 cabpatch: bindings/wlroots.hby $(SOURCES)
 	$(CABBY) -c src/cabpatch.cby -o $@
 
-test: cabpatch cabpatch-portal
+test: cabpatch cabpatch-portal cabpatch-home
 	UPDATE_DIR=$$(mktemp -d) $(CABBY) tests/update.cby
 	tests/portal.sh ./cabpatch-portal
+	tests/home.sh ./cabpatch-home
 	tests/run.sh ./cabpatch
 	tests/screens.sh ./cabpatch
 	tests/styles.sh ./cabpatch
@@ -204,6 +225,6 @@ uninstall:
 	rm -f $(DESTDIR)/etc/xkb/symbols/cabby
 
 clean:
-	rm -rf $(BUILD) bindings cabpatch cabpatch-portal
+	rm -rf $(BUILD) bindings cabpatch cabpatch-portal cabpatch-home cabpatch-home.apk
 
-.PHONY: all bindings check test install uninstall clean
+.PHONY: all bindings check test install uninstall clean apk
