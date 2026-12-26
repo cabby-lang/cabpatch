@@ -11,8 +11,8 @@
 //	                  disturb, the torch, brightness, volume, and Android's
 //	                  own notifications and settings
 //	long press        an app's menu (App info, Take off home, Uninstall);
-//	                  on the background, arranging: an app tapped, then
-//	                  where it goes; pages added and taken away; the
+//	                  on the background, arranging: an app dragged, or
+//	                  tapped and then where it goes; pages added and taken away; the
 //	                  wallpaper, the style and the colours
 //	Back              what's open closed (and back to the first page)
 //
@@ -40,6 +40,7 @@ const double SIDE = 16.0
 const double TILE = 60.0         // an app's icon
 const double ROW = 98.0          // a row of apps: the icon, its name, the room under it
 const double DOCK_H = 82.0
+const double ANIM_MS = 200.0     // how long a page or a sheet takes to settle into place
 const long SETTLE_MS = 90        // a finger lifted (no more pans for this long): what it did, settled
 
 struct zone {
@@ -86,6 +87,16 @@ object home : gui.window {
 	double LastDx
 	double LastDy
 	long LastPan
+	bool Flung                   // (settled as the finger lifted, at this speed: points a second)
+	double SpeedX
+	double SpeedY
+	long AnimAt                  // (what's moving began moving to where it's going then, from these)
+	double PageFrom
+	double AppsFrom
+	double ControlFrom
+	double PageWas = -1.0        // (where each was going, to know when that changes)
+	double AppsWas = -1.0
+	double ControlWas = -1.0
 	str Slider                   // the slider a sideways pan moves ("brightness", "volume")
 	double Scroll                // the apps' list scrolled down
 	str Search
@@ -98,6 +109,14 @@ object home : gui.window {
 	double MenuIconY
 	double MenuIconSize
 	str Picked                   // arranging: the app tapped, to go where's tapped next
+	str DragId                   // arranging: the app dragged
+	double DragX                 // (where the finger is)
+	double DragY
+	double GridX                 // (this page's places, as they were drawn)
+	double GridY
+	double GridCw
+	double GridRow
+	int GridCount
 	str Note                     // a word at the foot for a moment ("Couldn't open it")
 	long NoteAt
 
@@ -109,6 +128,10 @@ object home : gui.window {
 	bool HasTorch
 	int Volume = -1
 	int Bright = -1
+	list desktop.notice Notices
+	bool NoticesAllowed
+	long NoticesAt               // (when they were last asked for: again every two seconds, shown)
+	str Next                     // CabLife's next event ("" if it shares none)
 
 	void build {
 		set_title "Cabpatch Home"
@@ -120,6 +143,7 @@ object home : gui.window {
 		Theme = settings.get "cabhome", "theme", "dark"
 		P = palette_for Theme
 		refresh_apps
+		read_next
 		load_layout
 		tell "apps " + Apps.length.text + ", pages " + Pages.length.text + ", dock " + Dock.length.text
 		C = add_canvas 0, 0
@@ -127,6 +151,7 @@ object home : gui.window {
 		C.on_click clicked
 		C.on_pan panned
 		C.on_hold held
+		C.on_release let_go
 		C.set_description "Cabpatch Home"
 		// (keys, not on_text: a window taking typing itself has a phone's
 		// keyboard up from the start, over the home screen)
@@ -154,6 +179,7 @@ object home : gui.window {
 	void focused {
 		if has_focus {
 			refresh_apps
+			read_next
 			if Mode == "control" {
 				read_controls
 			}
@@ -162,7 +188,13 @@ object home : gui.window {
 	}
 
 	void now_and_then {
+		read_next
 		C.redraw
+	}
+
+	// CabLife's next event, as it shares it
+	void read_next {
+		Next = desktop.published "cablife", "next"
 	}
 
 	int app_at const str &Id const {
@@ -339,6 +371,10 @@ object home : gui.window {
 		} else {
 			draw_arranging W, H
 		}
+		if Gesture == "drag" && DragId.length > 0 {
+			str Dragged = DragId.copy
+			draw_icon Dragged, DragX - TILE / 2.0 - 4.0, DragY - TILE / 2.0 - 4.0, TILE + 8.0
+		}
 		if AppsOpen > 0.001 {
 			draw_apps W, H
 		}
@@ -470,19 +506,46 @@ object home : gui.window {
 			// the clock: the time, the day, and the battery
 			draw_card X, Y, Wd, 110.0, 22.0
 			date_time Now = dates.now
+			add_zone X, Y, Wd, 110.0, "clock", 0, ""
+			C.part "button", "The time: " + Now.format("h:mm, dddd d mmmm") + ". Opens the clock", X, Y, Wd, 66.0
 			C.set_color P.Text
 			C.set_font font("Sans Bold", 54.0)
-			C.write X + 20.0, Y + 18.0, Now.format("h:mm")
+			C.write X + 20.0, Y + 12.0, Now.format("h:mm")
+			// (at its right, the day and the battery)
 			C.set_font font("Sans", 15.0)
 			C.set_color P.Sub
-			C.write X + 20.0, Y + 80.0, Now.format("dddd d mmmm")
+			str Day = Now.format "ddd d mmm"
+			C.write X + Wd - 20.0 - C.text_width(Day), Y + 20.0, Day
 			if power.has_battery {
 				str B = power.battery_percent.text + "%" + (power.charging ? ", charging" : "")
 				C.set_font font("Sans", 13.0)
-				C.write X + Wd - 20.0 - C.text_width(B), Y + 22.0, B
+				C.write X + Wd - 20.0 - C.text_width(B), Y + 42.0, B
 			}
-			add_zone X, Y, Wd, 110.0, "clock", 0, ""
-			C.part "button", "The time: " + Now.format("h:mm, dddd d mmmm") + ". Opens the clock", X, Y, Wd, 110.0
+			// along its foot, CabLife's next event (tapped, CabLife); or,
+			// if it shares none, the whole date
+			if Next.length > 0 {
+				list str Parts = Next.split " · "
+				str When = Parts.length > 1 ? Parts[0].copy : ""
+				str What = Parts.length > 1 ? Next[When.length + 4 to] : Next.copy
+				C.set_font font("Sans Bold", 11.0)
+				C.set_color P.Sub
+				C.write X + 20.0, Y + 80.0, "NEXT"
+				double Nx = X + 20.0 + C.text_width("NEXT") + 10.0
+				C.set_font font("Sans", 15.0)
+				if When.length > 0 {
+					C.set_color P.Accent
+					C.write Nx, Y + 76.0, When
+					Nx += C.text_width(When) + 8.0
+				}
+				C.set_color P.Text
+				C.write Nx, Y + 76.0, look.fitted(C, What, X + Wd - 20.0 - Nx)
+				add_zone X, Y + 66.0, Wd, 44.0, "next", 0, ""
+				C.part "button", "Next in CabLife: " + Next, X, Y + 66.0, Wd, 44.0
+			} else {
+				C.set_font font("Sans", 15.0)
+				C.set_color P.Sub
+				C.write X + 20.0, Y + 78.0, Now.format("dddd d mmmm")
+			}
 			Y += 110.0 + 14.0
 		} else {
 			Y += 58.0
@@ -510,11 +573,31 @@ object home : gui.window {
 		C.set_color P.Sub
 		C.write X + 20.0, Y + 16.0, Pages[Pg].Title
 		double Cw = (Wd - 24.0) / 4.0
+		// (arranging, this page: where its places are, for an app dragged)
+		if Arranging && Pg == Page {
+			GridX = X + 12.0
+			GridY = Y + 44.0
+			GridCw = Cw
+			GridRow = RowH
+			GridCount = Count
+		}
+		int Target = Gesture == "drag" && Pg == Page ? drop_index : -1
 		for k in Count {
 			int K = (int)k
 			double Tx = X + 12.0 + (double)(K % 4) * Cw
 			double Ty = Y + 44.0 + (double)(K / 4) * RowH
-			if K < (int)Ids.length {
+			// (where an app dragged would go: lit)
+			if K == Target {
+				C.set_color P.Accent
+				C.set_line_width 2.5
+				C.round_rectangle Tx + (Cw - TILE) / 2.0 - 4.0, Ty - 4.0, TILE + 8.0, TILE + 8.0, 20.0
+			}
+			if K < (int)Ids.length && Ids[K] == DragId && Gesture == "drag" {
+				// (the app dragged: where it was, faint)
+				C.set_color P.Dot
+				C.set_line_width 1.5
+				C.round_rectangle Tx + (Cw - TILE) / 2.0, Ty, TILE, TILE, 18.0
+			} else if K < (int)Ids.length {
 				draw_tile Ids[K], Tx, Ty, Cw, "app", Pg * 1000 + K
 			} else {
 				// (arranging: a place an app can go)
@@ -580,7 +663,7 @@ object home : gui.window {
 	void draw_arranging double W, double H {
 		C.set_font font("Sans", 13.0)
 		C.set_color P.Sub
-		str Words = Picked.length > 0 ? "Now tap where it goes" : "Tap an app, then where it goes"
+		str Words = Picked.length > 0 ? "Now tap where it goes" : "Drag an app, or tap it, then where it goes"
 		C.write (W - C.text_width(Words)) / 2.0, TOP + 8.0, Words
 		// Done, at the top right
 		C.set_font font("Sans Bold", 14.0)
@@ -929,32 +1012,171 @@ object home : gui.window {
 			int Part = C.part "slider", Sliders[i], Tx, Ty - 10.0, Tl, 30.0
 			C.part_detail Part, Value >= 0 ? Value.text + "%" : "Opens Android's settings"
 		}
-		// Android's own: its notifications, and its settings
+		// the phone's notifications: each tapped, opened; its × clears it
 		Y += Ch + 14.0
-		double Nh = 152.0
+		double Foot = Off + H - 44.0
+		double Nh = Foot - Y
 		draw_card X, Y, Wd, Nh, 22.0
 		C.set_font font("Sans Bold", 12.0)
 		C.set_color P.Sub
-		C.write X + 18.0, Y + 16.0, "ANDROID'S OWN"
-		list str Rows = {"Notifications", "All settings"}
-		list str Whats = {"notifications", "settings"}
-		list str RowIcons = {"bell", "settings"}
-		for i in 2 {
-			double Ry = Y + 42.0 + (double)i * 52.0
-			C.set_color P.Edge
-			C.fill_round_rectangle X + 12.0, Ry, Wd - 24.0, 44.0, 14.0
-			look.icon C, RowIcons[i], X + 24.0, Ry + 11.0, 22.0, P.Text
+		C.write X + 18.0, Y + 16.0, "NOTIFICATIONS"
+		bool Clearable = false
+		for N in Notices {
+			Clearable = Clearable || N.Clearable
+		}
+		if Clearable {
+			C.set_font font("Sans Bold", 13.0)
+			C.set_color P.Accent
+			double Cw = C.text_width "Clear all"
+			C.write X + Wd - 18.0 - Cw, Y + 15.0, "Clear all"
+			add_zone X + Wd - 30.0 - Cw, Y + 4.0, Cw + 24.0, 36.0, "clear notices", 0, ""
+			C.part "button", "Clear all notifications", X + Wd - 30.0 - Cw, Y + 4.0, Cw + 24.0, 36.0
+		}
+		double Ry = Y + 42.0
+		// (at its foot, always: Android's own shade, and its settings)
+		double Last = Y + Nh - 56.0
+		if !NoticesAllowed {
 			C.set_font font("Sans", 14.0)
 			C.set_color P.Text
-			C.write X + 58.0, Ry + 12.0, Rows[i]
-			C.write X + Wd - 34.0, Ry + 12.0, "›"
-			add_zone X + 12.0, Ry, Wd - 24.0, 44.0, "system", i, Whats[i]
-			C.part "button", Rows[i], X + 12.0, Ry, Wd - 24.0, 44.0
+			list str Said = wrapped_words "Let Cabpatch Home show your notifications here, and open or clear them.", Wd - 36.0
+			for L in Said {
+				C.write X + 18.0, Ry, L
+				Ry += 20.0
+			}
+			Ry += 8.0
+			C.set_font font("Sans Bold", 14.0)
+			double Bw = C.text_width("Allow") + 36.0
+			C.set_color P.Accent
+			C.fill_round_rectangle X + 18.0, Ry, Bw, 40.0, 14.0
+			C.set_color P.OnAccent
+			C.write X + 36.0, Ry + 11.0, "Allow"
+			add_zone X + 18.0, Ry, Bw, 40.0, "system", 2, "notification access"
+			C.part "button", "Allow notification access", X + 18.0, Ry, Bw, 40.0
+		} else if Notices.length == 0 {
+			C.set_font font("Sans", 14.0)
+			C.set_color P.Sub
+			C.write X + 18.0, Ry + 4.0, "Nothing new"
+		} else {
+			C.clip X, Ry, Wd, Last - Ry - 6.0
+			for i in Notices.length {
+				if Ry + 58.0 > Last {
+					// (more than fit: how many more)
+					C.set_font font("Sans", 12.0)
+					C.set_color P.Sub
+					C.write X + 18.0, Ry + 4.0, "And " + (Notices.length - i).text + " more"
+					break
+				}
+				desktop.notice N = Notices[i].copy
+				draw_notice N, (int)i, X + 10.0, Ry, Wd - 20.0
+				Ry += 62.0
+			}
+			C.unclip
+		}
+		list str Rows = {"Android's shade", "All settings"}
+		list str Whats = {"notifications", "settings"}
+		double Bx = X + 12.0
+		double Bw2 = (Wd - 24.0 - 8.0) / 2.0
+		for i in 2 {
+			C.set_color P.Edge
+			C.fill_round_rectangle Bx, Last, Bw2, 44.0, 14.0
+			C.set_font font("Sans", 14.0)
+			C.set_color P.Text
+			C.write Bx + (Bw2 - C.text_width(Rows[i])) / 2.0, Last + 12.0, Rows[i]
+			add_zone Bx, Last, Bw2, 44.0, "system", i, Whats[i]
+			C.part "button", Rows[i], Bx, Last, Bw2, 44.0
+			Bx += Bw2 + 8.0
 		}
 		C.set_font font("Sans", 12.0)
 		C.set_color P.Sub
 		str Hint = "Swipe up to go back"
 		C.write (W - C.text_width(Hint)) / 2.0, Off + H - 26.0, Hint
+	}
+
+	// a notification: its app's icon, its title and words, how long ago,
+	// and its × (if it can be cleared)
+	void draw_notice const desktop.notice &N, int I, double X, double Y, double W {
+		C.set_color P.Edge
+		C.fill_round_rectangle X, Y, W, 56.0, 14.0
+		str Id = app_of_package N.App
+		if Id.length > 0 {
+			draw_icon Id, X + 10.0, Y + 10.0, 36.0
+		} else {
+			look.icon C, "bell", X + 16.0, Y + 16.0, 24.0, P.Sub
+		}
+		double Tx = X + 56.0
+		double Right = N.Clearable ? 44.0 : 12.0
+		C.set_font font("Sans", 11.0)
+		C.set_color P.Sub
+		str Ago = ago N.When
+		double Aw = C.text_width Ago
+		C.write X + W - Right - Aw, Y + 9.0, Ago
+		C.write Tx, Y + 9.0, look.fitted(C, N.AppName, W - 56.0 - Right - Aw - 8.0)
+		C.set_font font("Sans Bold", 13.0)
+		C.set_color P.Text
+		str Line = N.Title.length > 0 ? N.Title.copy : N.Text.copy
+		str Under = N.Title.length > 0 ? N.Text.copy : ""
+		C.write Tx, Y + 23.0, look.fitted(C, Line, W - 56.0 - Right)
+		if Under.length > 0 {
+			C.set_font font("Sans", 12.0)
+			C.set_color P.Sub
+			C.write Tx, Y + 39.0, look.fitted(C, Under, W - 56.0 - Right)
+		}
+		add_zone X, Y, W - Right, 56.0, "notice", I, N.Key
+		int Part = C.part "button", N.AppName + ": " + Line, X, Y, W - Right, 56.0
+		if Under.length > 0 {
+			C.part_detail Part, Under
+		}
+		if N.Clearable {
+			C.set_color P.Sub
+			C.set_line_width 2.0
+			C.path X + W - 32.0, Y + 18.0, 0.8, look.icon_path("close")
+			add_zone X + W - 44.0, Y, 44.0, 56.0, "clear notice", I, N.Key
+			C.part "button", "Clear " + Line, X + W - 44.0, Y, 44.0, 56.0
+		}
+	}
+
+	// how long ago: "now", "5m", "2h", "3d"
+	str ago long When const {
+		long Now = (long)time.now / 1000000000
+		long Secs = Now - When
+		if Secs < 60 {
+			return "now"
+		}
+		if Secs < 3600 {
+			return (Secs / 60).text + "m"
+		}
+		if Secs < 86400 {
+			return (Secs / 3600).text + "h"
+		}
+		return (Secs / 86400).text + "d"
+	}
+
+	// the app with this package (a phone's id is "package/activity")
+	str app_of_package const str &Package const {
+		for A in Apps {
+			if A.Id.starts_with(Package + "/") || A.Id == Package {
+				return A.Id.copy
+			}
+		}
+		return ""
+	}
+
+	list str wrapped_words const str &Text, double Width {
+		list str Lines
+		str Line
+		for Word in Text.split " " {
+			str Try = Line.length == 0 ? Word.copy : Line + " " + Word
+			if C.text_width(Try) > Width && Line.length > 0 {
+				Lines.add Line.copy
+				Line = Word.copy
+			} else {
+				Line = Try.copy
+			}
+		}
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+		return Lines
 	}
 
 	// ---- an app's menu, over the rest
@@ -1022,6 +1244,16 @@ object home : gui.window {
 		Torch = HasTorch && desktop.torch_on
 		Volume = desktop.volume
 		Bright = brightness.level
+		read_notices
+	}
+
+	void read_notices {
+		NoticesAllowed = desktop.notices_allowed
+		Notices.clear
+		if NoticesAllowed {
+			Notices = desktop.notices
+		}
+		NoticesAt = gui.now_ms
 	}
 
 	// ---- a finger drawn across
@@ -1037,6 +1269,19 @@ object home : gui.window {
 		if MenuFor.length > 0 {
 			return
 		}
+		// (the finger lifted, and what it drew going on, slowing: the
+		// pages or a sheet snapped into place now, by how fast it went;
+		// the list of every app scrolls on)
+		if C.flinging && Gesture != "scroll" {
+			if Gesture != "" && Gesture != "drag" && Gesture != "slider" {
+				SpeedX = C.pan_speed_x
+				SpeedY = C.pan_speed_y
+				Flung = true
+				settle
+			}
+			C.stop_fling
+			return
+		}
 		bool First = false
 		if Gesture == "" {
 			First = true
@@ -1048,6 +1293,17 @@ object home : gui.window {
 			bool Across = fabs(Gx) > fabs(Gy)
 			if Mode == "home" || Mode == "arrange" {
 				Gesture = Across ? "pages" : (Mode == "arrange" ? "" : (Gy < 0.0 ? "apps" : "control"))
+				// (arranging: a finger drawn from an app, the app dragged)
+				if Mode == "arrange" {
+					double Sx = (double)C.mouse_x - Gx
+					double Sy = (double)C.mouse_y - Gy
+					int Z = zone_at Sx, Sy
+					if Z >= 0 && Zones[Z].What == "app" {
+						Gesture = "drag"
+						DragId = Zones[Z].Id.copy
+						Picked = ""
+					}
+				}
 				if Gesture == "apps" {
 					Typing = false
 					Search = ""
@@ -1095,6 +1351,9 @@ object home : gui.window {
 			ControlOpen = clamp Gy / (H * 0.5)
 		} else if Gesture == "close control" {
 			ControlOpen = clamp 1.0 + Gy / (H * 0.5)
+		} else if Gesture == "drag" {
+			DragX = (double)C.mouse_x
+			DragY = (double)C.mouse_y
 		} else if Gesture == "slider" {
 			str Which = Slider.copy
 			move_slider Which, Dx
@@ -1138,40 +1397,59 @@ object home : gui.window {
 		C.redraw
 	}
 
+	// a finger lifted: an app dragged, put down there
+	void let_go {
+		if Gesture == "drag" {
+			DragX = (double)C.mouse_x
+			DragY = (double)C.mouse_y
+			settle
+		}
+	}
+
 	// ---- every frame: a finger lifted (no pans for a moment), settled;
 	// what's moving moved on toward where it's going
 
 	void tick {
 		double W = (double)C.width
 		bool Moving = false
-		if Gesture != "" && gui.now_ms - LastPan > SETTLE_MS {
+		if Gesture != "" && gui.now_ms - LastPan > (Gesture == "drag" ? 700 : SETTLE_MS) {
 			settle
 		}
 		if Gesture == "" {
+			// (each eased to where it's going, quickly at first and
+			// gently at the end, in a fifth of a second: from where it was
+			// when where it's going last changed)
 			double Want = -W * (double)Page
-			if fabs(PageX - Want) > 0.5 {
-				PageX += (Want - PageX) * 0.3
-				Moving = true
-			} else if PageX != Want {
-				PageX = Want
-				Moving = true
-			}
 			double AppsWant = Mode == "apps" ? 1.0 : 0.0
-			if fabs(AppsOpen - AppsWant) > 0.002 {
-				AppsOpen += (AppsWant - AppsOpen) * 0.3
-				Moving = true
-			} else if AppsOpen != AppsWant {
-				AppsOpen = AppsWant
-				Moving = true
-			}
 			double ControlWant = Mode == "control" ? 1.0 : 0.0
-			if fabs(ControlOpen - ControlWant) > 0.002 {
-				ControlOpen += (ControlWant - ControlOpen) * 0.3
-				Moving = true
-			} else if ControlOpen != ControlWant {
-				ControlOpen = ControlWant
+			if Want != PageWas || AppsWant != AppsWas || ControlWant != ControlWas {
+				AnimAt = gui.now_ms
+				PageFrom = PageX
+				AppsFrom = AppsOpen
+				ControlFrom = ControlOpen
+				PageWas = Want
+				AppsWas = AppsWant
+				ControlWas = ControlWant
+			}
+			double T = (double)(gui.now_ms - AnimAt) / ANIM_MS
+			T = T > 1.0 ? 1.0 : T
+			double Ease = 1.0 - (1.0 - T) * (1.0 - T) * (1.0 - T)
+			double Page2 = PageFrom + (Want - PageFrom) * Ease
+			double Apps2 = AppsFrom + (AppsWant - AppsFrom) * Ease
+			double Control2 = ControlFrom + (ControlWant - ControlFrom) * Ease
+			if Page2 != PageX || Apps2 != AppsOpen || Control2 != ControlOpen {
+				PageX = Page2
+				AppsOpen = Apps2
+				ControlOpen = Control2
 				Moving = true
 			}
+		} else {
+			// (a finger on it: where it is now is where the next easing begins)
+			PageWas = -1.0
+		}
+		if Mode == "control" && Gesture == "" && gui.now_ms - NoticesAt > 2000 {
+			read_notices
+			Moving = true
 		}
 		if Note.length > 0 && gui.now_ms - NoteAt > 2500 {
 			Note = ""
@@ -1185,13 +1463,19 @@ object home : gui.window {
 	void settle {
 		double W = (double)C.width
 		str G = Gesture.copy
+		int Target = G == "drag" ? drop_index : -1
 		Gesture = ""
 		Gx = 0.0
 		Gy = 0.0
-		if G == "pages" {
+		if G == "drag" {
+			drop_dragged Target
+		} else if G == "pages" {
 			// the nearest page; flicked, the next one that way
 			int To = (int)floor(-PageX / W + 0.5)
-			if fabs(LastDx) > 3.0 {
+			if Flung && fabs(SpeedX) > 250.0 {
+				// (flicked: the next page that way, from the one it began on)
+				To = SpeedX < 0.0 ? Page + 1 : Page - 1
+			} else if !Flung && fabs(LastDx) > 3.0 {
 				int From = Page
 				To = LastDx < 0.0 ? From + 1 : From - 1
 				double Now = -PageX / W
@@ -1204,17 +1488,22 @@ object home : gui.window {
 			tell "page " + (Page + 1).text
 		} else if G == "apps" || G == "close apps" {
 			bool Up = AppsOpen > 0.35
-			if fabs(LastDy) > 3.0 {
+			if Flung && fabs(SpeedY) > 250.0 {
+				Up = SpeedY < 0.0
+			} else if !Flung && fabs(LastDy) > 3.0 {
 				Up = LastDy < 0.0
 			}
 			show_mode Up ? "apps" : "home"
 		} else if G == "control" || G == "close control" {
 			bool Down = ControlOpen > 0.35
-			if fabs(LastDy) > 3.0 {
+			if Flung && fabs(SpeedY) > 250.0 {
+				Down = SpeedY > 0.0
+			} else if !Flung && fabs(LastDy) > 3.0 {
 				Down = LastDy > 0.0
 			}
 			show_mode Down ? "control" : "home"
 		}
+		Flung = false
 		C.redraw
 	}
 
@@ -1322,6 +1611,24 @@ object home : gui.window {
 			set_slider Hit.Id, V
 		} else if Hit.What == "system" {
 			desktop.open_system Hit.Id
+		} else if Hit.What == "notice" {
+			tell "open notice " + Hit.Id
+			desktop.open_notice Hit.Id
+			show_mode "home"
+		} else if Hit.What == "clear notice" {
+			tell "clear notice " + Hit.Id
+			desktop.dismiss_notice Hit.Id
+			read_notices
+		} else if Hit.What == "clear notices" {
+			tell "clear notices"
+			desktop.dismiss_notices
+			read_notices
+		} else if Hit.What == "next" {
+			list str Life = {"CabLife"}
+			str Id = app_named Life
+			if Id.length > 0 {
+				open_app Id
+			}
 		} else if Hit.What == "done" {
 			Picked = ""
 			show_mode "home"
@@ -1403,6 +1710,58 @@ object home : gui.window {
 		// (the rest: Android lets only its own panels change them)
 		tell "system " + Which
 		desktop.open_system Which
+	}
+
+	// arranging, an app dragged: the place on this page under the finger
+	// (-1: none; its count: after the last)
+	int drop_index const {
+		if GridCw <= 0.0 || GridRow <= 0.0 {
+			return -1
+		}
+		int Col = (int)floor((DragX - GridX) / GridCw)
+		int Row = (int)floor((DragY - GridY) / GridRow)
+		if Col < 0 || Col > 3 || Row < 0 {
+			return -1
+		}
+		int I = Row * 4 + Col
+		int Last = (int)shown_on(Page).length
+		if I >= GridCount {
+			return -1
+		}
+		return I > Last ? Last : I
+	}
+
+	// an app dragged, let go: put there on this page (from wherever it was)
+	void drop_dragged int Target {
+		str Id = DragId.copy
+		DragId = ""
+		if Target < 0 || Id.length == 0 {
+			tell "drag: nowhere"
+			return
+		}
+		for i in Pages.length {
+			long At = Pages[i].Ids.find Id
+			if At >= 0 {
+				Pages[i].Ids.remove_at At
+			}
+		}
+		long D = Dock.find Id
+		if D >= 0 {
+			Dock.remove_at D
+		}
+		// (it lands where it was let go: the place lit)
+		int To = Target
+		list str Shown = shown_on Page
+		To = To > (int)Shown.length ? (int)Shown.length : To
+		// (before the app now there, or at the end)
+		if To < (int)Shown.length {
+			long At = Pages[Page].Ids.find Shown[To]
+			Pages[Page].Ids.insert At, Id.copy
+		} else {
+			Pages[Page].Ids.add Id.copy
+		}
+		tell "dragged " + Id + " to " + (To + 1).text
+		keep_layout
 	}
 
 	// arranging: the app picked, put on this page (at its end), from wherever it was
@@ -1563,7 +1922,20 @@ object home : gui.window {
 
 	void keyed {
 		str K = key
-		if K == "escape" {
+		if K == "home" {
+			// (Home pressed while it's shown: everything closed, the first page)
+			tell "home key"
+			MenuFor = ""
+			Picked = ""
+			if Mode == "arrange" {
+				keep_layout
+			}
+			show_mode "home"
+			Page = 0
+			tell "page 1"
+			Search = ""
+			C.redraw
+		} else if K == "escape" {
 			if MenuFor.length > 0 {
 				MenuFor = ""
 			} else if Mode == "apps" && Typing {
