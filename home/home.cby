@@ -1038,6 +1038,9 @@ object home : gui.window {
 		}
 		bool First = false
 		if Gesture == "" {
+			if Gx == 0.0 && Gy == 0.0 {
+				tell "pan from " + C.mouse_x.text + ", " + C.mouse_y.text + " by " + ((int)Dx).text + ", " + ((int)Dy).text + " in " + C.width.text + " by " + C.height.text
+			}
 			First = true
 			Gx += Dx
 			Gy += Dy

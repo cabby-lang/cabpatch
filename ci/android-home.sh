@@ -35,9 +35,9 @@ sleep 2
 adb shell input swipe $((W / 2)) $((H * 2 / 3)) $((W / 2)) $((H / 4)) 300
 sleep 3
 if ! adb logcat -d -s cabby:V | grep -q "mode apps"; then
-	echo "(not up the first time: again)"
-	adb logcat -d -s cabby:V | tail -5
-	adb shell input swipe $((W / 2)) $((H * 2 / 3)) $((W / 2)) $((H / 4)) 300
+	echo "(not up the first time: again, from higher)"
+	adb logcat -d -s cabby:V | grep -v glBind | tail -5
+	adb shell input swipe $((W / 2)) $((H / 2)) $((W / 2)) $((H / 6)) 300
 	sleep 3
 fi
 adb exec-out screencap -p > shots/home-android-apps.png
