@@ -128,8 +128,9 @@ object home : gui.window {
 		C.on_pan panned
 		C.on_hold held
 		C.set_description "Cabpatch Home"
+		// (keys, not on_text: a window taking typing itself has a phone's
+		// keyboard up from the start, over the home screen)
 		on_key keyed
-		on_text typed
 		on_focus focused
 		every time.milliseconds(16), tick
 		every time.seconds(20), now_and_then
@@ -1038,9 +1039,6 @@ object home : gui.window {
 		}
 		bool First = false
 		if Gesture == "" {
-			if Gx == 0.0 && Gy == 0.0 {
-				tell "pan from " + C.mouse_x.text + ", " + C.mouse_y.text + " by " + ((int)Dx).text + ", " + ((int)Dy).text + " in " + C.width.text + " by " + C.height.text
-			}
 			First = true
 			Gx += Dx
 			Gy += Dy
@@ -1609,20 +1607,25 @@ object home : gui.window {
 			show_mode "apps"
 		} else if K == "down" && Mode == "home" {
 			show_mode "control"
+		} else if K.length > 0 && K.length <= 4 && !K.contains("+") && K.lower != K.upper || K == " " || (K.length == 1 && K >= "0" && K <= "9") {
+			typed K
 		}
 	}
 
-	void typed {
+	// a letter typed: finding an app (on the home screen, begun)
+	void typed const str &Letter {
 		if Mode != "apps" {
-			// (typed on the home screen: finding an app, begun)
 			if Mode != "home" {
 				return
 			}
 			show_mode "apps"
 			Search = ""
 		}
-		Typing = true
-		Search += typed_text
+		if !Typing {
+			Typing = true
+			C.set_typing true
+		}
+		Search += Letter
 		Scroll = 0.0
 		C.redraw
 	}

@@ -46,7 +46,7 @@ ok "the pages swiped, a dot tapped"
 
 # swiped up: every app; found by typing, and opened with Enter; a letter
 # down the side tapped; swiped down again
-run "pan 1 0 -300; wait 400; $(shot apps) text cal; wait 100; $(shot found) key enter; wait 300;"
+run "pan 1 0 -300; wait 400; $(shot apps) key c; key a; key l; wait 100; $(shot found) key enter; wait 300;"
 said "mode apps" || fail "swiped up: every app"
 launched calculator || fail "'cal' typed, and Enter: Calculator: $(cat "$CABHOME_LOG")"
 run "pan 1 0 -300; wait 400; pan 1 0 300; wait 400;"
@@ -66,7 +66,7 @@ ok "the control centre: swiped down, Wi-Fi tapped, Back"
 run "hold 1 152 212; wait 100; $(shot menu) press 1 100 364; wait 100;"
 said "off home cabmail.desktop" || fail "CabMail held, Take off home"
 kept "CABBY;cablife.desktop;cabread" || fail "the page kept without CabMail: $(cat "$XDG_CONFIG_HOME/cabhome/settings")"
-run "pan 1 0 -300; wait 400; text zo; wait 100; hold 1 69 200; wait 100; press 1 860 350; press 1 200 350; wait 100;"
+run "pan 1 0 -300; wait 400; key z; key o; wait 100; hold 1 69 200; wait 100; press 1 860 350; press 1 200 350; wait 100;"
 said "on home zoom.desktop page 1" || fail "Zoom, from every app: Put on home"
 kept "zoom.desktop" || fail "Zoom kept on home"
 ok "an app's menu: taken off home, put on home"
