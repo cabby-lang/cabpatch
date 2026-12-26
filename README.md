@@ -104,8 +104,9 @@ Default apps, Home app.
   settings). Android's own shade and its settings are a tap away.
 * **Long press an app**: Open, Take off home, Arrange home, App info,
   Uninstall. In every app: Put on home, Put in the dock.
-* **Long press the background**: arranging. Tap an app, then another to
-  swap them, or an empty place to move it there. The − on an app takes
+* **Long press the background**: arranging. Drag an app to where it
+  goes; or tap an app, then another to swap them, or an empty place (on
+  another page, too) to move it there. The − on an app takes
   it off home. Add pages and remove empty ones, and choose the wallpaper
   (hills, waves, plain, or a picture of your own), the style (Cabby's
   coloured cards, or Minimal) and the colours (dark, light, or the look

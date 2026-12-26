@@ -11,8 +11,8 @@
 //	                  disturb, the torch, brightness, volume, and Android's
 //	                  own notifications and settings
 //	long press        an app's menu (App info, Take off home, Uninstall);
-//	                  on the background, arranging: an app tapped, then
-//	                  where it goes; pages added and taken away; the
+//	                  on the background, arranging: an app dragged, or
+//	                  tapped and then where it goes; pages added and taken away; the
 //	                  wallpaper, the style and the colours
 //	Back              what's open closed (and back to the first page)
 //
@@ -98,6 +98,14 @@ object home : gui.window {
 	double MenuIconY
 	double MenuIconSize
 	str Picked                   // arranging: the app tapped, to go where's tapped next
+	str DragId                   // arranging: the app dragged
+	double DragX                 // (where the finger is)
+	double DragY
+	double GridX                 // (this page's places, as they were drawn)
+	double GridY
+	double GridCw
+	double GridRow
+	int GridCount
 	str Note                     // a word at the foot for a moment ("Couldn't open it")
 	long NoteAt
 
@@ -132,6 +140,7 @@ object home : gui.window {
 		C.on_click clicked
 		C.on_pan panned
 		C.on_hold held
+		C.on_release let_go
 		C.set_description "Cabpatch Home"
 		// (keys, not on_text: a window taking typing itself has a phone's
 		// keyboard up from the start, over the home screen)
@@ -351,6 +360,10 @@ object home : gui.window {
 		} else {
 			draw_arranging W, H
 		}
+		if Gesture == "drag" && DragId.length > 0 {
+			str Dragged = DragId.copy
+			draw_icon Dragged, DragX - TILE / 2.0 - 4.0, DragY - TILE / 2.0 - 4.0, TILE + 8.0
+		}
 		if AppsOpen > 0.001 {
 			draw_apps W, H
 		}
@@ -549,11 +562,31 @@ object home : gui.window {
 		C.set_color P.Sub
 		C.write X + 20.0, Y + 16.0, Pages[Pg].Title
 		double Cw = (Wd - 24.0) / 4.0
+		// (arranging, this page: where its places are, for an app dragged)
+		if Arranging && Pg == Page {
+			GridX = X + 12.0
+			GridY = Y + 44.0
+			GridCw = Cw
+			GridRow = RowH
+			GridCount = Count
+		}
+		int Target = Gesture == "drag" && Pg == Page ? drop_index : -1
 		for k in Count {
 			int K = (int)k
 			double Tx = X + 12.0 + (double)(K % 4) * Cw
 			double Ty = Y + 44.0 + (double)(K / 4) * RowH
-			if K < (int)Ids.length {
+			// (where an app dragged would go: lit)
+			if K == Target {
+				C.set_color P.Accent
+				C.set_line_width 2.5
+				C.round_rectangle Tx + (Cw - TILE) / 2.0 - 4.0, Ty - 4.0, TILE + 8.0, TILE + 8.0, 20.0
+			}
+			if K < (int)Ids.length && Ids[K] == DragId && Gesture == "drag" {
+				// (the app dragged: where it was, faint)
+				C.set_color P.Dot
+				C.set_line_width 1.5
+				C.round_rectangle Tx + (Cw - TILE) / 2.0, Ty, TILE, TILE, 18.0
+			} else if K < (int)Ids.length {
 				draw_tile Ids[K], Tx, Ty, Cw, "app", Pg * 1000 + K
 			} else {
 				// (arranging: a place an app can go)
@@ -619,7 +652,7 @@ object home : gui.window {
 	void draw_arranging double W, double H {
 		C.set_font font("Sans", 13.0)
 		C.set_color P.Sub
-		str Words = Picked.length > 0 ? "Now tap where it goes" : "Tap an app, then where it goes"
+		str Words = Picked.length > 0 ? "Now tap where it goes" : "Drag an app, or tap it, then where it goes"
 		C.write (W - C.text_width(Words)) / 2.0, TOP + 8.0, Words
 		// Done, at the top right
 		C.set_font font("Sans Bold", 14.0)
@@ -1236,6 +1269,17 @@ object home : gui.window {
 			bool Across = fabs(Gx) > fabs(Gy)
 			if Mode == "home" || Mode == "arrange" {
 				Gesture = Across ? "pages" : (Mode == "arrange" ? "" : (Gy < 0.0 ? "apps" : "control"))
+				// (arranging: a finger drawn from an app, the app dragged)
+				if Mode == "arrange" {
+					double Sx = (double)C.mouse_x - Gx
+					double Sy = (double)C.mouse_y - Gy
+					int Z = zone_at Sx, Sy
+					if Z >= 0 && Zones[Z].What == "app" {
+						Gesture = "drag"
+						DragId = Zones[Z].Id.copy
+						Picked = ""
+					}
+				}
 				if Gesture == "apps" {
 					Typing = false
 					Search = ""
@@ -1283,6 +1327,9 @@ object home : gui.window {
 			ControlOpen = clamp Gy / (H * 0.5)
 		} else if Gesture == "close control" {
 			ControlOpen = clamp 1.0 + Gy / (H * 0.5)
+		} else if Gesture == "drag" {
+			DragX = (double)C.mouse_x
+			DragY = (double)C.mouse_y
 		} else if Gesture == "slider" {
 			str Which = Slider.copy
 			move_slider Which, Dx
@@ -1326,13 +1373,22 @@ object home : gui.window {
 		C.redraw
 	}
 
+	// a finger lifted: an app dragged, put down there
+	void let_go {
+		if Gesture == "drag" {
+			DragX = (double)C.mouse_x
+			DragY = (double)C.mouse_y
+			settle
+		}
+	}
+
 	// ---- every frame: a finger lifted (no pans for a moment), settled;
 	// what's moving moved on toward where it's going
 
 	void tick {
 		double W = (double)C.width
 		bool Moving = false
-		if Gesture != "" && gui.now_ms - LastPan > SETTLE_MS {
+		if Gesture != "" && gui.now_ms - LastPan > (Gesture == "drag" ? 700 : SETTLE_MS) {
 			settle
 		}
 		if Gesture == "" {
@@ -1377,10 +1433,13 @@ object home : gui.window {
 	void settle {
 		double W = (double)C.width
 		str G = Gesture.copy
+		int Target = G == "drag" ? drop_index : -1
 		Gesture = ""
 		Gx = 0.0
 		Gy = 0.0
-		if G == "pages" {
+		if G == "drag" {
+			drop_dragged Target
+		} else if G == "pages" {
 			// the nearest page; flicked, the next one that way
 			int To = (int)floor(-PageX / W + 0.5)
 			if fabs(LastDx) > 3.0 {
@@ -1613,6 +1672,58 @@ object home : gui.window {
 		// (the rest: Android lets only its own panels change them)
 		tell "system " + Which
 		desktop.open_system Which
+	}
+
+	// arranging, an app dragged: the place on this page under the finger
+	// (-1: none; its count: after the last)
+	int drop_index const {
+		if GridCw <= 0.0 || GridRow <= 0.0 {
+			return -1
+		}
+		int Col = (int)floor((DragX - GridX) / GridCw)
+		int Row = (int)floor((DragY - GridY) / GridRow)
+		if Col < 0 || Col > 3 || Row < 0 {
+			return -1
+		}
+		int I = Row * 4 + Col
+		int Last = (int)shown_on(Page).length
+		if I >= GridCount {
+			return -1
+		}
+		return I > Last ? Last : I
+	}
+
+	// an app dragged, let go: put there on this page (from wherever it was)
+	void drop_dragged int Target {
+		str Id = DragId.copy
+		DragId = ""
+		if Target < 0 || Id.length == 0 {
+			tell "drag: nowhere"
+			return
+		}
+		for i in Pages.length {
+			long At = Pages[i].Ids.find Id
+			if At >= 0 {
+				Pages[i].Ids.remove_at At
+			}
+		}
+		long D = Dock.find Id
+		if D >= 0 {
+			Dock.remove_at D
+		}
+		// (it lands where it was let go: the place lit)
+		int To = Target
+		list str Shown = shown_on Page
+		To = To > (int)Shown.length ? (int)Shown.length : To
+		// (before the app now there, or at the end)
+		if To < (int)Shown.length {
+			long At = Pages[Page].Ids.find Shown[To]
+			Pages[Page].Ids.insert At, Id.copy
+		} else {
+			Pages[Page].Ids.add Id.copy
+		}
+		tell "dragged " + Id + " to " + (To + 1).text
+		keep_layout
 	}
 
 	// arranging: the app picked, put on this page (at its end), from wherever it was

@@ -81,6 +81,13 @@ kept "theme light" || fail "light colours, kept"
 run "$(shot light-again)"
 ok "arranging: two apps changed places, light colours, kept for next time"
 
+# arranging, dragged: the first app (CabRead, since the change of places)
+# drawn to the fourth place, and kept there
+run "hold 1 200 560; wait 100; swipe 69 160 250 0; wait 900; $(shot dragged)"
+said "dragged cabread.desktop to 4" || fail "CabRead dragged to the fourth place: $(grep -E 'drag|gesture' "$WORK/said")"
+kept "CABBY;cablife.desktop;cabrider.desktop;cabstave.desktop;cabread.desktop" || fail "dragged: kept there ($(head -1 "$XDG_CONFIG_HOME/cabhome/settings"))"
+ok "arranging: an app dragged to another place"
+
 # CabLife's next event on the clock card (as CabLife shares it): tapped,
 # CabLife; the control centre's notifications (pretend ones): one opened,
 # one cleared, all cleared; Home pressed: everything closed, the first page
