@@ -25,11 +25,21 @@ adb exec-out screencap -p > shots/home-android.png
 echo "--- Cabpatch Home"
 python3 "$LOOK" shots/home-android.png || true
 # swiped up from the middle (not the edge: that's Android's own), then Back
+# (a tap on the wallpaper first, which does nothing: the first touch after
+# it starts; and swiped again if the first didn't take)
 SIZE=$(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1)
 W=${SIZE%x*}
 H=${SIZE#*x}
-adb shell input swipe $((W / 2)) $((H * 2 / 3)) $((W / 2)) $((H / 4)) 250
+adb shell input tap $((W / 2)) $((H * 3 / 5))
+sleep 2
+adb shell input swipe $((W / 2)) $((H * 2 / 3)) $((W / 2)) $((H / 4)) 300
 sleep 3
+if ! adb logcat -d -s cabby:V | grep -q "mode apps"; then
+	echo "(not up the first time: again)"
+	adb logcat -d -s cabby:V | tail -5
+	adb shell input swipe $((W / 2)) $((H * 2 / 3)) $((W / 2)) $((H / 4)) 300
+	sleep 3
+fi
 adb exec-out screencap -p > shots/home-android-apps.png
 echo "--- every app"
 python3 "$LOOK" shots/home-android-apps.png || true

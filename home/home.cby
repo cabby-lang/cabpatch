@@ -1256,6 +1256,7 @@ object home : gui.window {
 		double My = (double)C.mouse_y
 		int Z = zone_at Mx, My
 		if Z < 0 {
+			tell "tap nothing"
 			if Mode == "control" {
 				show_mode "home"
 			}
