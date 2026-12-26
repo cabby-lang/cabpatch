@@ -153,7 +153,7 @@ bindings/wlroots.hby: $(INCLUDE)/xdg-shell-protocol.h $(INCLUDE)/wlr-layer-shell
 # make apk: cabpatch-home.apk, the Android app, made a home screen
 # (--app-home), so the phone's Home can be it; cabpatch-home: the same on
 # a computer, with the desktop's own apps, to try and test (tests/home.sh).
-# Needs Cabby 1.117.0 or newer (desktop.apps), and its runtime built for
+# Needs Cabby 1.118.0 or newer (desktop.apps, desktop.notices), and its runtime built for
 # Android for the app (Cabby's android/README.md)
 HOME_SOURCES := home/home.cby home/looks.cby
 

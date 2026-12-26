@@ -81,5 +81,25 @@ kept "theme light" || fail "light colours, kept"
 run "$(shot light-again)"
 ok "arranging: two apps changed places, light colours, kept for next time"
 
+# CabLife's next event on the clock card (as CabLife shares it): tapped,
+# CabLife; the control centre's notifications (pretend ones): one opened,
+# one cleared, all cleared; Home pressed: everything closed, the first page
+mkdir -p "$XDG_CONFIG_HOME" "$WORK/shared/cabby/shared/cablife"
+printf 'Tomorrow 4pm · Lesson with Ada' >"$WORK/shared/cabby/shared/cablife/next"
+NOW=$(date +%s)
+printf 'k1\tmessages.desktop\tMessages\tAnna\tSee you at 3\t%s\t1\nk2\tmaps.desktop\tMaps\tDriving\t2h left\t%s\t0\n' $((NOW - 300)) $((NOW - 7200)) >"$WORK/notices"
+: >"$CABHOME_LOG"
+XDG_DATA_HOME_WAS=$XDG_DATA_HOME
+export XDG_DATA_HOME=$WORK/shared XDG_DATA_DIRS=$HERE/home/apps CABBY_NOTICES=$WORK/notices
+run "$(shot next) press 1 200 100; wait 300; pan 1 0 300; wait 400; $(shot notices) press 1 150 479; wait 400; pan 1 0 300; wait 400; press 1 340 479; wait 100; press 1 327 432; wait 100; key escape; wait 300; pan 1 -200 0; wait 300; key home; wait 300;"
+launched cablife || fail "the next event tapped: CabLife ($(cat "$WORK/said" | head -3))"
+said "open notice k1" && grep -qx "opened k1" "$WORK/notices.done" || fail "a notification tapped: opened"
+grep -qx "dismissed k1" "$WORK/notices.done" || fail "a notification's ×: cleared"
+grep -qx "dismissed all" "$WORK/notices.done" || fail "Clear all"
+said "page 2" && said "home key" && [ "$(grep '^page ' "$WORK/said" | tail -1)" = "page 1" ] || fail "Home pressed: $(grep -E 'page|home' "$WORK/said")"
+ok "CabLife's next event, tapped; notifications opened and cleared; Home pressed"
+unset CABBY_NOTICES
+export XDG_DATA_HOME=$XDG_DATA_HOME_WAS XDG_DATA_DIRS=/nowhere
+
 [ $fails -eq 0 ] && echo "Cabpatch Home: all passed" || echo "Cabpatch Home: $fails failed"
 [ $fails -eq 0 ]

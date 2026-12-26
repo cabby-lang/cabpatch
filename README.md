@@ -77,13 +77,15 @@ back in once after installing, so the portal starts afresh.
 
 Cabpatch Home (`home/`) is a home screen for an Android phone, in
 Cabpatch's look. `make apk` makes `cabpatch-home.apk` (it needs Cabby
-1.117.0 or newer, with its runtime built for Android: Cabby's
+1.118.0 or newer, with its runtime built for Android: Cabby's
 `android/README.md`). Put it on the phone (`adb install -r
 cabpatch-home.apk`, or copy it there and open it), press Home, and choose
 Cabpatch Home. To make it the phone's own, go to Android's Settings, Apps,
 Default apps, Home app.
 
-* **The home pages**: a clock card (tap it for the Clock app), a card of
+* **The home pages**: a clock card (tap it for the Clock app; along its
+  foot, CabLife's next event, if CabLife's on the phone, and tapped,
+  CabLife), a card of
   apps, and the dock. Swipe left and right between pages; the dots show
   which page you're on. At first the Cabby apps are on the first page,
   the phone's everyday apps on the second, and Phone, Messages, Cabweb
@@ -96,8 +98,10 @@ Default apps, Home app.
   show whether they're on, and tapping one opens Android's own panel for
   it (Android lets only its own panels switch those). The torch switches
   straight away. Brightness and volume are sliders: brightness asks once
-  for permission to change system settings. Android's notifications and
-  its settings are a tap away.
+  for permission to change system settings. Under them, your
+  notifications: tap one to open it, its × to clear it, or Clear all (the
+  first time, Allow gives Home notification access in Android's
+  settings). Android's own shade and its settings are a tap away.
 * **Long press an app**: Open, Take off home, Arrange home, App info,
   Uninstall. In every app: Put on home, Put in the dock.
 * **Long press the background**: arranging. Tap an app, then another to
@@ -106,8 +110,8 @@ Default apps, Home app.
   (hills, waves, plain, or a picture of your own), the style (Cabby's
   coloured cards, or Minimal) and the colours (dark, light, or the look
   file's). Done keeps it all.
-* **Back** closes what's open, and on the home pages goes to the first
-  page.
+* **Back**, or **Home** pressed while it's showing, closes what's open,
+  and goes to the first page.
 
 `make cabpatch-home` makes the same program for a computer, with the
 desktop's own apps, to try it and test it (`tests/home.sh`;
