@@ -40,6 +40,7 @@ const double SIDE = 16.0
 const double TILE = 60.0         // an app's icon
 const double ROW = 98.0          // a row of apps: the icon, its name, the room under it
 const double DOCK_H = 82.0
+const double ANIM_MS = 200.0     // how long a page or a sheet takes to settle into place
 const long SETTLE_MS = 90        // a finger lifted (no more pans for this long): what it did, settled
 
 struct zone {
@@ -86,6 +87,16 @@ object home : gui.window {
 	double LastDx
 	double LastDy
 	long LastPan
+	bool Flung                   // (settled as the finger lifted, at this speed: points a second)
+	double SpeedX
+	double SpeedY
+	long AnimAt                  // (what's moving began moving to where it's going then, from these)
+	double PageFrom
+	double AppsFrom
+	double ControlFrom
+	double PageWas = -1.0        // (where each was going, to know when that changes)
+	double AppsWas = -1.0
+	double ControlWas = -1.0
 	str Slider                   // the slider a sideways pan moves ("brightness", "volume")
 	double Scroll                // the apps' list scrolled down
 	str Search
@@ -1258,6 +1269,19 @@ object home : gui.window {
 		if MenuFor.length > 0 {
 			return
 		}
+		// (the finger lifted, and what it drew going on, slowing: the
+		// pages or a sheet snapped into place now, by how fast it went;
+		// the list of every app scrolls on)
+		if C.flinging && Gesture != "scroll" {
+			if Gesture != "" && Gesture != "drag" && Gesture != "slider" {
+				SpeedX = C.pan_speed_x
+				SpeedY = C.pan_speed_y
+				Flung = true
+				settle
+			}
+			C.stop_fling
+			return
+		}
 		bool First = false
 		if Gesture == "" {
 			First = true
@@ -1392,30 +1416,36 @@ object home : gui.window {
 			settle
 		}
 		if Gesture == "" {
+			// (each eased to where it's going, quickly at first and
+			// gently at the end, in a fifth of a second: from where it was
+			// when where it's going last changed)
 			double Want = -W * (double)Page
-			if fabs(PageX - Want) > 0.5 {
-				PageX += (Want - PageX) * 0.3
-				Moving = true
-			} else if PageX != Want {
-				PageX = Want
-				Moving = true
-			}
 			double AppsWant = Mode == "apps" ? 1.0 : 0.0
-			if fabs(AppsOpen - AppsWant) > 0.002 {
-				AppsOpen += (AppsWant - AppsOpen) * 0.3
-				Moving = true
-			} else if AppsOpen != AppsWant {
-				AppsOpen = AppsWant
-				Moving = true
-			}
 			double ControlWant = Mode == "control" ? 1.0 : 0.0
-			if fabs(ControlOpen - ControlWant) > 0.002 {
-				ControlOpen += (ControlWant - ControlOpen) * 0.3
-				Moving = true
-			} else if ControlOpen != ControlWant {
-				ControlOpen = ControlWant
+			if Want != PageWas || AppsWant != AppsWas || ControlWant != ControlWas {
+				AnimAt = gui.now_ms
+				PageFrom = PageX
+				AppsFrom = AppsOpen
+				ControlFrom = ControlOpen
+				PageWas = Want
+				AppsWas = AppsWant
+				ControlWas = ControlWant
+			}
+			double T = (double)(gui.now_ms - AnimAt) / ANIM_MS
+			T = T > 1.0 ? 1.0 : T
+			double Ease = 1.0 - (1.0 - T) * (1.0 - T) * (1.0 - T)
+			double Page2 = PageFrom + (Want - PageFrom) * Ease
+			double Apps2 = AppsFrom + (AppsWant - AppsFrom) * Ease
+			double Control2 = ControlFrom + (ControlWant - ControlFrom) * Ease
+			if Page2 != PageX || Apps2 != AppsOpen || Control2 != ControlOpen {
+				PageX = Page2
+				AppsOpen = Apps2
+				ControlOpen = Control2
 				Moving = true
 			}
+		} else {
+			// (a finger on it: where it is now is where the next easing begins)
+			PageWas = -1.0
 		}
 		if Mode == "control" && Gesture == "" && gui.now_ms - NoticesAt > 2000 {
 			read_notices
@@ -1442,7 +1472,10 @@ object home : gui.window {
 		} else if G == "pages" {
 			// the nearest page; flicked, the next one that way
 			int To = (int)floor(-PageX / W + 0.5)
-			if fabs(LastDx) > 3.0 {
+			if Flung && fabs(SpeedX) > 250.0 {
+				// (flicked: the next page that way, from the one it began on)
+				To = SpeedX < 0.0 ? Page + 1 : Page - 1
+			} else if !Flung && fabs(LastDx) > 3.0 {
 				int From = Page
 				To = LastDx < 0.0 ? From + 1 : From - 1
 				double Now = -PageX / W
@@ -1455,17 +1488,22 @@ object home : gui.window {
 			tell "page " + (Page + 1).text
 		} else if G == "apps" || G == "close apps" {
 			bool Up = AppsOpen > 0.35
-			if fabs(LastDy) > 3.0 {
+			if Flung && fabs(SpeedY) > 250.0 {
+				Up = SpeedY < 0.0
+			} else if !Flung && fabs(LastDy) > 3.0 {
 				Up = LastDy < 0.0
 			}
 			show_mode Up ? "apps" : "home"
 		} else if G == "control" || G == "close control" {
 			bool Down = ControlOpen > 0.35
-			if fabs(LastDy) > 3.0 {
+			if Flung && fabs(SpeedY) > 250.0 {
+				Down = SpeedY > 0.0
+			} else if !Flung && fabs(LastDy) > 3.0 {
 				Down = LastDy > 0.0
 			}
 			show_mode Down ? "control" : "home"
 		}
+		Flung = false
 		C.redraw
 	}
 
