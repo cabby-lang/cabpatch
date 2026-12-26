@@ -73,6 +73,46 @@ xdg-desktop-portal:
 `cabpatch-portals.conf` says to use it in Cabpatch's session. Log out and
 back in once after installing, so the portal starts afresh.
 
+## On a phone: Cabpatch Home
+
+Cabpatch Home (`home/`) is a home screen for an Android phone, in
+Cabpatch's look. `make apk` makes `cabpatch-home.apk` (it needs Cabby
+1.117.0 or newer, with its runtime built for Android: Cabby's
+`android/README.md`). Put it on the phone (`adb install -r
+cabpatch-home.apk`, or copy it there and open it), press Home, and choose
+Cabpatch Home. To make it the phone's own, go to Android's Settings, Apps,
+Default apps, Home app.
+
+* **The home pages**: a clock card (tap it for the Clock app), a card of
+  apps, and the dock. Swipe left and right between pages; the dots show
+  which page you're on. At first the Cabby apps are on the first page,
+  the phone's everyday apps on the second, and Phone, Messages, Cabweb
+  (or the browser) and Camera in the dock.
+* **Swipe up**: every app, the Cabby apps first, then A to Z under their
+  letters, with a box to find one (type, then Enter opens the first found)
+  and the letters down the side to jump to one. Swipe down from the top
+  of the list to go back.
+* **Swipe down**: the control centre. Wi-Fi, Bluetooth and Do not disturb
+  show whether they're on, and tapping one opens Android's own panel for
+  it (Android lets only its own panels switch those). The torch switches
+  straight away. Brightness and volume are sliders: brightness asks once
+  for permission to change system settings. Android's notifications and
+  its settings are a tap away.
+* **Long press an app**: Open, Take off home, Arrange home, App info,
+  Uninstall. In every app: Put on home, Put in the dock.
+* **Long press the background**: arranging. Tap an app, then another to
+  swap them, or an empty place to move it there. The − on an app takes
+  it off home. Add pages and remove empty ones, and choose the wallpaper
+  (hills, waves, plain, or a picture of your own), the style (Cabby's
+  coloured cards, or Minimal) and the colours (dark, light, or the look
+  file's). Done keeps it all.
+* **Back** closes what's open, and on the home pages goes to the first
+  page.
+
+`make cabpatch-home` makes the same program for a computer, with the
+desktop's own apps, to try it and test it (`tests/home.sh`;
+`CABBY_GUI_PHONE=390x844 ./cabpatch-home` shows it at a phone's size).
+
 ## Installing everything
 
 Cabpatch, cabbar and CabRider find each other by their names, on the

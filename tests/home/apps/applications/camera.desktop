@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+Exec=sh -c "echo launched camera >> $CABHOME_LOG"
+Icon=test-camera

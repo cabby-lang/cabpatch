@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Messages
+Exec=sh -c "echo launched messages >> $CABHOME_LOG"
+Icon=test-messages

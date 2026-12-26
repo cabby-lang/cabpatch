@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=YouTube
+Exec=sh -c "echo launched youtube >> $CABHOME_LOG"
+Icon=test-youtube

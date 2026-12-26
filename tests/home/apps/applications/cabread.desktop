@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=CabRead
+Exec=sh -c "echo launched cabread >> $CABHOME_LOG"
+Icon=cabread

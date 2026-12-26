@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=CabMail
+Exec=sh -c "echo launched cabmail >> $CABHOME_LOG"
+Icon=cabmail

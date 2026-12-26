@@ -1,0 +1,203 @@
+// looks.cby -- Cabpatch Home's look: its colours (dark, light, or the
+// desktop's own look file's), the Cabby apps' own tiles (each its colour
+// and a drawn glyph, as on Cabpatch), and the wallpapers it draws.
+
+use gui
+use look
+
+// the colours, by what they're for
+struct palette {
+	str Back       // behind everything
+	str Card       // a card
+	str Edge       // a card's edge, a tile with no colour of its own
+	str Field      // a box to type in, a switch that's off
+	str Text
+	str Sub        // words that say less
+	str Accent     // what's on, what's chosen
+	str OnAccent   // words on it
+	str Danger     // Uninstall
+	str Hill       // the wallpaper's far hills
+	str Near       // its near ones, and the moon
+	str Dot        // a page that isn't shown
+	str Shade      // behind a card floating over the rest
+}
+
+palette dark_palette {
+	palette P
+	P.Back = "#11111b"
+	P.Card = "#1e1e2e"
+	P.Edge = "#313244"
+	P.Field = "#313244"
+	P.Text = "#cdd6f4"
+	P.Sub = "#a6adc8"
+	P.Accent = "#89b4fa"
+	P.OnAccent = "#1e1e2e"
+	P.Danger = "#f38ba8"
+	P.Hill = "#181825"
+	P.Near = "#1e1e2e"
+	P.Dot = "#45475a"
+	P.Shade = "#00000099"
+	return P
+}
+
+palette light_palette {
+	palette P
+	P.Back = "#dce0e8"
+	P.Card = "#eff1f5"
+	P.Edge = "#ccd0da"
+	P.Field = "#e6e9ef"
+	P.Text = "#4c4f69"
+	P.Sub = "#6c6f85"
+	P.Accent = "#1e66f5"
+	P.OnAccent = "#eff1f5"
+	P.Danger = "#d20f39"
+	P.Hill = "#e6e9ef"
+	P.Near = "#eff1f5"
+	P.Dot = "#acb0be"
+	P.Shade = "#4c4f6966"
+	return P
+}
+
+// the desktop's: its look file's colours (~/.config/cabby/look, as
+// Cabsettings sets it), as every Cabby program has them
+palette desktop_palette {
+	palette P
+	P.Back = DESKTOP.copy
+	P.Card = CARD.copy
+	P.Edge = BORDER.copy
+	P.Field = FIELD.copy
+	P.Text = TEXT.copy
+	P.Sub = SUBTEXT.copy
+	P.Accent = ACCENT.copy
+	P.OnAccent = ON_ACCENT.copy
+	P.Danger = DANGER.copy
+	P.Hill = CARD.copy
+	P.Near = BORDER.copy
+	P.Dot = FAINT.copy
+	P.Shade = "#00000080"
+	return P
+}
+
+palette palette_for const str &Theme {
+	if Theme == "light" {
+		return light_palette
+	}
+	if Theme == "desktop" {
+		return desktop_palette
+	}
+	return dark_palette
+}
+
+// ---- the Cabby apps' own tiles
+
+// a Cabby app's short name, from its id: "cabrider" for
+// org.cabby.cabrider/org.cabby.app.CabbyActivity (a phone's) or
+// cabrider.desktop (a computer's); "" for any other app
+str cabby_name const str &Id {
+	str N = Id.copy
+	long Slash = N.find "/"
+	if Slash > 0 {
+		N = N[0 to Slash - 1]
+	}
+	if N.starts_with "org.cabby." {
+		return N[10 to].lower
+	}
+	if N.ends_with ".desktop" {
+		N = N[0 to N.length - 9].lower
+		if N.starts_with("cab") && N.length > 3 {
+			return N
+		}
+	}
+	return ""
+}
+
+// a circle as path data (for a glyph drawn as one path)
+str circle_path double X, double Y, double R {
+	return "M" + (X - R).text + " " + Y.text + "a" + R.text + " " + R.text + " 0 1 0 " + (R * 2.0).text + " 0a" + R.text + " " + R.text + " 0 1 0 " + (-R * 2.0).text + " 0"
+}
+
+// a Cabby app's tile colour ("" if it has none of its own)
+str cabby_colour const str &Name {
+	if Name == "cabrider" {
+		return "#f9e2af"
+	} else if Name == "cabmail" {
+		return "#89b4fa"
+	} else if Name == "cablife" {
+		return "#a6e3a1"
+	} else if Name == "cabweb" {
+		return "#74c7ec"
+	} else if Name == "cabtune" {
+		return "#cba6f7"
+	} else if Name == "cabstave" {
+		return "#f5c2e7"
+	} else if Name == "cabread" {
+		return "#fab387"
+	} else if Name == "cabview" {
+		return "#94e2d5"
+	} else if Name == "cabtext" {
+		return "#b4befe"
+	} else if Name == "cabsettings" {
+		return "#bac2de"
+	} else if Name == "cabbus" {
+		return "#eba0ac"
+	} else if Name == "kiln" {
+		return "#f2cdcd"
+	}
+	return ""
+}
+
+// its glyph, as 24-point path data ("" for a letter instead)
+str cabby_glyph const str &Name {
+	if Name == "cabrider" {
+		return "M3 7h6l2 2h10v10H3z"
+	} else if Name == "cabmail" {
+		return "M3 6h18v12H3z M3 6l9 7 9-7"
+	} else if Name == "cablife" {
+		return "M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5"
+	} else if Name == "cabweb" {
+		return circle_path(12.0, 12.0, 9.0) + " M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18"
+	} else if Name == "cabtune" {
+		return "M4 16a8 8 0 0 1 16 0 M12 16l4-6"
+	} else if Name == "cabstave" {
+		return "M9 17V5l10-2v12 " + circle_path(6.5, 17.0, 2.5) + " " + circle_path(16.5, 15.0, 2.5)
+	} else if Name == "cabread" {
+		return "M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4z M20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"
+	} else if Name == "cabview" {
+		return "M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 " + circle_path(16.0, 9.0, 1.5)
+	} else if Name == "cabtext" {
+		return "M5 4h10l4 4v12H5z M8 11h8 M8 15h6"
+	} else if Name == "cabsettings" {
+		return look.icon_path "settings"
+	}
+	return ""
+}
+
+// ---- the wallpapers: hills and a moon ("1"), waves ("2"), or plain ("3")
+
+void draw_wallpaper gui.canvas &C, const str &Which, const palette &P, double W, double H {
+	C.set_color P.Back
+	C.fill_rectangle 0.0, 0.0, W, H
+	double X = W / 390.0
+	double Y = H / 844.0
+	if Which == "1" {
+		C.set_color P.Hill
+		list double Far = {0.0, 560.0 * Y, 70.0 * X, 500.0 * Y, 140.0 * X, 548.0 * Y, 230.0 * X, 470.0 * Y, 320.0 * X, 540.0 * Y, W, 505.0 * Y, W, H, 0.0, H}
+		C.fill_polygon Far
+		C.set_color P.Near
+		list double Near = {0.0, 640.0 * Y, 90.0 * X, 590.0 * Y, 180.0 * X, 630.0 * Y, 270.0 * X, 575.0 * Y, W, 640.0 * Y, W, H, 0.0, H}
+		C.fill_polygon Near
+		C.fill_circle 310.0 * X, 430.0 * Y, 34.0 * X
+	} else if Which == "2" {
+		C.set_color P.Edge
+		C.set_line_width 2.5
+		for i in 9 {
+			double Top = H * 0.42 + (double)i * 44.0 * Y
+			str D = "M0 " + Top.text
+			for k in 5 {
+				double Left = (double)k * W / 4.0
+				D += " Q" + (Left + W / 8.0).text + " " + (Top + ((k % 2 == 0) ? -18.0 : 18.0) * Y).text + " " + (Left + W / 4.0).text + " " + Top.text
+			}
+			C.path 0.0, 0.0, 1.0, D
+		}
+	}
+}

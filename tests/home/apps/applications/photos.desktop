@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+Exec=sh -c "echo launched photos >> $CABHOME_LOG"
+Icon=test-photos

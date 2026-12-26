@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+Exec=sh -c "echo launched clock >> $CABHOME_LOG"
+Icon=test-clock
