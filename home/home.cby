@@ -126,6 +126,7 @@ object home : gui.window {
 	bool Quiet
 	bool Torch
 	bool HasTorch
+	bool TorchKnown
 	int Volume = -1
 	int Bright = -1
 	list desktop.notice Notices
@@ -1246,7 +1247,12 @@ object home : gui.window {
 		Wifi = desktop.wifi
 		Bluetooth = desktop.bluetooth
 		Quiet = desktop.do_not_disturb
-		HasTorch = desktop.has_torch
+		// (whether there's a torch: asked once, the cameras looked through
+		// only then)
+		if !TorchKnown {
+			HasTorch = desktop.has_torch
+			TorchKnown = true
+		}
 		Torch = HasTorch && desktop.torch_on
 		Volume = desktop.volume
 		Bright = brightness.level
