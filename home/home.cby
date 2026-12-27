@@ -126,6 +126,7 @@ object home : gui.window {
 	bool Quiet
 	bool Torch
 	bool HasTorch
+	bool TorchKnown
 	int Volume = -1
 	int Bright = -1
 	list desktop.notice Notices
@@ -189,6 +190,12 @@ object home : gui.window {
 
 	void now_and_then {
 		read_next
+		// (an app installed or taken off while Home shows: asked for now
+		// and then, while nothing moves, not as a finger begins to: looking
+		// every app up stalled the sheet coming up for half a second)
+		if Gesture == "" && Mode == "home" {
+			refresh_apps
+		}
 		C.redraw
 	}
 
@@ -1240,7 +1247,12 @@ object home : gui.window {
 		Wifi = desktop.wifi
 		Bluetooth = desktop.bluetooth
 		Quiet = desktop.do_not_disturb
-		HasTorch = desktop.has_torch
+		// (whether there's a torch: asked once, the cameras looked through
+		// only then)
+		if !TorchKnown {
+			HasTorch = desktop.has_torch
+			TorchKnown = true
+		}
 		Torch = HasTorch && desktop.torch_on
 		Volume = desktop.volume
 		Bright = brightness.level
@@ -1308,9 +1320,6 @@ object home : gui.window {
 					Typing = false
 					Search = ""
 					Scroll = 0.0
-					if gui.now_ms - AppsAt > 3000 {
-						refresh_apps
-					}
 				} else if Gesture == "control" {
 					read_controls
 				}
