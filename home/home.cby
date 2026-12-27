@@ -189,6 +189,12 @@ object home : gui.window {
 
 	void now_and_then {
 		read_next
+		// (an app installed or taken off while Home shows: asked for now
+		// and then, while nothing moves, not as a finger begins to: looking
+		// every app up stalled the sheet coming up for half a second)
+		if Gesture == "" && Mode == "home" {
+			refresh_apps
+		}
 		C.redraw
 	}
 
@@ -1308,9 +1314,6 @@ object home : gui.window {
 					Typing = false
 					Search = ""
 					Scroll = 0.0
-					if gui.now_ms - AppsAt > 3000 {
-						refresh_apps
-					}
 				} else if Gesture == "control" {
 					read_controls
 				}
