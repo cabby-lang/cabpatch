@@ -404,8 +404,12 @@ object home : gui.window {
 	void draw_back double W, double H {
 		if Wallpaper.starts_with("/") && files.exists(Wallpaper) {
 			// (a picture: as big as covers the screen, its middle shown)
+			// (read only as big as the screen: a phone's photo, whole,
+			// took a moment to read, the screen black meanwhile)
 			if WallLoaded != Wallpaper {
-				WallPic = images.load Wallpaper
+				int Sw = (int)(W * C.density + 0.5)
+				int Sh = (int)(H * C.density + 0.5)
+				WallPic = images.load_near Wallpaper, Sw, Sh
 				WallLoaded = Wallpaper.copy
 			}
 			double Pw = (double)WallPic.width
