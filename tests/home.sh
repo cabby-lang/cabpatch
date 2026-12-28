@@ -88,6 +88,16 @@ said "dragged cabread.desktop to 4" || fail "CabRead dragged to the fourth place
 kept "CABBY;cablife.desktop;cabrider.desktop;cabstave.desktop;cabread.desktop" || fail "dragged: kept there ($(head -1 "$XDG_CONFIG_HOME/cabhome/settings"))"
 ok "arranging: an app dragged to another place"
 
+# arranging, the dock: its last app's − (out of it, onto the page); an app
+# tapped, then the dock's empty place (in it); another dragged onto the
+# dock, full (in it, and the one there onto the page)
+run "hold 1 200 560; wait 100; $(shot arranging-dock) press 1 341 509; wait 50; press 1 69 145; press 1 320 531; wait 50; swipe 152 145 0 386; wait 900; $(shot docked)"
+said "out of dock camera.desktop" || fail "the dock's last app's −: out of the dock ($(grep dock "$WORK/said"))"
+said "in dock cablife.desktop at 4" || fail "CabLife tapped, then the dock's empty place: in the dock ($(grep dock "$WORK/said"))"
+said "in dock cabstave.desktop at 2" || fail "CabStave dragged onto the dock's second place: in it ($(grep -E 'dock|drag' "$WORK/said"))"
+grep -q "^dock.*;cabstave.desktop;.*;cablife.desktop$" "$XDG_CONFIG_HOME/cabhome/settings" || fail "the dock kept ($(grep dock "$XDG_CONFIG_HOME/cabhome/settings"))"
+ok "arranging: the dock's apps taken out, an app tapped into it, one dragged onto it"
+
 # CabLife's next event on the clock card (as CabLife shares it): tapped,
 # CabLife; the control centre's notifications (pretend ones): one opened,
 # one cleared, all cleared; Home pressed: everything closed, the first page

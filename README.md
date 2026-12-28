@@ -102,12 +102,16 @@ Default apps, Home app.
   notifications: tap one to open it, its × to clear it, or Clear all (the
   first time, Allow gives Home notification access in Android's
   settings). Android's own shade and its settings are a tap away.
-* **Long press an app**: Open, Take off home, Arrange home, App info,
-  Uninstall. In every app: Put on home, Put in the dock.
+* **Long press an app**: Open, Put in the dock (or Take out of the dock),
+  Take off home, Arrange home, App info, Uninstall. In every app: Put on
+  home, Put in the dock.
 * **Long press the background**: arranging. Drag an app to where it
   goes; or tap an app, then another to swap them, or an empty place (on
-  another page, too) to move it there. The − on an app takes
-  it off home. Add pages and remove empty ones, and choose the wallpaper
+  another page, too) to move it there. The dock is there too, under the
+  page: drag an app onto it, or tap an app then one of its empty places
+  (dropped on a full dock, it takes that place, and the app there goes
+  onto the page). The − on a dock app takes it out of the dock (onto the
+  page); the − on a page's app takes it off home. Add pages and remove empty ones, and choose the wallpaper
   (hills, waves, plain, or a picture of your own), the style (Cabby's
   coloured cards, or Minimal) and the colours (dark, light, or the look
   file's). Done keeps it all.

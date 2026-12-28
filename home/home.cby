@@ -40,6 +40,7 @@ const double SIDE = 16.0
 const double TILE = 60.0         // an app's icon
 const double ROW = 98.0          // a row of apps: the icon, its name, the room under it
 const double DOCK_H = 82.0
+const double ARRANGE_DOCK_H = 84.0   // arranging: the dock's strip, above the page's buttons
 const double ANIM_MS = 200.0     // how long a page or a sheet takes to settle into place
 const long SETTLE_MS = 90        // a finger lifted (no more pans for this long): what it did, settled
 
@@ -117,6 +118,10 @@ object home : gui.window {
 	double GridCw
 	double GridRow
 	int GridCount
+	double DockY                 // (arranging: the dock's strip, as it was drawn)
+	double DockCw
+	double TileNow = 60.0        // (an icon's size, drawn: smaller arranging, with no names, where rows are close)
+	bool Names = true
 	str Note                     // a word at the foot for a moment ("Couldn't open it")
 	long NoteAt
 
@@ -468,31 +473,33 @@ object home : gui.window {
 	// an app: its icon, its name under it, a place to tap
 	void draw_tile const str &Id, double X, double Y, double W, const str &What, int N {
 		int I = app_at Id
-		double Ix = X + (W - TILE) / 2.0
+		double Ix = X + (W - TileNow) / 2.0
 		bool Lit = Picked == Id
 		if Lit {
 			C.set_color P.Accent
 			C.set_line_width 3.0
-			C.round_rectangle Ix - 5.0, Y - 5.0, TILE + 10.0, TILE + 10.0, 22.0
+			C.round_rectangle Ix - 5.0, Y - 5.0, TileNow + 10.0, TileNow + 10.0, 22.0
 		}
-		draw_icon Id, Ix, Y, TILE
-		C.set_font font("Sans", 13.0)
-		C.set_color P.Text
-		str Name = I >= 0 ? look.fitted(C, Apps[I].Name, W - 4.0) : "?"
-		C.write X + (W - C.text_width(Name)) / 2.0, Y + TILE + 8.0, Name
-		add_zone X, Y - 4.0, W, TILE + 30.0, What, N, Id
-		int Part = C.part "button", I >= 0 ? Apps[I].Name : Id, X, Y, W, TILE + 26.0
+		draw_icon Id, Ix, Y, TileNow
+		if Names {
+			C.set_font font("Sans", 13.0)
+			C.set_color P.Text
+			str Name = I >= 0 ? look.fitted(C, Apps[I].Name, W - 4.0) : "?"
+			C.write X + (W - C.text_width(Name)) / 2.0, Y + TileNow + 8.0, Name
+		}
+		add_zone X, Y - 4.0, W, TileNow + 30.0, What, N, Id
+		int Part = C.part "button", I >= 0 ? Apps[I].Name : Id, X, Y, W, TileNow + 26.0
 		if Lit {
 			C.part_detail Part, "Picked: tap where it goes"
 		}
 		// (arranging: a − to take it off home)
 		if Mode == "arrange" && What == "app" {
 			C.set_color P.Danger
-			C.fill_circle Ix + TILE - 2.0, Y + 2.0, 11.0
+			C.fill_circle Ix + TileNow - 2.0, Y + 2.0, 11.0
 			C.set_color P.OnAccent
-			C.fill_rectangle Ix + TILE - 8.0, Y + 1.0, 12.0, 2.5
-			add_zone Ix + TILE - 16.0, Y - 12.0, 28.0, 28.0, "take off", N, Id
-			C.part "button", "Take " + (I >= 0 ? Apps[I].Name : Id) + " off home", Ix + TILE - 16.0, Y - 12.0, 28.0, 28.0
+			C.fill_rectangle Ix + TileNow - 8.0, Y + 1.0, 12.0, 2.5
+			add_zone Ix + TileNow - 16.0, Y - 12.0, 28.0, 28.0, "take off", N, Id
+			C.part "button", "Take " + (I >= 0 ? Apps[I].Name : Id) + " off home", Ix + TileNow - 16.0, Y - 12.0, 28.0, 28.0
 		}
 	}
 
@@ -570,7 +577,7 @@ object home : gui.window {
 		// (arranging: the rows closer, to fit above the arranging card)
 		double RowH = ROW
 		if Arranging {
-			double Room = H - 268.0 - 12.0 - Y - 48.0 + 14.0
+			double Room = H - 268.0 - 12.0 - ARRANGE_DOCK_H - 12.0 - Y - 48.0 + 14.0
 			RowH = Room / (double)Rows < ROW ? Room / (double)Rows : ROW
 		}
 		double Ch = 48.0 + (double)Rows * RowH - 14.0
@@ -593,6 +600,10 @@ object home : gui.window {
 			GridCount = Count
 		}
 		int Target = Gesture == "drag" && Pg == Page ? drop_index : -1
+		// (arranging, the rows close: the icons smaller, and no names)
+		TileNow = Arranging && RowH < TILE + 30.0 ? floor(RowH - 14.0) : TILE
+		TileNow = TileNow > TILE ? TILE : TileNow
+		Names = TileNow == TILE
 		for k in Count {
 			int K = (int)k
 			double Tx = X + 12.0 + (double)(K % 4) * Cw
@@ -601,23 +612,25 @@ object home : gui.window {
 			if K == Target {
 				C.set_color P.Accent
 				C.set_line_width 2.5
-				C.round_rectangle Tx + (Cw - TILE) / 2.0 - 4.0, Ty - 4.0, TILE + 8.0, TILE + 8.0, 20.0
+				C.round_rectangle Tx + (Cw - TileNow) / 2.0 - 4.0, Ty - 4.0, TileNow + 8.0, TileNow + 8.0, 20.0
 			}
 			if K < (int)Ids.length && Ids[K] == DragId && Gesture == "drag" {
 				// (the app dragged: where it was, faint)
 				C.set_color P.Dot
 				C.set_line_width 1.5
-				C.round_rectangle Tx + (Cw - TILE) / 2.0, Ty, TILE, TILE, 18.0
+				C.round_rectangle Tx + (Cw - TileNow) / 2.0, Ty, TileNow, TileNow, 18.0
 			} else if K < (int)Ids.length {
 				draw_tile Ids[K], Tx, Ty, Cw, "app", Pg * 1000 + K
 			} else {
 				// (arranging: a place an app can go)
 				C.set_color P.Dot
 				C.set_line_width 1.5
-				C.round_rectangle Tx + (Cw - TILE) / 2.0, Ty, TILE, TILE, 18.0
-				add_zone Tx, Ty, Cw, TILE + 26.0, "slot", Pg * 1000 + K, ""
+				C.round_rectangle Tx + (Cw - TileNow) / 2.0, Ty, TileNow, TileNow, 18.0
+				add_zone Tx, Ty, Cw, TileNow + 26.0, "slot", Pg * 1000 + K, ""
 			}
 		}
+		TileNow = TILE
+		Names = true
 		if Ids.length == 0 && !Arranging {
 			C.set_font font("Sans", 13.0)
 			C.set_color P.Sub
@@ -670,21 +683,140 @@ object home : gui.window {
 		C.write (W - C.text_width(Hint)) / 2.0, H - 14.0, Hint
 	}
 
+	// (Text, in lines no wider than Room, at the font set)
+	list str wrapped_in const str &Text, double Room {
+		list str Out
+		str Line = ""
+		for Word in Text.split " " {
+			str Try = Line.length > 0 ? Line + " " + Word : Word.copy
+			if Line.length > 0 && C.text_width(Try) > Room {
+				Out.add Line.copy
+				Line = Word.copy
+			} else {
+				Line = Try.copy
+			}
+		}
+		if Line.length > 0 {
+			Out.add Line.copy
+		}
+		return Out
+	}
+
+	void draw_arranging_dock double W, double Y {
+		double X = SIDE
+		double Wd = W - SIDE * 2.0
+		double Cw = (Wd - 24.0) / 4.0
+		DockY = Y
+		DockCw = Cw
+		C.set_color P.Card
+		C.fill_round_rectangle X, Y, Wd, ARRANGE_DOCK_H, 22.0
+		int Target = Gesture == "drag" ? dock_drop_index : -1
+		C.set_color Target >= 0 ? P.Accent.copy : P.Edge.copy
+		C.set_line_width Target >= 0 ? 2.0 : 1.0
+		C.round_rectangle X + 0.5, Y + 0.5, Wd - 1.0, ARRANGE_DOCK_H - 1.0, 22.0
+		C.set_font font("Sans Bold", 11.0)
+		C.set_color P.Sub
+		C.write X + 18.0, Y + 8.0, "DOCK"
+		double Size = 48.0
+		for i in 4 {
+			double Ix = X + 12.0 + (double)i * Cw + (Cw - Size) / 2.0
+			double Iy = Y + 28.0
+			if (int)i == Target {
+				C.set_color P.Accent
+				C.set_line_width 2.5
+				C.round_rectangle Ix - 4.0, Iy - 4.0, Size + 8.0, Size + 8.0, 16.0
+			}
+			if i < Dock.length && !(Dock[i] == DragId && Gesture == "drag") {
+				str Id = Dock[i].copy
+				if Picked == Id {
+					C.set_color P.Accent
+					C.set_line_width 3.0
+					C.round_rectangle Ix - 4.0, Iy - 4.0, Size + 8.0, Size + 8.0, 16.0
+				}
+				draw_icon Id, Ix, Iy, Size
+				add_zone Ix - 6.0, Iy - 6.0, Size + 12.0, Size + 12.0, "dock", (int)i, Id
+				int I = app_at Id
+				str Name = I >= 0 ? Apps[I].Name.copy : Id.copy
+				int Part = C.part "button", Name + ", in the dock", Ix, Iy, Size, Size
+				if Picked == Id {
+					C.part_detail Part, "Picked: tap where it goes"
+				}
+				// (a − to take it out of the dock)
+				C.set_color P.Danger
+				C.fill_circle Ix + Size - 2.0, Iy + 2.0, 10.0
+				C.set_color P.OnAccent
+				C.fill_rectangle Ix + Size - 7.5, Iy + 1.0, 11.0, 2.5
+				add_zone Ix + Size - 14.0, Iy - 12.0, 26.0, 26.0, "out of dock", (int)i, Id
+				C.part "button", "Take " + Name + " out of the dock", Ix + Size - 14.0, Iy - 12.0, 26.0, 26.0
+			} else {
+				C.set_color P.Dot
+				C.set_line_width 1.5
+				C.round_rectangle Ix, Iy, Size, Size, 14.0
+				add_zone Ix - 6.0, Iy - 6.0, Size + 12.0, Size + 12.0, "dock slot", (int)i, ""
+				C.part "button", "An empty place in the dock", Ix, Iy, Size, Size
+			}
+		}
+	}
+
+	// arranging, an app dragged: the dock's place under the finger (-1: not over it)
+	int dock_drop_index const {
+		if DockCw <= 0.0 || DragY < DockY || DragY > DockY + ARRANGE_DOCK_H {
+			return -1
+		}
+		int I = (int)floor((DragX - SIDE - 12.0) / DockCw)
+		return I < 0 ? 0 : (I > 3 ? 3 : I)
+	}
+
+	// an app put in the dock, at place At (from a page, or the dock's own
+	// other place); the dock full, the one at At goes to this page instead
+	void put_in_dock const str &Id, int At {
+		long Was = Dock.find Id
+		if Was >= 0 {
+			Dock.remove_at Was
+		} else if Dock.length >= 4 {
+			int Out = At > 3 ? 3 : At
+			str Bumped = Dock[Out].copy
+			Dock.remove_at Out
+			Pages[Page].Ids.add Bumped.copy
+			tell "out of dock " + Bumped + " to page " + (Page + 1).text
+		}
+		for i in Pages.length {
+			long A = Pages[i].Ids.find Id
+			if A >= 0 {
+				Pages[i].Ids.remove_at A
+			}
+		}
+		int To = At > (int)Dock.length ? (int)Dock.length : At
+		Dock.insert To, Id.copy
+		tell "in dock " + Id + " at " + (To + 1).text
+		keep_layout
+	}
+
 	// ---- arranging: the page, its places, and a card of what else
 	void draw_arranging double W, double H {
 		C.set_font font("Sans", 13.0)
 		C.set_color P.Sub
-		str Words = Picked.length > 0 ? "Now tap where it goes" : "Drag an app, or tap it, then where it goes"
-		C.write (W - C.text_width(Words)) / 2.0, TOP + 8.0, Words
-		// Done, at the top right
+		str Words = Picked.length > 0 ? "Now tap where it goes, here or in the dock" : "Drag an app, or tap it, then where it goes"
+		// Done, at the top right; the words beside it
 		C.set_font font("Sans Bold", 14.0)
 		double Dw = C.text_width("Done") + 32.0
+		C.set_font font("Sans", 13.0)
+		C.set_color P.Sub
+		double Room = W - SIDE * 2.0 - Dw - 12.0
+		list str Said = wrapped_in Words, Room
+		for i in Said.length {
+			C.write SIDE + 4.0, TOP + (Said.length > 1 ? 2.0 : 12.0) + (double)i * 18.0, Said[i]
+		}
+		C.set_font font("Sans Bold", 14.0)
 		C.set_color P.Accent
 		C.fill_round_rectangle W - SIDE - Dw, TOP, Dw, 40.0, 14.0
 		C.set_color P.OnAccent
 		C.write W - SIDE - Dw + 16.0, TOP + 11.0, "Done"
 		add_zone W - SIDE - Dw, TOP, Dw, 40.0, "done", 0, ""
 		C.part "button", "Done", W - SIDE - Dw, TOP, Dw, 40.0
+		// the dock: its apps (dragged or tapped, as a page's are), and its
+		// empty places, where one can go
+		draw_arranging_dock W, H - 268.0 - 12.0 - ARRANGE_DOCK_H
 		// the page's own buttons: before, after, a page more, this one gone
 		double Y = H - 268.0
 		double X = SIDE
@@ -1237,6 +1369,11 @@ object home : gui.window {
 				Out.add "Put in the dock"
 			}
 		} else {
+			if Dock.contains MenuFor {
+				Out.add "Take out of the dock"
+			} else if Dock.length < 4 {
+				Out.add "Put in the dock"
+			}
 			Out.add "Take off home"
 			Out.add "Arrange home"
 		}
@@ -1314,7 +1451,7 @@ object home : gui.window {
 					double Sx = (double)C.mouse_x - Gx
 					double Sy = (double)C.mouse_y - Gy
 					int Z = zone_at Sx, Sy
-					if Z >= 0 && Zones[Z].What == "app" {
+					if Z >= 0 && (Zones[Z].What == "app" || Zones[Z].What == "dock") {
 						Gesture = "drag"
 						DragId = Zones[Z].Id.copy
 						Picked = ""
@@ -1477,10 +1614,15 @@ object home : gui.window {
 		double W = (double)C.width
 		str G = Gesture.copy
 		int Target = G == "drag" ? drop_index : -1
+		int DockTarget = G == "drag" ? dock_drop_index : -1
 		Gesture = ""
 		Gx = 0.0
 		Gy = 0.0
-		if G == "drag" {
+		if G == "drag" && DockTarget >= 0 && DragId.length > 0 {
+			str Id = DragId.copy
+			DragId = ""
+			put_in_dock Id, DockTarget
+		} else if G == "drag" {
 			drop_dragged Target
 		} else if G == "pages" {
 			// the nearest page; flicked, the next one that way
@@ -1595,6 +1737,14 @@ object home : gui.window {
 			C.set_typing false
 		} else if Hit.What == "slot" {
 			place_picked Hit.N / 1000
+		} else if Hit.What == "dock slot" {
+			if Picked.length > 0 {
+				str Id = Picked.copy
+				Picked = ""
+				put_in_dock Id, Hit.N
+			}
+		} else if Hit.What == "out of dock" {
+			out_of_dock Hit.Id
 		} else if Hit.What == "take off" {
 			take_off Hit.Id
 		} else if Hit.What == "dot" {
@@ -1824,8 +1974,42 @@ object home : gui.window {
 				}
 			}
 		}
+		// (and the dock's: one in it, one on a page, change places too)
+		long Da = Dock.find First
+		long Db = Dock.find Second
+		if Da >= 0 && Db >= 0 {
+			Dock[Da] = Second.copy
+			Dock[Db] = First.copy
+		} else if Da >= 0 {
+			Dock[Da] = Second.copy
+		} else if Db >= 0 {
+			Dock[Db] = First.copy
+		}
 		tell "swapped " + First + " " + Second
 		Picked = ""
+		keep_layout
+	}
+
+	// out of the dock: onto this page (at its end), so it's still on home
+	void out_of_dock const str &Id {
+		long D = Dock.find Id
+		if D < 0 {
+			return
+		}
+		Dock.remove_at D
+		bool Shown = false
+		for Pg in Pages {
+			if Pg.Ids.contains Id {
+				Shown = true
+			}
+		}
+		if !Shown {
+			Pages[Page].Ids.add Id.copy
+		}
+		if Picked == Id {
+			Picked = ""
+		}
+		tell "out of dock " + Id
 		keep_layout
 	}
 
@@ -1880,10 +2064,10 @@ object home : gui.window {
 			put_on_home Id
 		} else if Item == "Put in the dock" {
 			if !Dock.contains(Id) && Dock.length < 4 {
-				Dock.add Id.copy
-				keep_layout
-				tell "in dock " + Id
+				put_in_dock Id, (int)Dock.length
 			}
+		} else if Item == "Take out of the dock" {
+			out_of_dock Id
 		} else if Item == "Take off home" {
 			take_off Id
 		} else if Item == "Arrange home" {
