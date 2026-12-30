@@ -172,6 +172,7 @@ check: bindings/wlroots.hby $(BUILD)/embedded.cby $(BUILD)/versions.cby $(BUILD)
 	$(CABBY) --check $(BUILD)/cabby.cby
 	$(CABBY) --check $(BUILD)/desktop.cby
 	$(CABBY) --check portal/portal.cby
+	for W in widgets/*.cby; do $(CABBY) --check $$W || exit 1; done
 	$(CABBY) --style portal/portal.cby
 	$(CABBY) --check home/home.cby
 	$(CABBY) --style $(HOME_SOURCES)
@@ -192,6 +193,7 @@ test: cabpatch cabpatch-portal cabpatch-home
 	tests/xwayland.sh ./cabpatch
 	tests/focus_mouse.sh ./cabpatch
 	tests/once.sh ./cabpatch
+	tests/widgets.sh ./cabpatch
 	tests/dnd.sh ./cabpatch
 	tests/idle.sh ./cabpatch
 	tests/pass.sh ./cabpatch
@@ -215,6 +217,8 @@ install: cabpatch cabpatch-portal
 	install -Dm644 cabpatch-desktop.desktop $(DESTDIR)$(SESSIONS)/cabpatch-desktop.desktop
 	install -Dm644 data/cabpatch-portals.conf $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf
 	install -Dm644 data/xdpw-cabpatch $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
+	@# (the widgets: cabpatch.widget "clock", "top right")
+	for W in widgets/*.cby; do install -Dm644 $$W $(DESTDIR)$(PREFIX)/share/cabpatch/widgets/$$(basename $$W); done
 	@# (Cabby's keyboards, where xkbcommon looks besides its own: any program, and Sway, can have them)
 	install -Dm644 data/xkb/symbols/cabby $(DESTDIR)/etc/xkb/symbols/cabby
 
@@ -223,6 +227,7 @@ uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/cabpatch $(DESTDIR)$(SESSIONS)/cabpatch.desktop $(DESTDIR)$(SESSIONS)/cabpatch-minimal.desktop $(DESTDIR)$(SESSIONS)/cabpatch-desktop.desktop
 	rm -f $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/cabpatch-portals.conf $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/cabpatch
 	rm -f $(DESTDIR)/etc/xkb/symbols/cabby
+	rm -rf $(DESTDIR)$(PREFIX)/share/cabpatch/widgets
 
 clean:
 	rm -rf $(BUILD) bindings cabpatch cabpatch-portal cabpatch-home cabpatch-home.apk

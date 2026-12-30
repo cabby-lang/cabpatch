@@ -1,0 +1,95 @@
+// system.cby -- a widget: how busy the computer is: its processors, its
+// memory, its disk, and its battery (if it has one), each a bar
+//
+//     cabpatch.widget "system", "bottom left"   (in config.cby)
+//     cabby system.cby                           (on its own, to try it)
+
+use widgets
+use os
+use files
+use directories
+use time
+
+object system_widget : gui.window {
+	gui.canvas C
+	double Cpu
+	double Memory
+	double Disk
+	int Battery = -1              // percent (-1: none)
+	str Charging
+
+	void build {
+		set_title "system widget"
+		widgets.place self, "bottom left"
+		set_size 280, 196
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.set_description "how busy the computer is"
+		measure
+		every time.seconds(2), tick
+	}
+
+	void tick {
+		measure
+		C.redraw
+	}
+
+	void measure {
+		Cpu = os.cpu_use
+		long Total = os.memory_total
+		Memory = Total > 0 ? (double)os.memory_used / (double)Total : 0.0
+		long Size = os.disk_size "/"
+		Disk = Size > 0 ? (double)os.used_space("/") / (double)Size : 0.0
+		Battery = -1
+		str Power = "/sys/class/power_supply"
+		if directories.exists Power {
+			for Name in directories.list Power {
+				str Cap = Power + "/" + Name + "/capacity"
+				if Name.starts_with("BAT") && files.exists(Cap) {
+					str Said = files.read(Cap) else ""
+					Battery = Said.trim.is_int ? Said.trim.to_int : -1
+					str State = files.read(Power + "/" + Name + "/status") else ""
+					Charging = State.trim == "Charging" ? " · charging" : ""
+				}
+			}
+		}
+	}
+
+	void bar double Y, const str &Name, double Part, const str &Said {
+		double W = (double)C.width
+		C.set_font "Sans 12"
+		C.set_color SUBTEXT
+		C.write 20.0, Y, Name
+		C.set_color TEXT
+		C.write W - 20.0 - C.text_width(Said), Y, Said
+		double Fill = Part < 0.0 ? 0.0 : (Part > 1.0 ? 1.0 : Part)
+		C.set_color TRACK
+		C.fill_round_rectangle 20.0, Y + 20.0, W - 40.0, 6.0, 3.0
+		C.set_color Fill > 0.9 ? DANGER.copy : ACCENT.copy
+		C.fill_round_rectangle 20.0, Y + 20.0, (W - 40.0) * Fill, 6.0, 3.0
+		C.part "progress", Name + " " + Said, 20.0, Y, W - 40.0, 26.0
+	}
+
+	void draw {
+		double W = (double)C.width
+		double H = (double)C.height
+		C.fill_with "transparent"
+		look.card_at C, 0.0, 0.0, W, H
+		bar 18.0, "Processors", Cpu, ((int)(Cpu * 100.0 + 0.5)).text + "%"
+		bar 60.0, "Memory", Memory, ((int)(Memory * 100.0 + 0.5)).text + "%"
+		bar 102.0, "Disk", Disk, ((int)(Disk * 100.0 + 0.5)).text + "% used"
+		if Battery >= 0 {
+			bar 144.0, "Battery", (double)Battery / 100.0, Battery.text + "%" + Charging
+		} else {
+			C.set_font "Sans 12"
+			C.set_color FAINT
+			C.write 20.0, 150.0, "On mains power"
+		}
+	}
+}
+
+int main {
+	system_widget S
+	S.run
+	return 0
+}

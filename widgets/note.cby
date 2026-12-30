@@ -1,0 +1,116 @@
+// note.cby -- a widget: a note on the desktop, kept as it's typed
+// (~/.local/share/cabpatch/note.txt). Click it to type; Enter's a new line.
+//
+//     cabpatch.widget "note", "bottom right"   (in config.cby)
+//     cabby note.cby                            (on its own, to try it)
+
+use widgets
+use files
+use directories
+use time
+
+object note : gui.window {
+	gui.canvas C
+	look.text_box Words
+	bool Typing                   // it has the keys
+	str Kept                      // where it's kept
+	bool Changed                  // typed since it was kept
+
+	void build {
+		set_title "note widget"
+		widgets.place self, "bottom right"
+		set_size 280, 220
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_mouse_move moved
+		C.on_release released
+		C.on_key keyed
+		on_text typed
+		C.set_description "a note"
+		on_focus focused
+		Words.Wrap = true
+		str Folder = directories.home + "/.local/share/cabpatch"
+		Kept = Folder + "/note.txt"
+		if files.exists Kept {
+			str Said = files.read(Kept) else ""
+			Words.set Said
+		} else {
+			Words.set "A note: click to write here."
+		}
+		every time.seconds(2), keep
+	}
+
+	// (kept a moment after typing stops, and as the keys go)
+	void keep {
+		if !Changed {
+			return
+		}
+		Changed = false
+		str Folder = directories.home + "/.local/share/cabpatch"
+		if !directories.exists Folder {
+			directories.make Folder
+		}
+		files.write Kept, Words.Text
+	}
+
+	void focused {
+		Typing = has_focus
+		if !Typing {
+			keep
+		}
+		C.redraw
+	}
+
+	void draw {
+		double W = (double)C.width
+		double H = (double)C.height
+		C.fill_with "transparent"
+		look.card_at C, 0.0, 0.0, W, H
+		C.set_color WARM
+		C.fill_rectangle 18.0, 18.0, 28.0, 4.0
+		C.set_font "Sans 14"
+		C.set_color TEXT
+		Words.draw C, 18.0, 34.0, W - 36.0, H - 52.0, Typing
+		C.part "entry", "a note", 0.0, 0.0, W, H
+	}
+
+	void clicked {
+		if Words.press((double)C.mouse_x, (double)C.mouse_y, C.clicks) {
+			C.redraw
+		}
+	}
+
+	void moved {
+		if Words.drag_to((double)C.mouse_x, (double)C.mouse_y) {
+			C.redraw
+		}
+	}
+
+	void released {
+		Words.release
+	}
+
+	void typed {
+		Words.insert typed_text
+		Changed = true
+		C.redraw
+	}
+
+	void keyed {
+		str K = C.key
+		if K == "enter" {
+			Words.insert "\n"
+		} else if !Words.key(K) {
+			return
+		}
+		Changed = true
+		C.redraw
+	}
+}
+
+int main {
+	note N
+	N.run
+	return 0
+}

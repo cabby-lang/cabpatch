@@ -140,5 +140,11 @@ int main {
 	// (the desktop portal's half that's Cabpatch's: other programs' file
 	// choosers CabRider, and their colours the scheme's)
 	cabpatch.spawn_once "cabpatch-portal"
+
+	// ---- widgets on the desktop, under the windows: Cabby programs of
+	// their own ("clock", "month", "note", "system", or yours in
+	// ~/.config/cabpatch/widgets), where: the edges, then the space from them
+	// cabpatch.widget "clock", "top right"
+	// cabpatch.widget "month", "top right 176 24"
 	return 0
 }

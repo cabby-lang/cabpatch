@@ -1,0 +1,74 @@
+// month.cby -- a widget: this month, a week a row, today ringed
+//
+//     cabpatch.widget "month", "top right 168"   (in config.cby: under a clock)
+//     cabby month.cby                             (on its own, to try it)
+
+use widgets
+use time
+use dates
+
+object month_widget : gui.window {
+	gui.canvas C
+	long Day                      // the day last drawn (drawn again as it changes)
+
+	void build {
+		set_title "month widget"
+		widgets.place self, "top right"
+		set_size 280, 250
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.set_description "this month"
+		every time.seconds(30), tick
+	}
+
+	void tick {
+		if dates.today.day != Day {
+			C.redraw
+		}
+	}
+
+	void draw {
+		double W = (double)C.width
+		double H = (double)C.height
+		C.fill_with "transparent"
+		look.card_at C, 0.0, 0.0, W, H
+		date Today = dates.today
+		Day = Today.day
+		C.set_font "Sans Bold 15"
+		C.set_color TEXT
+		C.write 20.0, 16.0, Today.format("mmmm yyyy")
+		C.part "heading", Today.format("mmmm yyyy"), 0.0, 0.0, W, 44.0
+		// the week's days, Monday first
+		double Cell = (W - 28.0) / 7.0
+		list str Heads = {"M", "T", "W", "T", "F", "S", "S"}
+		C.set_font "Sans Bold 11"
+		C.set_color FAINT
+		for i in 7 {
+			double X = 14.0 + (double)i * Cell
+			C.write X + (Cell - C.text_width(Heads[i])) / 2.0, 50.0, Heads[i]
+		}
+		date First = dates.make(Today.year, Today.month_number, 1)
+		int Lead = (int)First.weekday == 0 ? 6 : (int)First.weekday - 1
+		C.set_font "Sans 13"
+		for d in 1 to Today.days_in_month {
+			int At = Lead + (int)d - 1
+			double X = 14.0 + (double)(At % 7) * Cell
+			double Y = 72.0 + (double)(At / 7) * 28.0
+			str Said = d.text
+			if (long)d == Today.day {
+				C.set_color ACCENT
+				C.fill_round_rectangle X + (Cell - 26.0) / 2.0, Y - 4.0, 26.0, 26.0, 13.0
+				C.set_color ON_ACCENT
+			} else {
+				C.set_color At % 7 >= 5 ? SUBTEXT.copy : TEXT.copy
+			}
+			C.write X + (Cell - C.text_width(Said)) / 2.0, Y, Said
+		}
+	}
+}
+
+int main {
+	month_widget M
+	M.run
+	return 0
+}

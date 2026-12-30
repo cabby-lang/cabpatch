@@ -403,7 +403,7 @@ static str named_head const str &Name, const str &Line {
 }
 
 static bool many const str &Name {
-	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "output_rotation", "color", "keyboard", "idle"}
+	list str Many = {"bind", "unbind", "unbind_all", "rule", "spawn", "spawn_once", "output", "output_mode", "output_scale", "output_rotation", "color", "keyboard", "idle", "widget"}
 	for M in Many {
 		if M == Name {
 			return true

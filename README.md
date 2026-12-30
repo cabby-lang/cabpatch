@@ -485,6 +485,17 @@ is colours only: the style keeps its shapes. `cabpatch.color` and
 whether it's light or dark too (GTK's `color-scheme` setting, which GTK
 programs and web pages' `prefers-color-scheme` follow).
 
+**Widgets on the desktop.** `cabpatch.widget "clock", "top right"` puts a
+widget on the desktop, under the windows: a Cabby program of its own, in
+a corner or along an edge (`"bottom left 40"`: 40 pixels in). Cabpatch's
+own are `clock`, `month` (this month, today ringed), `note` (a note, kept as
+you type it) and `system` (the processors, memory, disk and battery); your
+own go in `~/.config/cabpatch/widgets` (a Cabby file, `use widgets`: see
+Cabby's `lib/widgets.md`), or by their path. They're started once the
+config has run; take a line out, or change where it says, and save, and
+the next reload takes it away or moves it. `cabpatch msg widgets` lists
+those running.
+
 Alt+Shift+r (or `cabpatch msg reload`) runs it again: Cabpatch's own keys
 come back first, then yours (a first config unbinds Cabpatch's own, with
 `cabpatch.unbind_all`, and binds its own). Because it's a program, a setting can depend on
@@ -510,6 +521,7 @@ cabpatch msg gap 12
 cabpatch msg color focused "#e0a050"
 cabpatch msg bind Super+b spawn firefox
 cabpatch msg windows        # one line a window: app, workspace, x y width height
+cabpatch msg widgets        # one line a widget running: where, and its file
 cabpatch msg workspaces     # one line a workspace: 1 HDMI-A-1 focused 2 (its screen, state, windows)
 cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focused
 cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A-1 0 0 1920 1080 1 1920x1080@60 1920x1080@60,1280x720@60 Dell U2419H
