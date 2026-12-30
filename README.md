@@ -83,10 +83,9 @@ cabpatch-home.apk`, or copy it there and open it), press Home, and choose
 Cabpatch Home. To make it the phone's own, go to Android's Settings, Apps,
 Default apps, Home app.
 
-* **The home pages**: a clock card (tap it for the Clock app; along its
-  foot, CabLife's next event, if CabLife's on the phone, and tapped,
-  CabLife), a card of
-  apps, and the dock. Swipe left and right between pages; the dots show
+* **The home pages**: their widgets (a clock card: tap it for the Clock
+  app; along its foot, CabLife's next event, if CabLife's on the phone,
+  and tapped, CabLife), a card of apps, and the dock. Swipe left and right between pages; the dots show
   which page you're on. At first the Cabby apps are on the first page,
   the phone's everyday apps on the second, and Phone, Messages, Cabweb
   (or the browser) and Camera in the dock.
@@ -111,7 +110,10 @@ Default apps, Home app.
   page: drag an app onto it, or tap an app then one of its empty places
   (dropped on a full dock, it takes that place, and the app there goes
   onto the page). The − on a dock app takes it out of the dock (onto the
-  page); the − on a page's app takes it off home. Add pages and remove empty ones, and choose the wallpaper
+  page); the − on a page's app takes it off home. **Widgets** turns a
+  page's widgets on and off: the clock, a **search bar** (tap it, type, and
+  Enter: the web searched, or the address gone to, in CabWeb; with Cabby
+  1.134.0) and this **month**. Add pages and remove empty ones, and choose the wallpaper
   (hills, waves, plain, or a picture of your own), the style (Cabby's
   coloured cards, or Minimal) and the colours (dark, light, or the look
   file's). Done keeps it all.
