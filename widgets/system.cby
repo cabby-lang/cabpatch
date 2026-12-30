@@ -1,5 +1,6 @@
-// system.cby -- a widget: how busy the computer is: its processors, its
-// memory, its disk, and its battery (if it has one), each a bar
+// system.cby -- a widget: how busy the computer is, and its battery
+// (its processors, its memory, its disk, and its battery if it has one,
+// each a bar)
 //
 //     cabpatch.widget "system", "bottom left"   (in config.cby)
 //     cabby system.cby                           (on its own, to try it)
