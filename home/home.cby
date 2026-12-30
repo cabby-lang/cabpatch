@@ -469,8 +469,9 @@ object home : gui.window {
 		draw_wallpaper C, Wallpaper, P, W, H
 	}
 
-	// an app's icon: a Cabby app's tile (its colour, its glyph), or the
-	// app's own picture; a letter if it has neither
+	// an app's icon: a Cabby app's tile (its colour, its glyph: Home's
+	// look, always, not the app's own picture), or another app's own
+	// picture; a letter if it has none
 	void draw_icon const str &Id, double X, double Y, double Size {
 		int I = app_at Id
 		str Name = cabby_name Id
@@ -478,7 +479,7 @@ object home : gui.window {
 		str Glyph = cabby_glyph Name
 		double R = Size * 0.3
 		bool Minimal = Style == "minimal"
-		if Name.length > 0 && (Colour.length > 0 || I < 0 || Apps[I].Icon.length == 0) {
+		if Name.length > 0 {
 			C.set_color Minimal || Colour.length == 0 ? P.Edge.copy : Colour
 			C.fill_round_rectangle X, Y, Size, Size, R
 			str Ink = Minimal || Colour.length == 0 ? P.Text.copy : "#1e1e2e"

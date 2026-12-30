@@ -142,6 +142,22 @@ str cabby_colour const str &Name {
 		return "#eba0ac"
 	} else if Name == "kiln" {
 		return "#f2cdcd"
+	} else if Name == "cabask" {
+		return "#b4befe"
+	} else if Name == "cabcall" {
+		return "#89dceb"
+	} else if Name == "cabchord" {
+		return "#f5e0dc"
+	} else if Name == "cabdrum" {
+		return "#f38ba8"
+	} else if Name == "cabinstall" {
+		return "#cdd6f4"
+	} else if Name == "cabmessage" {
+		return "#f2cdcd"
+	} else if Name == "cabtalk" {
+		return "#d2e8a6"
+	} else if Name == "cabemu" {
+		return "#a6adc8"
 	}
 	return ""
 }
@@ -168,6 +184,26 @@ str cabby_glyph const str &Name {
 		return "M5 4h10l4 4v12H5z M8 11h8 M8 15h6"
 	} else if Name == "cabsettings" {
 		return look.icon_path "settings"
+	} else if Name == "cabask" {
+		return "M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8z M18 3v4 M16 5h4"
+	} else if Name == "cabcall" {
+		return "M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z"
+	} else if Name == "cabchord" {
+		return "M6 4h12v16H6z M6 9h12 M6 14h12 M10 4v16 M14 4v16 " + circle_path(12.0, 11.5, 1.5)
+	} else if Name == "cabdrum" {
+		return "M4 10a8 3 0 0 0 16 0a8 3 0 0 0-16 0 M4 10v6a8 3 0 0 0 16 0v-6 M8 3l3 5 M16 3l-3 5"
+	} else if Name == "cabinstall" {
+		return "M12 4v11 M7 10l5 5 5-5 M5 20h14"
+	} else if Name == "cabmessage" {
+		return "M4 5h16v11H10l-5 4v-4H4z M8 9h8 M8 12h5"
+	} else if Name == "cabtalk" {
+		return "M3 4h11v8H8l-4 3v-3H3z M17 8h4v8h-1v3l-4-3h-5v-2"
+	} else if Name == "cabbus" {
+		return "M6 4v16 M12 4v16 M18 4v16 M4 14h4 M10 8h4 M16 16h4"
+	} else if Name == "kiln" {
+		return "M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9"
+	} else if Name == "cabemu" {
+		return "M3 5h18v14H3z M7 10l3 2-3 2 M12 15h5"
 	}
 	return ""
 }
