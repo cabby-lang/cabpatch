@@ -118,5 +118,16 @@ ok "CabLife's next event, tapped; notifications opened and cleared; Home pressed
 unset CABBY_NOTICES
 export XDG_DATA_HOME=$XDG_DATA_HOME_WAS XDG_DATA_DIRS=/nowhere
 
+# widgets: arranging, the page's Widgets: the search bar and this month
+# turned on, kept; on the home screen under the clock; the search bar
+# tapped, typed in, and Enter: the web searched in CabWeb
+: >"$CABHOME_LOG"
+run "hold 1 200 560; wait 100; press 1 318 597; wait 100; $(shot widgets-sheet) press 1 200 407; press 1 200 463; wait 50; press 1 317 533; wait 50; press 1 337 33; wait 300; $(shot widgets) press 1 200 165; wait 50; key l; key u; key t; key e; key space; key s; wait 50; key enter; wait 300;"
+said "tap widget toggle search" && said "tap widget toggle month" || fail "the widgets turned on: $(grep tap "$WORK/said")"
+kept "^widgets clock;search;month|" || fail "the page's widgets kept: $(grep widgets "$XDG_CONFIG_HOME/cabhome/settings")"
+said "web https://duckduckgo.com/?q=lute+s in cabweb.desktop" || fail "the search bar: typed, Enter, searched in CabWeb ($(grep -E 'tap|web' "$WORK/said"))"
+launched cabweb || fail "CabWeb opened with the search"
+ok "widgets: the search bar and this month on the page; the web searched from it, in CabWeb"
+
 [ $fails -eq 0 ] && echo "Cabpatch Home: all passed" || echo "Cabpatch Home: $fails failed"
 [ $fails -eq 0 ]

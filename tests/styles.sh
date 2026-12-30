@@ -129,12 +129,20 @@ if command -v grim >/dev/null; then
 	# computer may show its first frames of it later)
 	passed_over() {
 		n=0
+		SAW=""
 		while [ "$n" -lt 15 ]; do
 			sleep 0.1
-			near "$(red 3 300)" "$BG" || return 0
+			R=$(red 3 300)
+			SAW="$SAW $R"
+			near "$R" "$BG" || return 0
 			n=$((n + 1))
 		done
 		return 1
+	}
+	# (what was seen, said when it fails: the red of x 3 each tenth of a
+	# second, the background's and a window's, and which grim)
+	slid_wrong() {
+		fail "$1 (background $BG, window $WIN; seen:$SAW; grim $(grim -h 2>&1 | head -1); $(msg layers | tr '\n' ' '))"
 	}
 	sleep 0.5
 	BG=$(red 3 300)             # (the gap, left of the windows: the background)
@@ -145,12 +153,12 @@ if command -v grim >/dev/null; then
 	# back in from there)
 	msg animations 3000 >/dev/null
 	msg workspace 10 >/dev/null
-	passed_over || fail "workspace 10: the windows slide off, not gone at once"
+	passed_over || slid_wrong "workspace 10: the windows slide off, not gone at once"
 	sleep 3.2
 	near "$(red 3 300)" "$BG" || fail "workspace 10: the background once they've slid ($(red 3 300))"
 	near "$(red 1260 300)" "$BG" || fail "workspace 10: the windows gone once they've slid ($(red 1260 300))"
 	msg workspace 1 >/dev/null
-	passed_over || fail "back to 1: the windows slide in from the left, not there at once"
+	passed_over || slid_wrong "back to 1: the windows slide in from the left, not there at once"
 	sleep 3.2
 	near "$(red 3 300)" "$BG" || fail "back to 1: the gap, once they've slid ($(red 3 300))"
 	near "$(red 1260 300)" "$WIN" || fail "back to 1: the windows there once they've slid ($(red 1260 300), not $WIN)"

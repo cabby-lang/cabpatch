@@ -83,10 +83,9 @@ cabpatch-home.apk`, or copy it there and open it), press Home, and choose
 Cabpatch Home. To make it the phone's own, go to Android's Settings, Apps,
 Default apps, Home app.
 
-* **The home pages**: a clock card (tap it for the Clock app; along its
-  foot, CabLife's next event, if CabLife's on the phone, and tapped,
-  CabLife), a card of
-  apps, and the dock. Swipe left and right between pages; the dots show
+* **The home pages**: their widgets (a clock card: tap it for the Clock
+  app; along its foot, CabLife's next event, if CabLife's on the phone,
+  and tapped, CabLife), a card of apps, and the dock. Swipe left and right between pages; the dots show
   which page you're on. At first the Cabby apps are on the first page,
   the phone's everyday apps on the second, and Phone, Messages, Cabweb
   (or the browser) and Camera in the dock.
@@ -111,7 +110,10 @@ Default apps, Home app.
   page: drag an app onto it, or tap an app then one of its empty places
   (dropped on a full dock, it takes that place, and the app there goes
   onto the page). The − on a dock app takes it out of the dock (onto the
-  page); the − on a page's app takes it off home. Add pages and remove empty ones, and choose the wallpaper
+  page); the − on a page's app takes it off home. **Widgets** turns a
+  page's widgets on and off: the clock, a **search bar** (tap it, type, and
+  Enter: the web searched, or the address gone to, in CabWeb; with Cabby
+  1.134.0) and this **month**. Add pages and remove empty ones, and choose the wallpaper
   (hills, waves, plain, or a picture of your own), the style (Cabby's
   coloured cards, or Minimal) and the colours (dark, light, or the look
   file's). Done keeps it all.
@@ -485,6 +487,17 @@ is colours only: the style keeps its shapes. `cabpatch.color` and
 whether it's light or dark too (GTK's `color-scheme` setting, which GTK
 programs and web pages' `prefers-color-scheme` follow).
 
+**Widgets on the desktop.** `cabpatch.widget "clock", "top right"` puts a
+widget on the desktop, under the windows: a Cabby program of its own, in
+a corner or along an edge (`"bottom left 40"`: 40 pixels in). Cabpatch's
+own are `clock`, `month` (this month, today ringed), `note` (a note, kept as
+you type it) and `system` (the processors, memory, disk and battery); your
+own go in `~/.config/cabpatch/widgets` (a Cabby file, `use widgets`: see
+Cabby's `lib/widgets.md`), or by their path. They're started once the
+config has run; take a line out, or change where it says, and save, and
+the next reload takes it away or moves it. `cabpatch msg widgets` lists
+those running.
+
 Alt+Shift+r (or `cabpatch msg reload`) runs it again: Cabpatch's own keys
 come back first, then yours (a first config unbinds Cabpatch's own, with
 `cabpatch.unbind_all`, and binds its own). Because it's a program, a setting can depend on
@@ -510,6 +523,7 @@ cabpatch msg gap 12
 cabpatch msg color focused "#e0a050"
 cabpatch msg bind Super+b spawn firefox
 cabpatch msg windows        # one line a window: app, workspace, x y width height
+cabpatch msg widgets        # one line a widget running: where, and its file
 cabpatch msg workspaces     # one line a workspace: 1 HDMI-A-1 focused 2 (its screen, state, windows)
 cabpatch msg screens        # one line a screen: HDMI-A-1 0 0 1920 1080 1 focused
 cabpatch msg outputs        # and its scale, mode, modes, make and model: HDMI-A-1 0 0 1920 1080 1 1920x1080@60 1920x1080@60,1280x720@60 Dell U2419H

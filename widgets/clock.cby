@@ -1,0 +1,53 @@
+// clock.cby -- a widget: the time, big, and the day under it
+//
+//     cabpatch.widget "clock", "top right"      (in config.cby)
+//     cabby clock.cby                            (on its own, to try it)
+
+use widgets
+use time
+use dates
+
+object clock : gui.window {
+	gui.canvas C
+	str Shown                     // the minute last drawn
+
+	void build {
+		set_title "clock widget"
+		widgets.place self, "top right"
+		set_size 280, 128
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.set_description "the time"
+		every time.seconds(1), tick
+	}
+
+	// (drawn again only as the minute changes)
+	void tick {
+		str Now = dates.now.format "H:mm"
+		if Now != Shown {
+			C.redraw
+		}
+	}
+
+	void draw {
+		double W = (double)C.width
+		double H = (double)C.height
+		C.fill_with "transparent"
+		look.card_at C, 0.0, 0.0, W, H
+		date_time Now = dates.now
+		Shown = Now.format "H:mm"
+		C.set_font "Sans Bold 46"
+		C.set_color TEXT
+		C.write 22.0, 14.0, Shown
+		C.set_font "Sans 14"
+		C.set_color SUBTEXT
+		C.write 24.0, 84.0, Now.format("dddd d mmmm")
+		C.part "text", Shown + ", " + Now.format("dddd d mmmm"), 0.0, 0.0, W, H
+	}
+}
+
+int main {
+	clock Clock
+	Clock.run
+	return 0
+}

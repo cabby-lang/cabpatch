@@ -3,8 +3,9 @@
 // phone's Home); on a computer it runs too, with the desktop's own apps,
 // to try it and test it.
 //
-//	the home pages    a clock card, a card of apps, the dock: swiped
-//	                  left and right between pages
+//	the home pages    its widgets (a clock card, a search bar for the web,
+//	                  this month), a card of apps, the dock: swiped left
+//	                  and right between pages
 //	swipe up          every app, A to Z, the Cabby apps first, with a box
 //	                  to find one and the letters down the side
 //	swipe down        the control centre: Wi-Fi, Bluetooth, Do not
@@ -12,8 +13,9 @@
 //	                  own notifications and settings
 //	long press        an app's menu (App info, Take off home, Uninstall);
 //	                  on the background, arranging: an app dragged, or
-//	                  tapped and then where it goes; pages added and taken away; the
-//	                  wallpaper, the style and the colours
+//	                  tapped and then where it goes; a page's widgets
+//	                  added and taken away; pages added and taken away;
+//	                  the wallpaper, the style and the colours
 //	Back              what's open closed (and back to the first page)
 //
 // Its settings are kept (settings "cabhome"): the pages, the dock, the
@@ -57,7 +59,11 @@ struct zone {
 struct page {
 	str Title
 	list str Ids
+	list str Widgets             // its widgets, above its apps: "clock", "search", "month"
 }
+
+// the widgets a page can have, and what each is called
+const str WIDGET_KINDS = "clock search month"
 
 object home : gui.window {
 	gui.canvas C
@@ -138,6 +144,10 @@ object home : gui.window {
 	bool NoticesAllowed
 	long NoticesAt               // (when they were last asked for: again every two seconds, shown)
 	str Next                     // CabLife's next event ("" if it shares none)
+	// the search bar's: being typed in, what's typed
+	bool WebTyping
+	str WebWords
+	bool WidgetSheet             // arranging: the page's widgets, shown to turn on and off
 
 	void build {
 		set_title "Cabpatch Home"
@@ -263,6 +273,7 @@ object home : gui.window {
 			}
 		}
 		if Pages.length > 0 {
+			load_widgets
 			return
 		}
 		page First
@@ -294,6 +305,26 @@ object home : gui.window {
 				Dock.add Id.copy
 			}
 		}
+		load_widgets
+	}
+
+	// each page's widgets, as kept ("clock;search|clock|"); none kept yet:
+	// the clock on every page, as it always was (the rest added arranging)
+	void load_widgets {
+		str Kept = settings.get "cabhome", "widgets", "-"
+		list str Each = Kept.split "|"
+		for i in Pages.length {
+			Pages[i].Widgets.clear
+			if Kept == "-" {
+				Pages[i].Widgets.add "clock"
+			} else if i < Each.length {
+				for W in Each[i].split ";" {
+					if W.length > 0 && WIDGET_KINDS.split(" ").contains(W) {
+						Pages[i].Widgets.add W.copy
+					}
+				}
+			}
+		}
 	}
 
 	void keep_layout {
@@ -307,6 +338,11 @@ object home : gui.window {
 		}
 		settings.set "cabhome", "pages", Parts.join("|")
 		settings.set "cabhome", "dock", Dock.join(";")
+		list str Ws
+		for Pg in Pages {
+			Ws.add Pg.Widgets.join(";")
+		}
+		settings.set "cabhome", "widgets", Ws.join("|")
 	}
 
 	// the apps on a page that are still on the phone
@@ -382,6 +418,9 @@ object home : gui.window {
 			draw_dock W, H
 		} else {
 			draw_arranging W, H
+		}
+		if Mode == "arrange" && WidgetSheet {
+			draw_widget_sheet W, H
 		}
 		if Gesture == "drag" && DragId.length > 0 {
 			str Dragged = DragId.copy
@@ -521,50 +560,12 @@ object home : gui.window {
 		double Wd = W - SIDE * 2.0
 		double Y = TOP
 		if !Arranging {
-			// the clock: the time, the day, and the battery
-			draw_card X, Y, Wd, 110.0, 22.0
-			date_time Now = dates.now
-			add_zone X, Y, Wd, 110.0, "clock", 0, ""
-			C.part "button", "The time: " + Now.format("h:mm, dddd d mmmm") + ". Opens the clock", X, Y, Wd, 66.0
-			C.set_color P.Text
-			C.set_font font("Sans Bold", 54.0)
-			C.write X + 20.0, Y + 12.0, Now.format("h:mm")
-			// (at its right, the day and the battery)
-			C.set_font font("Sans", 15.0)
-			C.set_color P.Sub
-			str Day = Now.format "ddd d mmm"
-			C.write X + Wd - 20.0 - C.text_width(Day), Y + 20.0, Day
-			if power.has_battery {
-				str B = power.battery_percent.text + "%" + (power.charging ? ", charging" : "")
-				C.set_font font("Sans", 13.0)
-				C.write X + Wd - 20.0 - C.text_width(B), Y + 42.0, B
+			// its widgets, one under another
+			list str Kinds = Pages[Pg].Widgets.copy
+			for Kind in Kinds {
+				double High = draw_widget Kind, X, Y, Wd
+				Y += High + 14.0
 			}
-			// along its foot, CabLife's next event (tapped, CabLife); or,
-			// if it shares none, the whole date
-			if Next.length > 0 {
-				list str Parts = Next.split " · "
-				str When = Parts.length > 1 ? Parts[0].copy : ""
-				str What = Parts.length > 1 ? Next[When.length + 4 to] : Next.copy
-				C.set_font font("Sans Bold", 11.0)
-				C.set_color P.Sub
-				C.write X + 20.0, Y + 80.0, "NEXT"
-				double Nx = X + 20.0 + C.text_width("NEXT") + 10.0
-				C.set_font font("Sans", 15.0)
-				if When.length > 0 {
-					C.set_color P.Accent
-					C.write Nx, Y + 76.0, When
-					Nx += C.text_width(When) + 8.0
-				}
-				C.set_color P.Text
-				C.write Nx, Y + 76.0, look.fitted(C, What, X + Wd - 20.0 - Nx)
-				add_zone X, Y + 66.0, Wd, 44.0, "next", 0, ""
-				C.part "button", "Next in CabLife: " + Next, X, Y + 66.0, Wd, 44.0
-			} else {
-				C.set_font font("Sans", 15.0)
-				C.set_color P.Sub
-				C.write X + 20.0, Y + 78.0, Now.format("dddd d mmmm")
-			}
-			Y += 110.0 + 14.0
 		} else {
 			Y += 58.0
 		}
@@ -635,6 +636,228 @@ object home : gui.window {
 			C.set_font font("Sans", 13.0)
 			C.set_color P.Sub
 			C.write X + 20.0, Y + 52.0, "Nothing here yet: hold the background to arrange"
+		}
+	}
+
+	// ---- widgets: each card's own, its height given back
+
+	double draw_widget const str &Kind, double X, double Y, double Wd {
+		if Kind == "search" {
+			return draw_search_widget X, Y, Wd
+		} else if Kind == "month" {
+			return draw_month_widget X, Y, Wd
+		}
+		return draw_clock_widget X, Y, Wd
+	}
+
+	double draw_clock_widget double X, double Y, double Wd {
+		// the clock: the time, the day, and the battery
+		draw_card X, Y, Wd, 110.0, 22.0
+		date_time Now = dates.now
+		add_zone X, Y, Wd, 110.0, "clock", 0, ""
+		C.part "button", "The time: " + Now.format("h:mm, dddd d mmmm") + ". Opens the clock", X, Y, Wd, 66.0
+		C.set_color P.Text
+		C.set_font font("Sans Bold", 54.0)
+		C.write X + 20.0, Y + 12.0, Now.format("h:mm")
+		// (at its right, the day and the battery)
+		C.set_font font("Sans", 15.0)
+		C.set_color P.Sub
+		str Day = Now.format "ddd d mmm"
+		C.write X + Wd - 20.0 - C.text_width(Day), Y + 20.0, Day
+		if power.has_battery {
+			str B = power.battery_percent.text + "%" + (power.charging ? ", charging" : "")
+			C.set_font font("Sans", 13.0)
+			C.write X + Wd - 20.0 - C.text_width(B), Y + 42.0, B
+		}
+		// along its foot, CabLife's next event (tapped, CabLife); or,
+		// if it shares none, the whole date
+		if Next.length > 0 {
+			list str Parts = Next.split " · "
+			str When = Parts.length > 1 ? Parts[0].copy : ""
+			str What = Parts.length > 1 ? Next[When.length + 4 to] : Next.copy
+			C.set_font font("Sans Bold", 11.0)
+			C.set_color P.Sub
+			C.write X + 20.0, Y + 80.0, "NEXT"
+			double Nx = X + 20.0 + C.text_width("NEXT") + 10.0
+			C.set_font font("Sans", 15.0)
+			if When.length > 0 {
+				C.set_color P.Accent
+				C.write Nx, Y + 76.0, When
+				Nx += C.text_width(When) + 8.0
+			}
+			C.set_color P.Text
+			C.write Nx, Y + 76.0, look.fitted(C, What, X + Wd - 20.0 - Nx)
+			add_zone X, Y + 66.0, Wd, 44.0, "next", 0, ""
+			C.part "button", "Next in CabLife: " + Next, X, Y + 66.0, Wd, 44.0
+		} else {
+			C.set_font font("Sans", 15.0)
+			C.set_color P.Sub
+			C.write X + 20.0, Y + 78.0, Now.format("dddd d mmmm")
+		}
+		return 110.0
+	}
+
+	// the search bar: tapped, typed into; Enter, the web searched in CabWeb
+	double draw_search_widget double X, double Y, double Wd {
+		double H = 58.0
+		draw_card X, Y, Wd, H, 22.0
+		if WebTyping {
+			C.set_color P.Accent
+			C.set_line_width 2.0
+			C.round_rectangle X + 1.0, Y + 1.0, Wd - 2.0, H - 2.0, 22.0
+		}
+		look.icon C, "search", X + 18.0, Y + (H - 20.0) / 2.0, 20.0, P.Sub
+		C.set_font font("Sans", 16.0)
+		double Tx = X + 50.0
+		if WebTyping {
+			C.set_color P.Text
+			str Shown = look.fitted C, WebWords, Wd - 70.0
+			C.write Tx, Y + 18.0, Shown
+			C.set_color P.Accent
+			C.fill_rectangle Tx + C.text_width(Shown) + 1.0, Y + 16.0, 2.0, 24.0
+		} else {
+			C.set_color P.Sub
+			C.write Tx, Y + 18.0, "Search the web"
+		}
+		add_zone X, Y, Wd, H, "web", 0, ""
+		C.part "entry", "Search the web, in CabWeb" + (WebWords.length > 0 ? ": " + WebWords : ""), X, Y, Wd, H
+		return H
+	}
+
+	// this month, a week a row, today ringed
+	double draw_month_widget double X, double Y, double Wd {
+		date Today = dates.today
+		date First = dates.make Today.year, Today.month_number, 1
+		int Lead = (int)First.weekday == 0 ? 6 : (int)First.weekday - 1
+		int Rows = (Lead + (int)Today.days_in_month + 6) / 7
+		double H = 56.0 + (double)Rows * 30.0 + 8.0
+		draw_card X, Y, Wd, H, 22.0
+		C.set_font font("Sans Bold", 15.0)
+		C.set_color P.Text
+		C.write X + 20.0, Y + 16.0, Today.format("mmmm yyyy")
+		C.part "text", "This month: " + Today.format("mmmm yyyy") + ", today the " + Today.day.text, X, Y, Wd, H
+		double Cell = (Wd - 24.0) / 7.0
+		list str Heads = {"M", "T", "W", "T", "F", "S", "S"}
+		C.set_font font("Sans Bold", 11.0)
+		C.set_color P.Sub
+		for i in 7 {
+			C.write X + 12.0 + (double)i * Cell + (Cell - C.text_width(Heads[i])) / 2.0, Y + 44.0, Heads[i]
+		}
+		C.set_font font("Sans", 14.0)
+		for d in 1 to Today.days_in_month {
+			int At = Lead + (int)d - 1
+			double Cx = X + 12.0 + (double)(At % 7) * Cell
+			double Cy = Y + 64.0 + (double)(At / 7) * 30.0
+			str Said = d.text
+			if (long)d == Today.day {
+				C.set_color P.Accent
+				C.fill_circle Cx + Cell / 2.0, Cy + 8.0, 14.0
+				C.set_color P.OnAccent
+			} else {
+				C.set_color At % 7 >= 5 ? P.Sub.copy : P.Text.copy
+			}
+			C.write Cx + (Cell - C.text_width(Said)) / 2.0, Cy, Said
+		}
+		return H
+	}
+
+	str widget_name const str &Kind const {
+		if Kind == "search" {
+			return "Search bar"
+		} else if Kind == "month" {
+			return "Month"
+		}
+		return "Clock"
+	}
+
+	// arranging: the page's widgets, each turned on or off, over the page
+	void draw_widget_sheet double W, double H {
+		C.set_color "#00000060"
+		C.fill_rectangle 0.0, 0.0, W, H
+		add_zone 0.0, 0.0, W, H, "widget sheet done", 0, ""
+		list str Kinds = WIDGET_KINDS.split " "
+		double Wd = W - SIDE * 2.0
+		double Sh = 64.0 + (double)Kinds.length * 56.0 + 64.0
+		double X = SIDE
+		double Y = (H - Sh) / 2.0
+		draw_card X, Y, Wd, Sh, 22.0
+		add_zone X, Y, Wd, Sh, "widget sheet", 0, ""
+		C.set_font font("Sans Bold", 12.0)
+		C.set_color P.Sub
+		C.write X + 20.0, Y + 22.0, "WIDGETS ON PAGE " + (Page + 1).text
+		for i in Kinds.length {
+			double Ry = Y + 52.0 + (double)i * 56.0
+			bool On = Pages[Page].Widgets.contains Kinds[i]
+			C.set_font font("Sans", 16.0)
+			C.set_color P.Text
+			C.write X + 20.0, Ry + 16.0, widget_name(Kinds[i])
+			// its switch
+			double Sx = X + Wd - 20.0 - 52.0
+			C.set_color On ? P.Accent.copy : P.Edge.copy
+			C.fill_round_rectangle Sx, Ry + 12.0, 52.0, 30.0, 15.0
+			C.set_color On ? P.OnAccent.copy : P.Sub.copy
+			C.fill_circle On ? Sx + 37.0 : Sx + 15.0, Ry + 27.0, 11.0
+			add_zone X, Ry, Wd, 56.0, "widget toggle", (int)i, Kinds[i]
+			int Part = C.part "switch", widget_name(Kinds[i]), X, Ry, Wd, 56.0
+			C.part_selected Part, On
+		}
+		C.set_font font("Sans Bold", 14.0)
+		double Dw = C.text_width("Done") + 32.0
+		double Dy = Y + Sh - 56.0
+		C.set_color P.Accent
+		C.fill_round_rectangle X + Wd - 20.0 - Dw, Dy, Dw, 40.0, 14.0
+		C.set_color P.OnAccent
+		C.write X + Wd - 20.0 - Dw + 16.0, Dy + 11.0, "Done"
+		add_zone X + Wd - 20.0 - Dw, Dy, Dw, 40.0, "widget sheet done", 0, ""
+		C.part "button", "Done", X + Wd - 20.0 - Dw, Dy, Dw, 40.0
+	}
+
+	// what's typed in the search bar, as a web address: one already (a
+	// word with a dot and no spaces), or a search
+	str web_address const str &Words const {
+		str T = Words.trim
+		if T.starts_with("http://") || T.starts_with("https://") {
+			return T.copy
+		}
+		if !T.contains(" ") && T.contains(".") && !T.ends_with(".") {
+			return "https://" + T
+		}
+		str Engine = settings.get "cabhome", "search", "https://duckduckgo.com/?q="
+		return Engine + web_encoded(T)
+	}
+
+	str web_encoded const str &Text const {
+		str Hex = "0123456789ABCDEF"
+		str Out
+		for i in Text.length {
+			char Ch = Text[i]
+			int B = (int)Ch & 255
+			if (B >= 48 && B <= 57) || (B >= 65 && B <= 90) || (B >= 97 && B <= 122) || Ch == '-' || Ch == '_' || Ch == '.' || Ch == '~' {
+				Out += Ch
+			} else if Ch == ' ' {
+				Out += '+'
+			} else {
+				Out += '%'
+				Out += Hex[B / 16]
+				Out += Hex[B % 16]
+			}
+		}
+		return Out
+	}
+
+	// the search bar's words, searched for (or gone to) in CabWeb, else
+	// whatever opens the web
+	void web_go {
+		str Address = web_address WebWords
+		WebTyping = false
+		WebWords = ""
+		C.set_typing false
+		list str Web = {"Cabweb", "CabWeb"}
+		str Id = app_named Web
+		tell "web " + Address + (Id.length > 0 ? " in " + Id : "")
+		bool Done = Id.length > 0 ? desktop.launch_with(Id, Address) : desktop.open(Address)
+		if !Done {
+			say_note "Couldn't open the web"
 		}
 	}
 
@@ -821,24 +1044,39 @@ object home : gui.window {
 		double Y = H - 268.0
 		double X = SIDE
 		double Wd = W - SIDE * 2.0
-		list str Words2 = {"‹", "Page " + (Page + 1).text + " of " + Pages.length.text, "›", "+ Page"}
-		list str Whats = {"page before", "", "page after", "add page"}
+		list str Words2 = {"‹", (Page + 1).text + " of " + Pages.length.text, "›", "+ Page", "Widgets"}
+		list str Whats = {"page before", "", "page after", "add page", "widgets"}
 		if Pages.length > 1 && shown_on(Page).length == 0 {
-			Words2.add "Remove page"
+			Words2.add "Remove"
 			Whats.add "remove page"
 		}
+		// (smaller, if they'd not fit across)
+		double Size = 14.0
+		double Pad = 28.0
+		while Size > 10.0 {
+			C.set_font font("Sans Bold", Size)
+			double All = 0.0
+			for Word in Words2 {
+				All += C.text_width(Word) + Pad + 8.0
+			}
+			if All - 8.0 <= Wd {
+				break
+			}
+			Size -= 1.0
+			Pad = Pad > 18.0 ? Pad - 2.0 : Pad
+		}
 		double Bx = X
-		C.set_font font("Sans Bold", 14.0)
+		C.set_font font("Sans Bold", Size)
 		for i in Words2.length {
-			double Bw = C.text_width(Words2[i]) + 28.0
+			double Bw = C.text_width(Words2[i]) + Pad
 			if Whats[i].length > 0 {
 				C.set_color P.Edge
 				C.fill_round_rectangle Bx, Y, Bw, 44.0, 14.0
 				add_zone Bx, Y, Bw, 44.0, Whats[i], 0, ""
 				C.part "button", Words2[i] == "‹" ? "The page before" : (Words2[i] == "›" ? "The page after" : Words2[i]), Bx, Y, Bw, 44.0
 			}
-			C.set_color i == 4 ? P.Danger.copy : P.Text.copy
-			C.write Bx + 14.0, Y + 12.0, Words2[i]
+			C.set_color Whats[i] == "remove page" ? P.Danger.copy : P.Text.copy
+			C.write Bx + Pad / 2.0, Y + 22.0 - Size * 0.7, Words2[i]
 			Bx += Bw + 8.0
 		}
 		// the look: the wallpaper, the style, the colours
@@ -1786,6 +2024,30 @@ object home : gui.window {
 			tell "clear notices"
 			desktop.dismiss_notices
 			read_notices
+		} else if Hit.What == "web" {
+			WebTyping = true
+			C.set_typing true
+			C.fresh_typing
+		} else if Hit.What == "widgets" {
+			WidgetSheet = true
+		} else if Hit.What == "widget sheet done" {
+			WidgetSheet = false
+		} else if Hit.What == "widget toggle" {
+			// (on: in the order the sheet has them; off: taken away)
+			long At = Pages[Page].Widgets.find Hit.Id
+			if At >= 0 {
+				Pages[Page].Widgets.remove_at At
+			} else {
+				list str Order = WIDGET_KINDS.split " "
+				list str Now
+				for Kind in Order {
+					if Kind == Hit.Id || Pages[Page].Widgets.contains(Kind) {
+						Now.add Kind.copy
+					}
+				}
+				Pages[Page].Widgets = Now
+			}
+			keep_layout
 		} else if Hit.What == "next" {
 			list str Life = {"CabLife"}
 			str Id = app_named Life
@@ -2119,6 +2381,26 @@ object home : gui.window {
 
 	void keyed {
 		str K = key
+		// (the search bar being typed in: its keys)
+		if WebTyping && Mode == "home" && (K == "enter" || K == "escape" || K == "backspace") {
+			if K == "enter" {
+				if WebWords.trim.length > 0 {
+					web_go
+				}
+			} else if K == "escape" {
+				WebTyping = false
+				WebWords = ""
+				C.set_typing false
+			} else if WebWords.length > 0 {
+				long End = WebWords.length - 1
+				while End > 0 && look.inside_a_letter(WebWords, End) {
+					End--
+				}
+				WebWords = End > 0 ? WebWords[0 to End - 1] : ""
+			}
+			C.redraw
+			return
+		}
 		if K == "home" {
 			// (Home pressed while it's shown: everything closed, the first page)
 			tell "home key"
@@ -2183,6 +2465,11 @@ object home : gui.window {
 
 	// a letter typed: finding an app (on the home screen, begun)
 	void typed const str &Letter {
+		if WebTyping && Mode == "home" {
+			WebWords += Letter
+			C.redraw
+			return
+		}
 		if Mode != "apps" {
 			if Mode != "home" {
 				return

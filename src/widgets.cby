@@ -1,0 +1,169 @@
+// widgets.cby -- Cabby programs as the desktop's widgets: a clock, a month,
+// a note ... each a small window of its own, under the windows (a panel on
+// the bottom layer, `use widgets`), where config.cby says:
+//
+//     cabpatch.widget "clock", "top right"
+//     cabpatch.widget "note", "bottom right 40"
+//
+// A widget is a Cabby file, found by its name in ~/.config/cabpatch/widgets
+// (your own), then where Cabpatch's are installed (share/cabpatch/widgets);
+// or by its path. Each config run says which it wants: as it starts, none
+// (widgets.begin); each `widget` line, one more (widgets.want); and once
+// it's done (msg note config.cby done), those wanted and not running are
+// started, and those running and no longer wanted, or wanted elsewhere,
+// stopped (widgets.settle). So changing config.cby, and a reload, changes
+// what's on the desktop as it's saved.
+//
+// Each runs as `cabby FILE`, told where with CABBY_WIDGET_AT; the shell it
+// starts in keeps its process id (and where, and what) in a file of this
+// Cabpatch's, before it becomes the widget's own (exec), so it's known and
+// stopped by it.
+
+use files
+use directories
+use shell
+use os
+use processes
+
+static str widget_folder {
+	return shell.has("XDG_RUNTIME_DIR") ? shell.get("XDG_RUNTIME_DIR") : "/tmp"
+}
+
+// this config run's: a line for each wanted, "WHERE<tab>PATH"
+static str widget_wanted_file {
+	return widget_folder + "/cabpatch-widgets." + os.pid.text + ".wanted"
+}
+
+// each running: its own file, "cabpatch-widget.PID.N"
+static str widget_prefix {
+	return "cabpatch-widget." + os.pid.text + "."
+}
+
+// a config run starting: nothing wanted yet
+void widgets.begin {
+	files.write widget_wanted_file, ""
+}
+
+// where a widget's file is ("": nowhere): a path, or its name in your
+// folder, then Cabpatch's
+str widgets.find const str &Name {
+	str Home = directories.home
+	if Name.contains "/" {
+		str Path = Name.starts_with("~/") ? Home + Name[1 to] : Name.copy
+		return files.exists(Path) ? Path : ""
+	}
+	str File = Name.ends_with(".cby") ? Name.copy : Name + ".cby"
+	str Here = shell.has("CABPATCH_WIDGETS") ? shell.get("CABPATCH_WIDGETS") : ""
+	list str Folders = {Here, Home + "/.config/cabpatch/widgets", "/usr/local/share/cabpatch/widgets", "/usr/share/cabpatch/widgets"}
+	for Folder in Folders {
+		if Folder.length > 0 && files.exists(Folder + "/" + File) {
+			return Folder + "/" + File
+		}
+	}
+	return ""
+}
+
+// one wanted, where ("top right 40", from config.cby's "top-right-40"):
+// what's wrong, or ""
+str widgets.want const str &Where, const str &Name {
+	str Path = widgets.find Name
+	if Path.length == 0 {
+		return "no widget '" + Name + "': looked in ~/.config/cabpatch/widgets and share/cabpatch/widgets\n"
+	}
+	if !files.exists widget_wanted_file {
+		widgets.begin
+	}
+	files.append widget_wanted_file, Where.replace("-", " ") + "\t" + Path + "\n"
+	return ""
+}
+
+static bool widget_alive const str &Pid {
+	return Pid.is_long && os.running(Pid.to_long)
+}
+
+// the widgets running: each "PID<tab>WHERE<tab>PATH", and its file's path
+static list str widget_running {
+	list str Out
+	str Folder = widget_folder
+	if !directories.exists Folder {
+		return Out
+	}
+	for Name in directories.list Folder {
+		if Name.starts_with widget_prefix {
+			str Said = files.read Folder + "/" + Name else ""
+			Out.add Said.trim + "\t" + Folder + "/" + Name
+		}
+	}
+	return Out
+}
+
+// the config's run done: those it wants and no others
+void widgets.settle int Output {
+	list str Wanted
+	if files.exists widget_wanted_file {
+		for Line in files.lines widget_wanted_file {
+			if Line.trim.length > 0 && !Wanted.contains(Line) {
+				Wanted.add Line.copy
+			}
+		}
+	}
+	for Entry in widget_running {
+		list str Parts = Entry.split "\t"
+		if Parts.length < 4 {
+			continue
+		}
+		str Line = Parts[1] + "\t" + Parts[2]
+		long At = Wanted.find Line
+		if At >= 0 && widget_alive(Parts[0]) {
+			Wanted.remove_at At   // (running already, where it's wanted)
+			continue
+		}
+		if widget_alive Parts[0] {
+			list str Stop = {"kill", Parts[0].copy}
+			shell.try_program Stop
+			println "cabpatch: stopped the widget " + Parts[2]
+		}
+		files.delete Parts[3] else { }
+	}
+	int N = 0
+	for Line in Wanted {
+		widget_start Line, Output, N
+		N++
+	}
+}
+
+static str widget_quoted const str &Text {
+	return "'" + Text.replace("'", "'\\''") + "'"
+}
+
+static void widget_start const str &Line, int Output, int N {
+	list str Parts = Line.split "\t"
+	if Parts.length < 2 {
+		return
+	}
+	str Where = Parts[0].copy
+	str Path = Parts[1].copy
+	long Sum = 7
+	for i in Line.length {
+		Sum = (Sum * 31 + (long)Line[i]) % 1000000007
+	}
+	str File = widget_folder + "/" + widget_prefix + Sum.text + "." + N.text
+	str Cabby = shell.has("CABPATCH_WIDGET_CABBY") ? shell.get("CABPATCH_WIDGET_CABBY") : (shell.has("CABBY") ? shell.get("CABBY") : "cabby")
+	str Keep = "printf '%s\\t%s\\t%s\\n' \"$$\" " + widget_quoted(Where) + " " + widget_quoted(Path) + " >" + widget_quoted(File)
+	println "cabpatch: starting the widget " + Path + " (" + Where + ")"
+	process P
+	P.detach
+	P.start Keep + "; CABBY_WIDGET_AT=" + widget_quoted(Where) + " exec " + Cabby + " " + widget_quoted(Path) + " >>/dev/fd/" + Output.text + " 2>&1"
+}
+
+// msg widgets: each running, "WHERE PATH" a line
+str widgets.said {
+	str Out
+	for Entry in widget_running {
+		list str Parts = Entry.split "\t"
+		if Parts.length >= 4 && widget_alive(Parts[0]) {
+			Out += Parts[1] + " " + Parts[2] + "\n"
+		}
+	}
+	return Out
+}

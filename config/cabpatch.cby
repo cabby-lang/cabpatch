@@ -212,6 +212,17 @@ void cabpatch.spawn_once const str &Command {
 	set "once " + Command
 }
 
+// a widget on the desktop, under the windows: a Cabby program of its own
+// (a clock, a month, a note), by its name in ~/.config/cabpatch/widgets or
+// Cabpatch's own (share/cabpatch/widgets), or by its path; where: the
+// edges it's against, then, if wanted, the space from them ("top right",
+// "bottom left 40", "top 24 300"). Started once the config's run is done;
+// one no longer here, or elsewhere, stopped: changing these and saving
+// changes the desktop.
+void cabpatch.widget const str &Name, const str &Where {
+	set "widget " + Where.trim.replace(" ", "-") + " " + Name
+}
+
 // a program started ("waybar", "foot -e htop"), through the shell
 void cabpatch.spawn const str &Command {
 	set "spawn " + Command

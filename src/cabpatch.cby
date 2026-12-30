@@ -28,6 +28,7 @@ use local ../bindings/wlroots
 use local libraries
 use local wayland
 use local tiling
+use local widgets
 use local ipc
 use local keys
 use local config
@@ -4980,8 +4981,18 @@ str run_command str Line {
 		// what happened as it started, and when
 		return startup.said
 	} else if Verb == "note" {
-		// (said by the config run, when it's done: in msg startup)
+		// (said by the config run, when it's done: in msg startup; and then
+		// the widgets it wants, and only those)
 		started Rest
+		if Rest == "config.cby done" {
+			widgets.settle Output
+		}
+	} else if Verb == "widget" && Words.length >= 3 {
+		// widget top-right clock: a widget wanted, where (config.cby's
+		// cabpatch.widget), started once the config's run is done
+		return widgets.want Words[1], Words[2 to].join(" ")
+	} else if Verb == "widgets" {
+		return widgets.said
 	} else if Verb == "lock" {
 		lock_now
 	} else if Verb == "screens" && Words.length == 2 && (Words[1] == "off" || Words[1] == "on") {
@@ -5440,6 +5451,7 @@ str run_command str Line {
 			ColorOwned[i] = 0
 		}
 		keys.defaults
+		widgets.begin
 		return config.run Output
 	} else if Verb == "bind" {
 		// bind Super+Shift+Return spawn foot
@@ -5864,6 +5876,7 @@ int main int Argc, str Argv[] {
 		started "camera settings set again (" + Cameras.text + ")"
 	}
 	started "config.cby run"
+	widgets.begin
 	str Said = config.run Output
 	if Said.length > 0 {
 		print "cabpatch: " + Said
