@@ -93,6 +93,11 @@ Default apps, Home app.
   letters, with a box to find one (type, then Enter opens the first found)
   and the letters down the side to jump to one. Swipe down from the top
   of the list to go back.
+* **The Cabby apps' icons**: Home's own tiles, a colour and a line
+  drawing for each (CabAsk, CabCall, CabChord, CabDrum, CabInstall,
+  CabLife, CabMail, CabMessage, CabRead, CabRider, CabStave, Cabtalk,
+  CabTune, Cabview, Cabweb, CabBus and the rest), always, in place of
+  the app's own icon, so they all look alike. Other apps show their own.
 * **Swipe down**: the control centre. Wi-Fi, Bluetooth and Do not disturb
   show whether they're on, and tapping one opens Android's own panel for
   it (Android lets only its own panels switch those). The torch switches

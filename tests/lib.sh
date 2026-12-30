@@ -18,6 +18,9 @@ export XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
 CONFIG=$XDG_CONFIG_HOME/cabpatch
 export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=${SCREENS:-1} WLR_LIBINPUT_NO_DEVICES=1
 export LANG=C.UTF-8
+# (this computer's cursor and desktop not taken in: a big cursor of yours,
+# XCURSOR_SIZE, made "the cursor's size as it is" yours, not 24)
+unset XCURSOR_SIZE XCURSOR_THEME XDG_CURRENT_DESKTOP SWAYSOCK
 # (its log where the test can read it, not in a file of its own)
 export CABPATCH_LOG=-
 # a home of its own, so a first config.cby isn't made from this computer's
