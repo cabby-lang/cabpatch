@@ -22,11 +22,12 @@ export LANG=C.UTF-8
 export CABPATCH_LOG=-
 # a home of its own, so a first config.cby isn't made from this computer's
 # Sway settings, and what a first config starts that may be installed here
-# (cabbar, and its wallpaper) does nothing: a test sees only what
-# it starts itself, on any computer, not only in CI
+# (cabbar, and its wallpaper; the portal; the default programs set with
+# xdg-mime, and GNOME's settings) does nothing: a test sees only what it
+# starts itself, on any computer, not only in CI
 export HOME=$XDG_RUNTIME_DIR/home
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR/bin"
-for Program in cabbar; do
+for Program in cabbar cabpatch-portal xdg-mime gsettings; do
 	printf '#!/bin/sh\nexit 0\n' >"$XDG_RUNTIME_DIR/bin/$Program"
 	chmod +x "$XDG_RUNTIME_DIR/bin/$Program"
 done
@@ -39,7 +40,7 @@ export CABPATCH_ACCESSIBILITY_TEST=1
 # (and no D-Bus session but a test's own: accessibility on takes
 # org.freedesktop.a11y.Manager on the bus, which mustn't be this desktop's)
 [ -n "${CABPATCH_A11Y_BUS:-}" ] || unset DBUS_SESSION_BUS_ADDRESS
-unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET
+unset WAYLAND_DISPLAY DISPLAY CABPATCH_SOCKET XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP SWAYSOCK
 
 FAILED=0
 PID=
