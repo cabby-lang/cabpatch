@@ -90,7 +90,7 @@ static list str widget_running {
 	}
 	for Name in directories.list Folder {
 		if Name.starts_with widget_prefix {
-			str Said = files.read(Folder + "/" + Name) else ""
+			str Said = files.read Folder + "/" + Name else ""
 			Out.add Said.trim + "\t" + Folder + "/" + Name
 		}
 	}

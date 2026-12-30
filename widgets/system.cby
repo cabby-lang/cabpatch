@@ -47,9 +47,9 @@ object system_widget : gui.window {
 			for Name in directories.list Power {
 				str Cap = Power + "/" + Name + "/capacity"
 				if Name.starts_with("BAT") && files.exists(Cap) {
-					str Said = files.read(Cap) else ""
+					str Said = files.read Cap else ""
 					Battery = Said.trim.is_int ? Said.trim.to_int : -1
-					str State = files.read(Power + "/" + Name + "/status") else ""
+					str State = files.read Power + "/" + Name + "/status" else ""
 					Charging = State.trim == "Charging" ? " · charging" : ""
 				}
 			}

@@ -47,7 +47,7 @@ object month_widget : gui.window {
 			double X = 14.0 + (double)i * Cell
 			C.write X + (Cell - C.text_width(Heads[i])) / 2.0, 50.0, Heads[i]
 		}
-		date First = dates.make(Today.year, Today.month_number, 1)
+		date First = dates.make Today.year, Today.month_number, 1
 		int Lead = (int)First.weekday == 0 ? 6 : (int)First.weekday - 1
 		C.set_font "Sans 13"
 		for d in 1 to Today.days_in_month {

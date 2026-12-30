@@ -33,7 +33,7 @@ object note : gui.window {
 		str Folder = directories.home + "/.local/share/cabpatch"
 		Kept = Folder + "/note.txt"
 		if files.exists Kept {
-			str Said = files.read(Kept) else ""
+			str Said = files.read Kept else ""
 			Words.set Said
 		} else {
 			Words.set "A note: click to write here."
