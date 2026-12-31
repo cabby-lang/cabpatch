@@ -721,6 +721,10 @@ object home : gui.window {
 			C.write Tx, Y + 18.0, "Search the web"
 		}
 		add_zone X, Y, Wd, H, "web", 0, ""
+		if WebTyping {
+			// (on a phone, only a touch on it brings the keyboard back)
+			C.set_typing_at X, Y, Wd, H
+		}
 		C.part "entry", "Search the web, in CabWeb" + (WebWords.length > 0 ? ": " + WebWords : ""), X, Y, Wd, H
 		return H
 	}
@@ -1196,6 +1200,11 @@ object home : gui.window {
 			C.part "button", "Clear what's typed", X + Wd - 52.0, Sy, 52.0, 54.0
 		}
 		add_zone X, Sy, Wd - (Search.length > 0 ? 52.0 : 0.0), 54.0, "search", 0, ""
+		if Typing {
+			// (on a phone, only a touch on it brings the keyboard back: not
+			// one on an app, or the clear button)
+			C.set_typing_at X, Sy, Wd - (Search.length > 0 ? 52.0 : 0.0), 54.0
+		}
 		int SearchPart = C.part "entry", "Find an app", X, Sy, Wd, 54.0
 		if Search.length > 0 {
 			C.part_detail SearchPart, Search
