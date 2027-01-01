@@ -79,6 +79,9 @@ int main {
 	// (the control centre and the notifications, without the mouse: Tab, the arrows, Enter)
 	cabpatch.bind Mod + "+c", "tell control"
 	cabpatch.bind Mod + "+n", "tell bell"
+	// the on-screen keyboard, and the next keyboard layout
+	cabpatch.bind Mod + "+k", "tell keyboard"
+	cabpatch.bind Mod + "+Shift+k", "keyboard next"
 	cabpatch.bind Mod + "+Shift+r", "reload"
 	// (Desktop style's: a window filling the screen, or back (its □); put
 	// away, till the dock brings it back (its –); the windows in turn, those
