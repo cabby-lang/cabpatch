@@ -254,6 +254,8 @@ config.cby for the Super key instead):
 | Alt+Escape | lock the screen (cablock) |
 | Alt+c | cabbar's control centre, with the keys (Tab, the arrows, Enter, Escape) |
 | Alt+n | cabbar's notifications, with the keys |
+| Alt+k | cabbar's on-screen keyboard (shown, or hidden again) |
+| Alt+Shift+k | the next keyboard layout (the bar shows which) |
 | Alt+Shift+q | close the window |
 | Alt+Shift+e | lock, log out, restart or power off |
 | Alt+Left, Right, Up, Down | focus the window that way |
