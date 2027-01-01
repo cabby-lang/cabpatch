@@ -4500,6 +4500,18 @@ void button_event unsigned int Time, unsigned int Button, int State {
 			return
 		}
 	}
+	// (let go, the surface pressed gone meanwhile (hidden as it was pressed:
+	// CabBar's launcher, closed by a click on it over the bar): what's under
+	// the pointer now given it first, and the letting go with it; else the
+	// letting go went to nothing, the program thought the button still down,
+	// and its next press was passed over: a click that did nothing)
+	if !Pressed && S[0].ButtonsDown == 1 && S[0].Holding {
+		address wlr_surface Had = S[0].Seat[0].PointerState.FocusedSurface
+		if Had.is_none || !Had[0].Mapped {
+			S[0].Holding = false
+			pointer_moved Time
+		}
+	}
 	wlr_seat_pointer_notify_button S[0].Seat, Time, Button, State
 	// (held: the surface pressed keeps the pointer till they're all let go)
 	if Pressed {
