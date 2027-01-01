@@ -195,6 +195,7 @@ test: cabpatch cabpatch-portal cabpatch-home
 	tests/once.sh ./cabpatch
 	tests/widgets.sh ./cabpatch
 	tests/dnd.sh ./cabpatch
+	tests/cover.sh ./cabpatch
 	tests/idle.sh ./cabpatch
 	tests/pass.sh ./cabpatch
 	tests/look.sh ./cabpatch
