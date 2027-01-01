@@ -64,8 +64,19 @@ echo "ok   workspace 2"
 
 msg fullscreen >/dev/null
 msg windows | grep -q '^one 2 .*fullscreen' || fail "fullscreen: $(msg windows)"
-msg fullscreen >/dev/null
 echo "ok   fullscreen"
+
+# a window opened behind a fullscreen one (a program's tests, popping up
+# and going): the fullscreen one stays in front, and keeps the keys
+msg spawn foot --app-id popup >/dev/null
+wait_for 3
+msg windows | grep -q '^one 2 .* focused' || fail "a window opened behind a fullscreen one: it keeps the keys: $(msg windows)"
+msg windows | grep -q '^popup 2 .* focused' && fail "the one opened behind it hasn't the keys: $(msg windows)"
+pkill -f "app-id popup"
+wait_for 2
+msg windows | grep -q '^one 2 .* focused' || fail "that one gone: the fullscreen one has the keys still: $(msg windows)"
+msg fullscreen >/dev/null
+echo "ok   a window opened behind a fullscreen one: the keys stay with it"
 
 msg close >/dev/null
 wait_for 1

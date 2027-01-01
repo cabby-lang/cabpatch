@@ -3032,9 +3032,17 @@ void on_map address Listener, address Data {
 	}
 	arrange
 	// (one opened on a workspace not shown is left there, the keys staying
-	// where they are)
+	// where they are; so is one opened behind a fullscreen window that has
+	// the keys (a program's tests, popping up and going): it stays in front,
+	// and keeps them, unless it's a dialog, of it or another)
 	if shown W {
-		focus W
+		address window F = S[0].Focused
+		bool Behind = !F.is_none && (address char)F != (address char)W && F[0].Mapped && F[0].Fullscreen && F[0].Workspace == W[0].Workspace && !Child && !Apart
+		if Behind {
+			println "cabpatch:   behind the fullscreen " + app_id(F) + ", which keeps the keys"
+		} else {
+			focus W
+		}
 	}
 }
 
