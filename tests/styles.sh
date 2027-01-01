@@ -124,19 +124,20 @@ echo "ok   workspace 10"
 if command -v grim >/dev/null; then
 	red() { grim -g "$1,$2 1x1" -t ppm - 2>/dev/null | tail -c 3 | od -An -tu1 | awk '{ print $1 }'; }
 	near() { [ $(( $1 - $2 )) -le 3 ] && [ $(( $2 - $1 )) -le 3 ]; }
-	# (whether x 3 is ever other than the background, in the slide's first
-	# second and a half: looked at every tenth of a second, as a slower
-	# computer may show its first frames of it later)
+	# (whether x 3 is ever other than the background while it slides:
+	# looked at as often as grim can, for the whole of the slide's 3
+	# seconds, as a slower computer may show its first frames of it later,
+	# and its grim may take a while for each)
 	passed_over() {
-		n=0
 		SAW=""
-		while [ "$n" -lt 15 ]; do
-			sleep 0.1
+		Began=$(date +%s%N)
+		while [ $(( ($(date +%s%N) - Began) / 1000000 )) -lt 2900 ]; do
 			R=$(red 3 300)
 			SAW="$SAW $R"
 			near "$R" "$BG" || return 0
-			n=$((n + 1))
+			sleep 0.05
 		done
+		SAW="$SAW (in $(( ($(date +%s%N) - Began) / 1000000 )) ms)"
 		return 1
 	}
 	# (what was seen, said when it fails: the red of x 3 each tenth of a
@@ -154,12 +155,12 @@ if command -v grim >/dev/null; then
 	msg animations 3000 >/dev/null
 	msg workspace 10 >/dev/null
 	passed_over || slid_wrong "workspace 10: the windows slide off, not gone at once"
-	sleep 3.2
+	sleep 3.3
 	near "$(red 3 300)" "$BG" || fail "workspace 10: the background once they've slid ($(red 3 300))"
 	near "$(red 1260 300)" "$BG" || fail "workspace 10: the windows gone once they've slid ($(red 1260 300))"
 	msg workspace 1 >/dev/null
 	passed_over || slid_wrong "back to 1: the windows slide in from the left, not there at once"
-	sleep 3.2
+	sleep 3.3
 	near "$(red 3 300)" "$BG" || fail "back to 1: the gap, once they've slid ($(red 3 300))"
 	near "$(red 1260 300)" "$WIN" || fail "back to 1: the windows there once they've slid ($(red 1260 300), not $WIN)"
 	msg animations 0 >/dev/null
