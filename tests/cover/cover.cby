@@ -1,0 +1,65 @@
+// A bar along the top (as CabBar's) and a cover over the whole screen, bar
+// and all (as its launcher and carousel): a click on the bar shows the
+// cover, a click on the cover hides it (as it's pressed). Each click says
+// so on stderr, for tests/cover.sh.
+use gui
+
+object cover : gui.window {
+	gui.canvas C
+
+	void build {
+		set_title "cover"
+		set_panel "all"
+		set_layer "overlay"
+		set_room -1
+		set_keyboard "always"
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+	}
+
+	void draw {
+		C.fill_with "#31324480"
+	}
+
+	void clicked {
+		stderr println "clicked cover"
+		hide
+	}
+}
+
+object bar : gui.window {
+	gui.canvas C
+	cover Over
+	int Clicks
+
+	void build {
+		set_title "bar"
+		set_panel "top left right"
+		set_size 0, 40
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+	}
+
+	void draw {
+		C.fill_with "#1e1e2e"
+	}
+
+	void clicked {
+		Clicks++
+		stderr println "clicked bar", Clicks
+		if Over.showing {
+			Over.hide
+		} else {
+			Over.show
+		}
+	}
+}
+
+int main {
+	bar B
+	B.run
+	return 0
+}
